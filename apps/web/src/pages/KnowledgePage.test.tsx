@@ -106,12 +106,12 @@ it("stosuje filtry dopiero po zatwierdzeniu i usuwa nieaktualny status czytania"
   expect(screen.getByRole("button", { name: "Usuń filtr: Książki" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: /^Filtry Biblioteki/ }));
   const kind = screen.getByRole("combobox", { name: "Rodzaj Wiedzy" });
-  expect(kind).toHaveValue("book");
+  expect(kind).toHaveValue("resource");
 
   await user.selectOptions(kind, "note");
   expect(screen.getByTestId("url")).toHaveTextContent(/^\?format=book&readingStatus=reading$/);
   expect(screen.queryByRole("combobox", { name: "Filtr statusu czytania" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
   expect(screen.queryByRole("button", { name: "Usuń filtr: Książki" })).not.toBeInTheDocument();
   expect(screen.getByTestId("url")).toHaveTextContent(/^\?kind=note$/);
 });

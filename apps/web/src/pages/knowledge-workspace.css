@@ -96,7 +96,7 @@
   min-width: 0;
 }
 
-.knowledge-search-field svg {
+.knowledge-search-field > svg {
   position: absolute;
   inset-block-start: 50%;
   inset-inline-start: 16px;
@@ -111,7 +111,19 @@
   width: 100%;
   min-height: 44px;
   padding-inline-start: 40px;
-  background: transparent;
+  padding-inline-end: 8px;
+  background: var(--card);
+}
+
+.knowledge-search-field:has(.knowledge-clear-search) input { padding-inline-end: 48px; }
+.knowledge-search-field input::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+.knowledge-search-field .knowledge-clear-search {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block: 0;
+  width: 44px;
+  padding: 0;
 }
 
 .knowledge-search-bar .action-filter-trigger-inline {
@@ -544,8 +556,8 @@
   }
 }
 
-.knowledge-visibility { display: flex; flex-wrap: wrap; gap: 8px; }
-.knowledge-visibility [aria-pressed="true"] { background: var(--surface-selected); border-color: var(--selection-border); }
+.knowledge-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.knowledge-kinds [aria-pressed="true"] { background: var(--surface-selected); border-color: var(--selection-border); }
 .knowledge-result-meta { flex-wrap: wrap; }
 .knowledge-result-meta > :is(span.line-clamp-1, a) {
   display: inline;
@@ -561,3 +573,37 @@
 .knowledge-preview-dialog #knowledge-preview { display: grid; gap: 16px; }
 .knowledge-preview-dialog .knowledge-preview-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .knowledge-preview-dialog :is(h3, p) { margin: 0; }
+
+.knowledge-kinds .button {
+  min-height: 44px;
+  gap: 8px;
+  padding: 0 8px;
+  border-color: var(--border);
+}
+
+.knowledge-kinds .button[aria-pressed="true"] { border-color: var(--selection-border); }
+
+.knowledge-kinds small {
+  min-width: 3ch;
+  border-radius: var(--radius-control);
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.knowledge-kinds [aria-pressed="true"] small { color: var(--foreground); }
+
+.knowledge-result-meta { margin-block-start: 8px; }
+
+.knowledge-result-row:has(.knowledge-title-link:focus-visible) {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+@media (max-width: 479px) {
+  .knowledge-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .knowledge-kinds .button { justify-content: space-between; }
+}
+
+.knowledge-result-excerpt mark { color: var(--foreground); background: var(--surface-selected); font-weight: 700; }

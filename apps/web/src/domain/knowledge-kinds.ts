@@ -3,7 +3,7 @@ import type { KnowledgeKind } from "./types";
 export type CreatableKnowledgeKind = Extract<KnowledgeKind, "note" | "resource" | "decision">;
 
 export const creatableKnowledgeKinds = ["note", "resource", "decision"] as const satisfies readonly CreatableKnowledgeKind[];
-export const filterableKnowledgeKinds = [...creatableKnowledgeKinds, "artifact"] as const satisfies readonly KnowledgeKind[];
+export const filterableKnowledgeKinds = [...creatableKnowledgeKinds, "artifact", "investigation"] as const satisfies readonly KnowledgeKind[];
 
 export function isFilterableKnowledgeKind(
   kind: KnowledgeKind,

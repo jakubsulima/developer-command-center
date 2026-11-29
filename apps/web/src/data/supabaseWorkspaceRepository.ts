@@ -217,7 +217,11 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       const page = decodePage<WorkspacePageItem>(data, `WorkspacePage.${query.collection}`);
       if (query.collection === "actions") return { ...page, items: await withActionReviewDates(page.items as GoalAction[]) };
       if (query.collection === "knowledge" && data && typeof data === "object" && "duplicateResultIds" in data && Array.isArray(data.duplicateResultIds)) {
-        return { ...page, duplicateResultIds: data.duplicateResultIds.filter((id: unknown): id is string => typeof id === "string") };
+        const counts = "kindCounts" in data ? data.kindCounts : undefined;
+        const kindCounts = counts && typeof counts === "object"
+          ? Object.fromEntries(Object.entries(counts).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isSafeInteger(entry[1]) && entry[1] >= 0))
+          : undefined;
+        return { ...page, kindCounts, duplicateResultIds: data.duplicateResultIds.filter((id: unknown): id is string => typeof id === "string") };
       }
       return page;
     },

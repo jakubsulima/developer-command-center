@@ -82,6 +82,7 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261114114912_action_groups.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261120133947_study_project_preset.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261128085428_knowledge_project_search.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261128131639_knowledge_library_facets.sql", import.meta.url), "utf8"));
     for (const [index, table] of preservedTables.entries()) {
       expect(await scalar(`select jsonb_agg(to_jsonb(item)-'group_type' order by (to_jsonb(item)-'group_type')::text) from public.${table} item`)).toEqual(snapshots[index]);
     }
@@ -560,6 +561,7 @@ describe("migracje Supabase", () => {
     await database.query("insert into public.areas(id, workspace_id, name) values ($1, $2, 'Nauka JavaScript - teoria')", [project, workspace]);
     await database.query("insert into public.entities(id, workspace_id, type, title) values ($1, $2, 'resource', 'Kurs JS'), ($3, $2, 'artifact', 'Wynik badań'), ($4, $2, 'artifact', 'Wynik badań')", [course, workspace, firstResult, secondResult]);
     await database.query("insert into public.knowledge_items(entity_id, workspace_id, detail) values ($1, $2, ''), ($3, $2, 'Pierwsza wersja'), ($4, $2, 'Druga wersja')", [course, workspace, firstResult, secondResult]);
+    await database.query("update public.knowledge_items set source_url = 'https://runrepeat.com/test', detail = 'Wynik badań' where entity_id = $1", [course]);
     await database.query("insert into public.knowledge_links(workspace_id, knowledge_entity_id, area_id, meaning) values ($1, $2, $3, 'reference')", [workspace, course, project]);
     await database.exec("set role authenticated");
     await database.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
@@ -569,10 +571,16 @@ describe("migracje Supabase", () => {
     );
     expect(result.items.map((item) => item.id)).toEqual([course]);
 
-    type ResultPage = { items: { id: string }[]; duplicateResultIds: string[]; nextCursor: { sortValue: string; id: string } };
+    type ResultPage = { items: { id: string }[]; duplicateResultIds: string[]; kindCounts: Record<string, number>; nextCursor: { sortValue: string; id: string } };
     const first = await scalar<ResultPage>(
       "select public.get_knowledge_page($1, 1, target_knowledge_kind => 'artifact')", [workspace]
     );
+    expect(first.kindCounts).toEqual({ artifact: 2, resource: 1 });
+    const folded = await scalar<ResultPage>("select public.get_knowledge_page($1, target_search_text => 'badan')", [workspace]);
+    expect(folded.kindCounts).toEqual({ artifact: 2, resource: 1 });
+    expect(folded.items.at(-1)?.id).toBe(course);
+    const domain = await scalar<ResultPage>("select public.get_knowledge_page($1, target_search_text => 'runrepeat')", [workspace]);
+    expect(domain.items.map((item) => item.id)).toEqual([course]);
     const second = await scalar<ResultPage>(
       "select public.get_knowledge_page($1, 1, $2, $3, target_knowledge_kind => 'artifact')", [workspace, first.nextCursor.sortValue, first.nextCursor.id]
     );

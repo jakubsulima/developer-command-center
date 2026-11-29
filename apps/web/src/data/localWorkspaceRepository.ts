@@ -9,7 +9,7 @@ import { createDemoAIInboxTriageProposal } from "../domain/demoAIInboxTriage";
 import type { AIInboxTriageFeedbackRating, AIInboxTriageProposal } from "../domain/aiInboxTriage";
 import { actionListSortDirection, actionListSortValue, matchesActionListFilter, type ActionListFilter } from "../domain/actionsList";
 import { emptyState } from "./empty";
-import { createKnowledgeFilter, duplicateKnowledgeResultTitles, knowledgeResultTitleKey } from "../domain/knowledgeFilters";
+import { knowledgeSearchText, knowledgeSortValue, createKnowledgeFilter, duplicateKnowledgeResultTitles, knowledgeResultTitleKey } from "../domain/knowledgeFilters";
 import { decodeAIReviewSettings, type AIReviewSettings } from "../domain/aiReviewSettings";
 import type { AIGoalReview, AIGoalReviewFreshness } from "../domain/aiGoalReview";
 import { pageByCursor, type SearchResult, type WeeklyActivityDetail, type WorkspaceCore, type WorkspacePageItem, type WorkspacePageQuery, type WorkspaceRepository as CoreWorkspaceRepository } from "./workspaceRepository";
@@ -114,20 +114,23 @@ export function pageLocalKnowledge(state: AppState, query: WorkspacePageQuery) {
     resourceFormat: query.resourceFormat,
     readingStatus: query.readingStatus,
     revisitOnOrBefore: query.revisitOnOrBefore,
-    knowledgeKind: query.knowledgeKind,
     searchText: query.searchText,
     projectId: query.projectId,
     goalId: query.knowledgeGoalId,
     visibility: query.knowledgeVisibility
   });
-  const filtered = state.knowledge.filter(filter);
+  const candidates = state.knowledge.filter(filter);
+  const kindCounts: Record<string, number> = {};
+  for (const item of candidates) kindCounts[item.type] = (kindCounts[item.type] ?? 0) + 1;
+  const filtered = query.knowledgeKind ? candidates.filter((item) => item.type === query.knowledgeKind) : candidates;
+  const search = knowledgeSearchText(query.searchText?.trim() ?? "");
   const page = pageByCursor(filtered, query.pageSize, query.cursor, (item) =>
-    query.revisitOnOrBefore ? item.revisitOn ?? "" : item.updatedAt ?? item.createdAt ?? "");
+    knowledgeSortValue(item, search, query.revisitOnOrBefore), query.revisitOnOrBefore ? "asc" : "desc");
   const duplicateTitles = duplicateKnowledgeResultTitles(filtered);
   const duplicateResultIds = page.items
     .filter((item) => item.type === "artifact" && duplicateTitles.has(knowledgeResultTitleKey(item.title)))
     .map((item) => item.id);
-  return { ...page, totalCount: filtered.length, duplicateResultIds };
+  return { ...page, totalCount: filtered.length, kindCounts, duplicateResultIds };
 }
 
 function localWeeklyActivityItems(state: AppState, query: WorkspacePageQuery): WeeklyActivityDetail[] {
