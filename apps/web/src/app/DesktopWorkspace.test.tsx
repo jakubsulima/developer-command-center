@@ -71,8 +71,43 @@ it("łączy bieżące Działania, Grupy działań i Wiedzę w Przeglądzie wła�
   expect(within(context).queryByText("Dawny rezultat")).not.toBeInTheDocument();
   expect(await within(context).findByRole("link", { name: /Notatka Projektu/ })).toBeInTheDocument();
   expect(within(context).queryByText("Wiedza innego Projektu")).not.toBeInTheDocument();
-  await user.click(within(screen.getByRole("navigation", { name: "Zawartość Projektu" })).getByRole("button", { name: "Działania" }));
-  expect(within(screen.getByRole("navigation", { name: "Zawartość Projektu" })).getByRole("button", { name: /Działania/ })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("navigation", { name: "Zawartość Projektu" })).not.toBeInTheDocument();
+  await user.click(within(context).getByRole("link", { name: "Historia grup" }));
+  expect(screen.getByRole("region", { name: "Grupy działań" })).toHaveTextContent("Dawny rezultat");
+  await user.click(screen.getByRole("link", { name: "Wróć do przeglądu Projektu" }));
+  await user.click(within(screen.getByRole("region", { name: "Działania Projektu" })).getByRole("link", { name: "Historia działań" }));
+  expect(screen.getByRole("region", { name: "Działania" })).toHaveTextContent("Historyczny krok");
+});
+
+it.each(["archived", "trashed"] as const)("pokazuje działania projektu %s w trybie odczytu", async (visibility) => {
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  state.areas[0]!.visibility = visibility;
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderWorkspace("/projects/one");
+  const actions = within(await screen.findByRole("region", { name: "Działania Projektu" }));
+  expect(actions.getByRole("option", { name: "Otwarte (1)" })).toBeInTheDocument();
+  expect(actions.getByRole("link", { name: "Bieżący krok" })).toBeVisible();
+  expect(actions.getByRole("button", { name: "Ukończ: Bieżący krok" })).toBeDisabled();
+  await user.selectOptions(actions.getByLabelText("Filtr Działań"), "history");
+  expect(actions.getByRole("link", { name: "Historyczny krok" })).toBeVisible();
+  await user.selectOptions(actions.getByLabelText("Filtr Działań"), "blocked");
+  expect(actions.queryByText(/Dodaj konkretny krok/)).not.toBeInTheDocument();
+});
+
+it("zachowuje filtry Biblioteki po powrocie ze Skrzynki przez pasek boczny", async () => {
+  const user = userEvent.setup();
+  renderWorkspace("/knowledge?kind=note&q=Notatka");
+  await screen.findByRole("link", { name: "Notatka Projektu" });
+  const sidebar = () => within(screen.getByRole("navigation", { name: "Główna nawigacja" }));
+  await user.click(sidebar().getByRole("link", { name: /Skrzynka/ }));
+  await user.click(await screen.findByRole("link", { name: "Druga myśl do przetworzenia" }));
+  await user.click(sidebar().getByRole("link", { name: "Wiedza" }));
+  await screen.findByRole("heading", { name: "Wiedza", level: 1 });
+  const params = new URLSearchParams(screen.getByTestId("address").textContent!.split("?")[1]);
+  expect(Object.fromEntries(params)).toEqual({ kind: "note", q: "Notatka" });
+  expect(screen.getByRole("link", { name: "Notatka Projektu" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Książka źródłowa" })).not.toBeInTheDocument();
 });
 
 it("zmienia status z Przeglądu przez istniejącą komendę i pozwala cofnąć zmianę", async () => {
@@ -97,7 +132,7 @@ it("filtruje pełną listę Działań w Przeglądzie i zachowuje filtr po przej�
   expect(within(actions).getByRole("link", { name: "Historyczny krok" })).toBeInTheDocument();
   expect(within(actions).queryByRole("link", { name: "Bieżący krok" })).not.toBeInTheDocument();
   expect(screen.getByTestId("address")).toHaveTextContent("other=keep&actions=history");
-  await user.click(within(screen.getByRole("navigation", { name: "Zawartość Projektu" })).getByRole("button", { name: "Działania" }));
+  await user.click(within(actions).getByRole("link", { name: "Lista działań" }));
   expect(screen.getByRole("region", { name: "Działania" })).toHaveTextContent("Historyczny krok");
   expect(screen.getByTestId("address")).toHaveTextContent("actions=history&view=actions");
 });

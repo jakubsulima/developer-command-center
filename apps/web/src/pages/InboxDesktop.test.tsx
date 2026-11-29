@@ -2,7 +2,7 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, configure, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emptyState } from "../data/empty";
 import type { AppState, InboxItem } from "../domain/types";
@@ -57,7 +57,7 @@ function Harness() {
       setState((current) => ({ ...current, inbox: current.inbox.map((item) => item.id === id ? { ...item, status } : item) }));
     }
   });
-  return <><KnowledgeInbox /><output data-testid="address">{location.pathname}{location.search}</output></>;
+  return <><KnowledgeInbox /><Link to="/knowledge?section=inbox&item=b">Bezpośredni odnośnik do drugiego wpisu</Link><output data-testid="address">{location.pathname}{location.search}</output></>;
 }
 function start(path = "/knowledge?section=inbox&other=keep") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -107,13 +107,20 @@ it("pokazuje wpisy z pamięci podczas pierwszego pobierania strony", () => {
 it("pozostawia listę obok edytora i zachowuje parametry widoku", async () => {
   const user = userEvent.setup();
   start();
-  expect(within(panel()).getByText("Wybierz wpis ze Skrzynki")).toBeInTheDocument();
-  await user.click(screen.getByRole("link", { name: "Pierwsza myśl" }));
+  expect(within(panel()).getByText("Pierwsza myśl")).toBeInTheDocument();
+  expect(within(panel()).getByRole("button", { name: "Utwórz grupę" })).toBeVisible();
+  expect(within(panel()).getByRole("button", { name: "Zaproponuj przez AI" })).toHaveAccessibleDescription(/AI otrzyma ten wpis/);
+  expect(mocks.status).not.toHaveBeenCalled();
+  expect(screen.getByTestId("address")).toHaveTextContent(/^\/knowledge\?section=inbox&other=keep$/);
+  const otherEntry = within(row("b")).getByRole("link");
+  otherEntry.focus();
+  await user.keyboard("{Enter}");
   expect(within(panel()).getByRole("heading", { name: "Co chcesz z tym zrobić?" })).toHaveFocus();
   expect(screen.getByRole("link", { name: "Druga myśl" })).toBeInTheDocument();
-  expect(row("a")).toHaveAttribute("data-selected", "true");
+  expect(otherEntry).toHaveAttribute("aria-current", "true");
+  expect(row("b")).toHaveAttribute("data-selected", "true");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?section=inbox&other=keep&item=a&organize=true");
+  expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?section=inbox&other=keep&item=b&organize=true");
 });
 
 it("rozdziela szkice wpisów i przywraca treść oraz intencję po przełączeniu", async () => {
@@ -130,6 +137,16 @@ it("rozdziela szkice wpisów i przywraca treść oraz intencję po przełączeni
   expect(await within(panel()).findByLabelText("Treść notatki")).toHaveValue("Moje opracowanie A");
   const savedB = JSON.parse(localStorage.getItem(draftStorageKey("user", "workspace", "inbox-knowledge-note", "b"))!);
   expect(savedB.value.detail).toBe("Moje opracowanie B");
+});
+
+it("zastępuje automatyczny wybór wpisem z bezpośredniego odnośnika", async () => {
+  const user = userEvent.setup();
+  start();
+  expect(within(panel()).getByText("Pierwsza myśl")).toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: "Bezpośredni odnośnik do drugiego wpisu" }));
+  expect(within(panel()).getByRole("heading", { name: "Zapis ze Skrzynki" })).toHaveFocus();
+  expect(within(panel()).getByText("Druga myśl")).toBeInTheDocument();
+  expect(within(row("b")).getByRole("link")).toHaveAttribute("aria-current", "true");
 });
 
 it("zapisuje szkic przy Escape i oddaje fokus do wybranego wpisu", async () => {
@@ -251,6 +268,18 @@ it("zachowuje formularz po zmianie szerokości z desktopu na mobile i z powrotem
   expect(screen.queryByRole("complementary", { name: "Przetwarzanie wpisu" })).not.toBeInTheDocument();
   await act(async () => { desktop = true; mediaListeners.forEach((listener) => listener()); });
   expect(within(panel()).getByLabelText("Treść notatki")).toHaveValue("Treść na obu ekranach");
+});
+
+it("po zwężeniu okna otwiera automatycznie wybrany wpis na żądanie użytkownika", async () => {
+  const user = userEvent.setup();
+  start();
+  expect(within(panel()).getByText("Pierwsza myśl")).toBeVisible();
+  await act(async () => { desktop = false; mediaListeners.forEach((listener) => listener()); });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await user.click(within(row("a")).getByRole("link"));
+  const dialog = screen.getByRole("dialog", { name: "Co chcesz z tym zrobić?" });
+  expect(within(dialog).getByText("Pierwsza myśl")).toBeVisible();
+  expect(mocks.status).not.toHaveBeenCalled();
 });
 
 it("na telefonie otwiera dialog porządkowania z linkiem do wpisu w adresie", async () => {

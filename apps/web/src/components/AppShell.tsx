@@ -17,6 +17,7 @@ import { Sheet } from "./ui/sheet";
 import { AppLoading } from "../auth/AuthRoot";
 import { AppErrorReporter } from "../lib/appErrorReporter";
 import { beginPerformanceTiming } from "../lib/performanceMetrics";
+import { knowledgeSectionHref } from "../domain/knowledgeFilters";
 import type { InboxItem } from "../domain/types";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { useNavigationRestoration } from "../hooks/useNavigationRestoration";
@@ -97,6 +98,7 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
   const initials = user?.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "U";
   const addIsOpen = quickAddOpen || Boolean(addAction?.active);
   const aiReviewActive = Boolean(matchPath("/ai", location.pathname));
+  const knowledgeSearch = location.pathname === "/knowledge" ? location.search : "";
   const knowledgeInboxActive = location.pathname === "/knowledge" && new URLSearchParams(location.search).get("section") === "inbox";
   const moreActive = ["/review", "/goals", "/ai", "/routines", "/settings"].some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`));
   const mobileNavIndicator = useMobileNavIndicator(loading, location.pathname);
@@ -258,11 +260,11 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
         <div className="brand"><CommandBrand /></div>
         <nav className="side-nav" aria-label="Główna nawigacja">
           {navigation.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === "/"} aria-label={label} title={label} className={({ isActive }) => isActive && !(to === "/knowledge" && knowledgeInboxActive) ? "active" : ""} aria-current={to === "/knowledge" && knowledgeInboxActive ? false : undefined}>
+            <NavLink key={to} to={to === "/knowledge" && knowledgeInboxActive ? knowledgeSectionHref("library", knowledgeSearch) : to} end={to === "/"} aria-label={label} title={label} className={({ isActive }) => isActive && !(to === "/knowledge" && knowledgeInboxActive) ? "active" : ""} aria-current={to === "/knowledge" && knowledgeInboxActive ? false : undefined}>
               <Icon aria-hidden="true" /><span>{label}</span>
             </NavLink>
           ))}
-          <Link to="/knowledge?section=inbox" className={knowledgeInboxActive ? "active" : ""} aria-current={knowledgeInboxActive ? "page" : undefined} title="Skrzynka"><Inbox aria-hidden="true" /><span>Skrzynka</span>{newInboxCount > 0 && <span className="nav-badge">{newInboxCount}<span className="sr-only"> nowych wpisów</span></span>}</Link>
+          <Link to={knowledgeSectionHref("inbox", knowledgeSearch)} className={knowledgeInboxActive ? "active" : ""} aria-current={knowledgeInboxActive ? "page" : undefined} title="Skrzynka"><Inbox aria-hidden="true" /><span>Skrzynka</span>{newInboxCount > 0 && <span className="nav-badge">{newInboxCount}<span className="sr-only"> nowych wpisów</span></span>}</Link>
         </nav>
         <div className="sidebar-bottom" ref={profileMenuRef}>
           {profileMenuOpen ? <div className="profile-popover" id="profile-menu" role="menu" aria-label="Opcje profilu">

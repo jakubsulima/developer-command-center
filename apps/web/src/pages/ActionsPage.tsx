@@ -10,6 +10,8 @@ import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionListRow } from "../components/ActionListRow";
+import { AddMenu } from "../components/AddMenu";
+import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { completeActionWithUndo } from "../components/completeActionWithUndo";
 import { ActionResultDialog } from "../components/ActionResultDialog";
 import { Modal } from "../components/Modal";
@@ -126,6 +128,7 @@ function groupOpenActions(items: GoalAction[], view: ActionListView, today: stri
 }
 
 export function ActionsPage() {
+  const desktop = useDesktopLayout();
   const { user } = useAuth();
   const { state, mode, loading, updateAction, setActionStatus, undoActionCompletion } = useStore();
   const [createdItems, setCreatedItems] = useState<{ workspaceId: string | undefined; ids: string[] }>({ workspaceId: state.workspaceId, ids: [] });
@@ -479,7 +482,7 @@ export function ActionsPage() {
           {overdueItems.some((action) => action.status === "blocked") ? <small className="actions-selection-help">Działania z blokadą można zaznaczyć po odblokowaniu.</small> : null}
         </> : null}
       </div> : null}
-      {items.length ? <><ActionStatusHoldHint /><div className="actions-list-columns" aria-hidden="true"><span /><span>Działanie</span><span>Projekt / Grupa działań</span><span>Termin</span></div></> : null}
+      {items.length ? <>{!desktop && <ActionStatusHoldHint />}<div className="actions-list-columns" aria-hidden="true"><span /><span>Działanie</span><span>Projekt / Grupa działań</span><span>Termin</span></div></> : null}
       {loading || actionsPage.isPending ? <ListSkeleton rows={5} label="Ładowanie Działań" /> : null}
       {actionsPage.isError ? <Panel className="actions-error" role="alert"><RefreshCw /><div><strong>Nie udało się pobrać Działań.</strong><p>Spróbuj ponownie; bieżące filtry pozostaną zachowane.</p></div><Button onClick={retry}>Spróbuj ponownie</Button></Panel> : null}
       {!actionsPage.isPending && !actionsPage.isError && items.length === 0 ? <div data-actions-empty tabIndex={-1}><EmptyState icon={<ListTodo />} title={view === "waiting" ? "Nic nie wymaga dziś sprawdzenia" : listView === "overdue" ? "Brak zaległych Działań" : statusView !== "open" ? `Brak Działań: ${actionListViewLabels[statusView]}` : hasFilters ? "Brak Działań dla tych filtrów" : "Brak otwartych Działań"} detail={view === "waiting" ? "Zablokowane Działania bez daty nadal znajdziesz w widoku Zablokowane." : hasFilters ? "Zmień termin, projekt lub grupę działań albo wyczyść filtry." : statusView === "open" ? "Dodaj pierwszy konkretny krok, aby pojawił się na tej liście." : "Wybierz inny status Działań."} action={statusView !== "open" ? <Button onClick={showOpenActions}>Przejdź do otwartych</Button> : hasFilters ? <Button onClick={clearFilters}><X />Wyczyść filtry</Button> : undefined} /></div> : null}
@@ -497,20 +500,24 @@ export function ActionsPage() {
           const occurrence = selectable ? describeActionOccurrence(action) : undefined;
           const selectionLabel = `Zaznacz: ${action.title}${occurrence ? `, ${occurrence}` : ""}`;
           const pinLabel = action.pinnedToToday ? "Odepnij od Startu" : "Przypnij do Startu";
+          const openStatus = () => setStatusTarget({ action, menu: true });
           return <ActionListRow as="section" role="listitem" key={action.id} action={action} navigation={rowNavigation}
             ref={(node) => { if (node) rowRefs.current.set(action.id, node); else rowRefs.current.delete(action.id); }}
             className={`actions-list-row${highlightId === action.id ? " navigation-card-highlight" : ""}`}
             data-highlighted={highlightId === action.id || undefined} data-preview-selected={previewAction?.id === action.id || undefined}
             timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)}
-            busy={busy} onOpenStatus={() => setStatusTarget({ action, menu: true })}
+            showUnscheduled={!desktop || group.key !== "unscheduled"}
+            busy={busy} onOpenStatus={openStatus}
             onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action))}
-            tools={selectable || pinnable ? <>
+            tools={desktop || selectable || pinnable ? <>
               {selectable ? <label className="actions-row-checkbox">
                 <input type="checkbox" aria-label={selectionLabel} checked={action.status !== "blocked" && (activeSelection?.ids.has(action.id) ?? false)} disabled={busy || action.status === "blocked"} onChange={() => toggleSelectedAction(action.id)} />
               </label> : null}
               {pinnable ? <button className="icon-button actions-row-pin" type="button" aria-label={`${pinLabel}: ${action.title}`} title={pinLabel} data-pinned={action.pinnedToToday || undefined} disabled={busy} onClick={(event) => void changePin(action, event.currentTarget)}>
                 {action.pinnedToToday ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
               </button> : null}
+              {desktop ? <AddMenu iconOnly label="Opcje działania" ariaLabel={`Opcje działania: ${action.title}`} disabled={busy}
+                items={[{ label: "Zmień status", icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }]} /> : null}
             </> : undefined}
             context={context.kind === "standalone" ? undefined : { label: compactContextLabel(context), to: context.to === "/" ? undefined : context.to }}
             onTitleClick={(event) => {

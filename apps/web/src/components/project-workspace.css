@@ -85,6 +85,12 @@
   color: var(--secondary-foreground);
 }
 .project-overview-icon svg { width: 16px; height: 16px; }
+.project-overview-links { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.project-overview-context .project-overview-links { flex-basis: 100%; }
+.project-overview-links .button,
+.project-overview-return .button { padding-inline: 8px; color: var(--ring); }
+.project-overview-group-type { color: var(--muted-foreground); }
+.project-overview-return { margin-bottom: 16px; }
 .project-overview-priority > .project-overview-section-heading { padding: 16px 16px 0; }
 .project-overview-priority h2 { gap: 16px; color: var(--secondary-foreground); font-size: 14px; }
 .project-overview-priority .project-overview-icon { background: var(--surface-selected); color: var(--ring); }

@@ -4,6 +4,7 @@ import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
 import { KnowledgeRevisitSignal } from "../components/KnowledgeRevisitSignal";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
+import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, ChevronDown, Plus, ShieldAlert, Sparkles } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -29,7 +30,7 @@ import { isOpenAction } from "../domain/weeklyReview";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import "./start-workspace.css";
 
-function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle }: {
+function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule }: {
   action: GoalAction;
   context: ActionContext;
   knowledgeCount: number;
@@ -43,10 +44,11 @@ function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleC
   timeZone: string;
   today: string;
   routineTitle?: string;
+  showSchedule: boolean;
 }) {
   const navigation = { breadcrumbs, returnTo, returnLabel: "Start" };
   return <ActionListRow action={action} navigation={navigation}
-    timeZone={timeZone} today={today} routineTitle={routineTitle} showUnscheduled={false}
+    timeZone={timeZone} today={today} routineTitle={routineTitle} showUnscheduled={false} showSchedule={showSchedule}
     busy={busy} onOpenStatus={openStatus} onToggleComplete={onToggleComplete}
     context={context.kind === "standalone" ? undefined : { label: context.name ?? context.label, to: context.to === "/" ? undefined : context.to }}
     description={knowledgeCount ? `Wiedza: ${knowledgeCount}` : undefined}
@@ -56,6 +58,7 @@ function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleC
 }
 
 export function StartPage() {
+  const desktop = useDesktopLayout();
   const { state, mode, updateAction, setActionStatus, undoActionCompletion, materializeRecurring } = useStore();
   const { notifyActionStatus, notifyUndo } = useActionFeedback();
   const mutation = useKeyedMutation();
@@ -96,7 +99,7 @@ export function StartPage() {
   }));
   const startBreadcrumbs = [{ label: "Start", to: "/" }];
   const startAddress = locationAddress(location);
-  const renderAction = (action: GoalAction) => {
+  const renderAction = (action: GoalAction, showSchedule = true) => {
     const statusKey = `start-status:${action.id}`;
     return <StartActionRow key={action.id} action={action} context={resolveActionContext(action, state)}
       knowledgeCount={state.knowledgeLinks.filter((link) => link.actionId === action.id).length}
@@ -104,7 +107,7 @@ export function StartPage() {
       onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action))}
       busy={mutation.isBusy(statusKey)} error={mutation.error(statusKey)} retry={mutation.retry(statusKey)}
       breadcrumbs={startBreadcrumbs} returnTo={startAddress} timeZone={state.workspaceTimezone} today={currentDate}
-      routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} />;
+      routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} showSchedule={showSchedule} />;
   };
 
   const todayItems = showAll("today") ? summary.todayActions : summary.todayActions.slice(0, 5);
@@ -135,7 +138,7 @@ export function StartPage() {
           <h2 id="start-today-title" ref={todayHeading} tabIndex={-1}>Na dziś</h2>
           <span className="start-today-count" aria-label={`${polishCount(summary.todayActions.length, "Działanie", "Działania", "Działań")} na dziś`}>{summary.todayActions.length}</span>
         </header>
-        {todayItems.length ? <><ActionStatusHoldHint /><ul className="workspace-list" role="list">{todayItems.map(renderAction)}</ul></> : <div className="start-today-empty">
+        {todayItems.length ? <><ActionStatusHoldHint /><ul className="workspace-list" role="list">{todayItems.map((action) => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul></> : <div className="start-today-empty">
           <p>{summary.isPristineWorkspace ? "Zacznij od jednego kroku" : "Nic nie jest zaplanowane ani przypięte na dziś."}</p>
           {candidates.length > 0 && <form className="start-pick-action" onSubmit={(event) => { event.preventDefault(); void pinSelected(); }}>
             <label htmlFor="start-existing-action">Wybierz istniejące Działanie</label>
@@ -163,7 +166,7 @@ export function StartPage() {
         <KnowledgeRevisitSignal now={now} />
         <details className="start-ai-help" open={searchParams.get("show") === "attention" || searchParams.get("show") === "upcoming" || undefined}>
           <summary><Sparkles aria-hidden="true" /><span>Pomóż wybrać następny krok</span><ChevronDown aria-hidden="true" /></summary>
-          <AIStartGuidance homeSummary={summary} renderUpcomingAction={renderAction} />
+          <AIStartGuidance homeSummary={summary} renderUpcomingAction={(action) => renderAction(action)} />
         </details>
       </div>
     </div>

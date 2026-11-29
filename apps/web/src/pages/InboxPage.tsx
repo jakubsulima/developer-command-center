@@ -55,6 +55,8 @@ export function KnowledgeInbox() {
   const { notifyUndo } = useActionFeedback();
   const [searchParams, setSearchParams] = useSearchParams();
   const [item, setItem] = useState<InboxItem>();
+  const [automaticSelection, setAutomaticSelection] = useState(false);
+  const initialSelectionHandled = useRef(false);
   const selectedTriggerRef = useRef<HTMLElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const handledRequestRef = useRef<string | null>(null);
@@ -68,7 +70,13 @@ export function KnowledgeInbox() {
   const intent = form.intent;
   const completion = useCreationReceipt(formDraft.storageKey, { value: formDraft.value.receipt, save: (receipt) => { formDraft.setValue((current) => ({ ...current, receipt })); return formDraft.flush(); } });
   const busyRef = useRef(false);
-  const chooseIntent = (next: Intent) => setForm((current) => ({ ...current, intent: next }));
+  const chooseIntent = (next: Intent) => {
+    if (automaticSelection) {
+      recordFirstFlowStage("triage-started");
+      setAutomaticSelection(false);
+    }
+    setForm((current) => ({ ...current, intent: next }));
+  };
 
   const noteInitial = useMemo<InboxNoteDraft>(() => ({ title: "", detail: item?.content ?? "", goalId: "", projectId: "", idempotencyKey: item?.id ? crypto.randomUUID() : "" }), [item?.content, item?.id]);
   const noteDraft = usePersistentDraft<InboxNoteDraft>("inbox-knowledge-note", noteInitial, 450, { targetId: item?.id ?? "none", enabled: Boolean(item) });
@@ -94,7 +102,12 @@ export function KnowledgeInbox() {
     const release = () => { void releaseDueInbox(); };
     release(); window.addEventListener("focus", release); return () => window.removeEventListener("focus", release);
   }, [releaseDueInbox]);
-  useEffect(() => { const id = searchParams.get("item"); if (!id) return; requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-inbox-id="${CSS.escape(id)}"]`)?.focus()); }, [searchParams, state.inbox]);
+  useEffect(() => {
+    const id = searchParams.get("item");
+    if (desktop || !id) return;
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-inbox-id="${CSS.escape(id)}"]`)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [desktop, searchParams, state.inbox]);
   const requestedId = searchParams.get("item");
   const selectedQuery = useQuery({
     queryKey: ["inbox-item", state.workspaceId, requestedId],
@@ -105,7 +118,8 @@ export function KnowledgeInbox() {
       return (data as { items: InboxItem[] }).items[0] ?? null;
     }
   });
-  const requested = state.inbox.find((entry) => entry.id === requestedId) ?? selectedQuery.data;
+  const inboxItems = mergePagedItems(state.inbox, inboxPage.data?.items ?? []);
+  const requested = inboxItems.find((entry) => entry.id === requestedId) ?? selectedQuery.data;
   useEffect(() => {
     if (item || finished || !requested || requested.status === view) return;
     const next = new URLSearchParams(searchParams);
@@ -114,8 +128,18 @@ export function KnowledgeInbox() {
     setSearchParams(next, { replace: true });
   }, [finished, item, requested, searchParams, setSearchParams, view]);
   const dismissPreview = () => { const next = new URLSearchParams(searchParams); next.delete("item"); next.delete("organize"); setSearchParams(next, { replace: desktop }); };
-  const inboxItems = mergePagedItems(state.inbox, inboxPage.data?.items ?? []);
   const visible = inboxItems.filter((candidate) => candidate.status === view).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  const firstNewItem = view === "unprocessed" ? visible[0] : undefined;
+  useEffect(() => {
+    if (!desktop || initialSelectionHandled.current) return;
+    if (requestedId || item || finished || view !== "unprocessed" || captureOpen) {
+      initialSelectionHandled.current = true;
+    } else if (firstNewItem) {
+      initialSelectionHandled.current = true;
+      setAutomaticSelection(true);
+      setItem(firstNewItem);
+    }
+  }, [desktop, requestedId, item, finished, view, captureOpen, firstNewItem]);
   const initialInboxLoad = (loading || inboxPage.isPending) && !inboxPage.data && !visible.length;
   const refreshingInbox = !initialInboxLoad && (loading || (inboxPage.isFetching && !inboxPage.isFetchingNextPage));
   const open = useCallback((candidate: InboxItem) => {
@@ -127,17 +151,34 @@ export function KnowledgeInbox() {
     setFinished(undefined);
     recordFirstFlowStage("triage-started");
     setNoteProposalConflict(false);
+    setAutomaticSelection(false);
     setItem(candidate); setError(""); setAIProposal(undefined); setAIError("");
     return true;
   }, [aiLoading, flushForm, flushNote]);
   useEffect(() => {
     // Navigation can lag local state while closing. Handle each URL request once.
-    if (!requestedId || searchParams.get("organize") !== "true") { handledRequestRef.current = null; return; }
+    if (!requestedId || searchParams.get("organize") !== "true") {
+      handledRequestRef.current = null;
+      if (!desktop || !requestedId || (!item && !finished) || saving || aiLoading) return;
+      if (!flushForm() || !flushNote()) {
+        setError("Nie udało się zapisać szkicu na tym urządzeniu. Ponów zapis albo skopiuj treść przed zmianą wpisu.");
+        return;
+      }
+      setItem(undefined);
+      setAutomaticSelection(false);
+      setFinished(undefined);
+      selectedTriggerRef.current = null;
+      return;
+    }
     if (requested?.status === "unprocessed" && handledRequestRef.current !== requestedId) {
       handledRequestRef.current = requestedId;
       if (requested.id !== item?.id) open(requested);
+      else if (automaticSelection) {
+        recordFirstFlowStage("triage-started");
+        setAutomaticSelection(false);
+      }
     }
-  }, [requested, requestedId, searchParams, item?.id, open]);
+  }, [desktop, requested, requestedId, searchParams, item, automaticSelection, finished, saving, aiLoading, flushForm, flushNote, open]);
   useEffect(() => {
     if (!desktop || item || requestedId || finished) return;
     const target = returnFocusRef.current;
@@ -151,6 +192,7 @@ export function KnowledgeInbox() {
       return false;
     }
     setItem(undefined);
+    setAutomaticSelection(false);
     setFinished(undefined);
     if (requestedId) dismissPreview();
     if (desktop && !confirmed) {
@@ -162,8 +204,11 @@ export function KnowledgeInbox() {
     return true;
   };
   const select = (candidate: InboxItem, trigger?: HTMLElement) => {
-    if (candidate.id === item?.id) return true;
-    if (candidate.status === "unprocessed") {
+    if (candidate.id === item?.id && requestedId === candidate.id) return true;
+    if (candidate.id === item?.id) {
+      setAutomaticSelection(false);
+      recordFirstFlowStage("triage-started");
+    } else if (candidate.status === "unprocessed") {
       if (!open(candidate)) return false;
     } else {
       if (!close()) return false;
@@ -325,6 +370,13 @@ export function KnowledgeInbox() {
 
   const editorTitle = aiProposal && !intent ? "Podgląd propozycji AI" : intent ? intent === "goal" ? "Utwórz grupę" : intent === "action" ? "Dodaj Działanie" : "Zapisz w Bibliotece" : "Co chcesz z tym zrobić?";
   const panelTitle = item ? editorTitle : finished ? "Wynik" : requestedId ? "Zapis ze Skrzynki" : "Wybierz wpis ze Skrzynki";
+  const aiScope = <p className="ai-inbox-scope" id="inbox-ai-scope">AI otrzyma ten wpis i ograniczony kontekst aktywnych grup oraz Projektów. Przed zapisem zobaczysz propozycję.</p>;
+  const secondaryDecisions = <>
+    <Button variant={desktop ? "ghost" : "secondary"} aria-describedby="inbox-ai-scope" loading={aiLoading} onClick={() => void requestAI()}><Sparkles aria-hidden="true" />Zaproponuj przez AI</Button>
+    <Button variant={desktop ? "ghost" : "secondary"} onClick={() => item && runInboxOperation(item, () => changeStatus(item, "snoozed"))}>{desktop ? <AlarmClock aria-hidden="true" /> : null}Odłóż do jutra</Button>
+    <Button variant={desktop ? "ghost" : "secondary"} onClick={() => item && runInboxOperation(item, () => changeStatus(item, "discarded"))}>{desktop ? <Trash2 aria-hidden="true" /> : null}Odrzuć</Button>
+  </>;
+  const aiErrorMessage = aiError ? <p role="alert">{aiError}</p> : null;
   function resultLink(source: InboxItem | undefined) {
     const id = source?.resolvedToIds?.at(-1);
     if (!id) return undefined;
@@ -424,23 +476,22 @@ export function KnowledgeInbox() {
     {inboxPage.hasNextPage ? <div className="list-pagination"><Button loading={inboxPage.isFetchingNextPage} onClick={() => void inboxPage.fetchNextPage()}>Załaduj starsze</Button></div> : null}
     </div>
     </div>
-    <InboxProcessingSurface desktop={desktop} open={Boolean(item)} busy={saving || aiLoading} title={panelTitle} focusKey={item ? `process:${item.id}` : finished ? "finished" : requestedId ? `source:${requestedId}` : ""} onClose={() => close()} idle={finished ? finishedContent : requestedId ? <div className="inbox-readonly-source">{sourcePreview}</div> : null}><div className="quick-add"><CreationBody><fieldset className="creation-fields" disabled={saving || aiLoading || Boolean(completion.receipt)}>
+    <InboxProcessingSurface desktop={desktop} open={Boolean(item) && (desktop || !automaticSelection || Boolean(intent))} busy={saving || aiLoading} title={panelTitle} focusKey={item ? `process:${item.id}` : finished ? "finished" : requestedId ? `source:${requestedId}` : ""} focusOnOpen={!automaticSelection} onClose={() => close()} idle={finished ? finishedContent : requestedId ? <div className="inbox-readonly-source">{sourcePreview}</div> : null}><div className="quick-add"><CreationBody><fieldset className="creation-fields" disabled={saving || aiLoading || Boolean(completion.receipt)}>
       {item && (intent === "knowledge" && form.knowledgeKind === "note"
         ? <details className="inbox-original"><summary>Oryginalny wpis</summary><blockquote className="inbox-source-preview">{item.content}</blockquote></details>
         : <blockquote className="inbox-source-preview">{item.content}</blockquote>)}
       {intent ? <p className="quick-add-context-summary">Miejsce zapisu: {(() => { const goalId = intent === "knowledge" && form.knowledgeKind === "note" ? noteDraft.value.goalId : intent === "goal" ? "" : form.goalId; const areaId = intent === "knowledge" ? form.knowledgeKind === "note" ? noteDraft.value.projectId : form.projectId : form.areaId; return [goalId ? `Grupa: ${state.goals.find((goal) => goal.id === goalId)?.title ?? "Niedostępna grupa działań"}` : "", areaId ? `Projekt: ${state.areas.find((area) => area.id === areaId)?.name ?? "Niedostępny Projekt"}` : ""].filter(Boolean).join(" · ") || "Bez powiązania"; })()}</p> : null}
       {!intent && aiProposal && noteProposalConflict ? <div role="alert"><p>Masz własny szkic notatki. Wybierz, którą treść chcesz edytować.</p><div className="button-row"><Button onClick={() => { setNoteProposalConflict(false); chooseIntent("knowledge"); setForm((current) => ({ ...current, knowledgeKind: "note" })); }}>Otwórz zapisany szkic</Button><Button onClick={() => applyAIProposal(true)}>Zastąp szkic propozycją AI</Button></div></div> : null}
       {!intent && aiProposal ? <AIInboxTriagePreview proposal={aiProposal} state={state} onApprove={() => void approveAIProposal()} onEdit={() => applyAIProposal()} onReject={() => { setAIProposal(undefined); setNoteProposalConflict(false); }} onFeedback={(rating) => void submitInboxTriageFeedback(aiProposal.proposalId, rating)} /> : !intent ? <div className="intent-list">
-        <button onClick={() => chooseIntent("action")}><ListPlus /><span><strong>Dodaj Działanie</strong><small>Konkretny krok do wykonania.</small></span></button>
+        <button onClick={() => chooseIntent("action")}><ListPlus aria-hidden="true" /><span><strong>Dodaj Działanie</strong>{!desktop && <small>Konkretny krok do wykonania.</small>}</span></button>
         <button onClick={() => { setForm((current) => ({ ...current, knowledgeKind: "note" })); chooseIntent("knowledge"); }}><Archive /><span><strong>Zapisz notatkę</strong></span></button>
         <button onClick={() => { setForm((current) => ({ ...current, knowledgeKind: "resource" })); chooseIntent("knowledge"); }}><Link2 /><span><strong>Zapisz materiał</strong></span></button>
-        <details><summary>Więcej możliwości</summary><button onClick={() => chooseIntent("goal")}><Flag />Utwórz grupę</button>
-        <div className="ai-inbox-scope">AI otrzyma ten wpis i ograniczony kontekst aktywnych grup oraz Projektów. Przed zapisem zobaczysz propozycję.</div>
-        <Button loading={aiLoading} onClick={() => void requestAI()}><Sparkles />Zaproponuj przez AI</Button>
-        {aiError ? <p role="alert">{aiError}</p> : null}
-        <Button onClick={() => item && runInboxOperation(item, () => changeStatus(item, "snoozed"))}>Odłóż do jutra</Button>
-        <Button onClick={() => item && runInboxOperation(item, () => changeStatus(item, "discarded"))}>Odrzuć</Button>
-        </details>{item && mutation.error(`status:${item.id}`) ? <p role="alert">{mutation.error(`status:${item.id}`)}</p> : null}
+        {desktop ? <>
+          <button onClick={() => chooseIntent("goal")}><Flag aria-hidden="true" /><strong>Utwórz grupę</strong></button>
+          <div className="inbox-secondary-decisions">{secondaryDecisions}</div>
+          {aiScope}{aiErrorMessage}
+        </> : <details><summary>Więcej możliwości</summary><button onClick={() => chooseIntent("goal")}><Flag aria-hidden="true" />Utwórz grupę</button>{aiScope}{secondaryDecisions}{aiErrorMessage}</details>}
+        {item && mutation.error(`status:${item.id}`) ? <p role="alert">{mutation.error(`status:${item.id}`)}</p> : null}
       </div> : <>
         <button className="back-link" onClick={backToDecision}>← Wróć do decyzji</button>
         {intent !== "knowledge" || form.knowledgeKind !== "note" ? <><label className="field-label" htmlFor="triage-title">{intent === "goal" ? "Nazwa grupy" : intent === "action" ? "Jakie Działanie wykonać?" : knowledgeKindGuidance[form.knowledgeKind].titleLabel}</label><input id="triage-title" placeholder={intent === "knowledge" ? knowledgeKindGuidance[form.knowledgeKind].titlePlaceholder : undefined} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} required /></> : null}
@@ -468,7 +519,7 @@ export function InboxPage() {
   const next = new URLSearchParams();
   next.set("section", "inbox");
   next.set("status", legacy.get("view") ?? "unprocessed");
-  for (const key of ["item", "capture"]) {
+  for (const key of ["item", "capture", "organize"]) {
     const value = legacy.get(key);
     if (value) next.set(key, value);
   }

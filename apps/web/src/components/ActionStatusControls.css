@@ -1,7 +1,7 @@
 .action-status-trigger { --action-status-color:#8b9bb0; display:inline-flex; align-items:center; gap:var(--space-2); width:max-content; max-width:100%; min-height:28px; margin:var(--space-2) 0 0 -8px; padding:0 var(--space-2); border:0; border-radius:var(--radius-control); color:var(--action-status-color); background:transparent; font:inherit; font-size:11px; font-weight:600; line-height:16px; cursor:pointer; }
-.action-status-trigger:focus-visible { background:color-mix(in srgb, var(--action-status-color) 12%, transparent); }
+.action-status-trigger:not(.action-status-icon):focus-visible { background:color-mix(in srgb, var(--action-status-color) 12%, transparent); }
 @media (hover: hover) {
-  .action-status-trigger:hover { background:color-mix(in srgb, var(--action-status-color) 12%, transparent); }
+  .action-status-trigger:not(.action-status-icon):hover { background:color-mix(in srgb, var(--action-status-color) 12%, transparent); }
 }
 .action-status-trigger .action-status-trigger-chevron { width:12px; height:12px; opacity:.72; }
 :is(.action-status-trigger, .action-status-option, .project-action-group-heading).ready { --action-status-color:#8b9bb0; }
@@ -139,7 +139,7 @@
 @keyframes status-menu-overlay-out { to { background-color: transparent; } }
 @keyframes status-menu-in { from { opacity: 0; transform: translateY(var(--space-4)); } }
 @keyframes status-menu-out { to { opacity: 0; transform: translateY(var(--space-2)); } }
-@keyframes status-menu-option-in { from { opacity: .55; transform: translateY(var(--space-2)); } }
+@keyframes status-menu-option-in { from { opacity: .55; } }
 
 .modal-backdrop.action-status-menu-closing { animation: status-menu-overlay-out var(--motion-control) ease-in both; }
 .modal-backdrop.action-status-menu-closing > .modal.action-form-dialog.action-status-dialog {
@@ -189,8 +189,6 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--action-status-color) 12%, transparent);
 }
 .action-status-hold-ring {
   position: absolute;

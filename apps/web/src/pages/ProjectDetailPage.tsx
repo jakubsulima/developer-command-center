@@ -16,7 +16,7 @@ import { DraftStatus } from "../components/DraftStatus";
 import { horizontalTabIndex } from "../components/horizontalTabIndex";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Archive, ArrowRight, Beaker, BookMarked, BookOpen, CalendarDays, ChevronRight, Circle, CircleCheck, CircleX, Clock3, FileText, Flag, FolderKanban, History, ListChecks, LoaderCircle, MoreHorizontal, Pencil, ShieldAlert, SkipForward, Trash2 } from "lucide-react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { Modal } from "../components/Modal";
@@ -143,6 +143,15 @@ export function ProjectDetailPage() {
     setSearchParams(next, { replace: true, state: location.state });
   };
   const setView = (next: ProjectView) => updateProjectParam("view", next, defaultView);
+  const viewHref = (view: ProjectView, options?: { history?: boolean }) => {
+    const next = new URLSearchParams(searchParams);
+    if (view === defaultView) next.delete("view"); else next.set("view", view);
+    if (view === "goals") {
+      if (options?.history) next.set("goals", "history"); else next.delete("goals");
+    }
+    if (view === "actions" && options?.history) next.set("actions", "history");
+    return { pathname: location.pathname, search: next.toString() };
+  };
   const orderedViews = projectPresets[preset].sectionOrder;
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const nextIndex = horizontalTabIndex(event.key, index, orderedViews.length);
@@ -193,7 +202,10 @@ export function ProjectDetailPage() {
     if (actionFilter === "unscheduled") return openActions.includes(action) && !action.scheduledFor;
     return openActions.includes(action);
   });
-  const highlightedActionId = wideWorkspace && signal?.actionId && displayedActions.some((action) => action.id === signal.actionId && isActionVisibleInList(state, action)) ? signal.actionId : undefined;
+  const overviewActions = wideWorkspace && project?.visibility === "active"
+    ? displayedActions.filter((action) => isActionVisibleInList(state, action))
+    : displayedActions;
+  const highlightedActionId = wideWorkspace && signal?.actionId && overviewActions.some((action) => action.id === signal.actionId) ? signal.actionId : undefined;
   const signalAction = signal?.actionId ? actions.find((action) => action.id === signal.actionId) : undefined;
   if (!project) return <AppShell><EmptyState icon={<FolderKanban />} title="Nie znaleziono Projektu" detail="Ten Projekt nie istnieje albo nie jest już dostępny." action={<Button onClick={() => navigate("/projects")}>Wróć do Projektów</Button>} /></AppShell>;
   const projectQuery = searchParams.toString();
@@ -285,6 +297,8 @@ export function ProjectDetailPage() {
     ]
   };
   const historyActionFilterOption = { value: "history" as const, label: projectActionFilterLabels.history, count: historicalActions.length, icon: <History /> };
+  const projectViewLink = (view: ProjectView, label: string, history?: boolean) =>
+    <Link className="button button-ghost" to={viewHref(view, { history })} state={location.state}>{label}</Link>;
   return <AppShell addAction={project.visibility === "active" ? addAction : undefined}>
     <PageHeading
       className="project-detail-toolbar"
@@ -313,23 +327,22 @@ export function ProjectDetailPage() {
       </div>
     </header>
     <div ref={workspaceRef} className="project-workspace-container">
-    <div className={`project-tabs ${compactTabsVariants()}`} role={wideWorkspace ? "navigation" : "tablist"} aria-label="Zawartość Projektu">
+    {!wideWorkspace ? <div className={`project-tabs ${compactTabsVariants()}`} role="tablist" aria-label="Zawartość Projektu">
       {orderedViews.map((value, index) => <button
         key={value}
         type="button"
-        id={wideWorkspace ? undefined : `${tabId}-tab-${value}`}
-        role={wideWorkspace ? undefined : "tab"}
-        aria-selected={wideWorkspace ? undefined : view === value}
-        aria-controls={wideWorkspace ? undefined : `${tabId}-panel-${value}`}
-        tabIndex={wideWorkspace ? undefined : view === value ? 0 : -1}
-        aria-current={wideWorkspace && view === value ? "page" : undefined}
+        id={`${tabId}-tab-${value}`}
+        role="tab"
+        aria-selected={view === value}
+        aria-controls={`${tabId}-panel-${value}`}
+        tabIndex={view === value ? 0 : -1}
         aria-label={value === "goals" ? "Grupy działań" : undefined}
         onClick={() => setView(value)}
-        onKeyDown={wideWorkspace ? undefined : (event) => handleTabKeyDown(event, index)}
+        onKeyDown={(event) => handleTabKeyDown(event, index)}
       >
         {value === "overview" ? "Przegląd" : value === "goals" ? <><span className="project-tab-full-label">Grupy działań</span><span className="project-tab-short-label" aria-hidden="true">Grupy</span></> : value === "actions" ? "Działania" : "Wiedza"}
       </button>)}
-    </div>
+    </div> : view !== "overview" ? <div className="project-overview-return">{projectViewLink("overview", "Wróć do przeglądu Projektu")}</div> : null}
 
     <div
       id={wideWorkspace ? undefined : `${tabId}-panel-${view}`}
@@ -361,14 +374,17 @@ export function ProjectDetailPage() {
               <span>Działania</span><small>Otwarte ({openActions.length})</small><ArrowRight aria-hidden="true" />
             </Button> : null}
         </section> : null}
-        {wideWorkspace && project.visibility === "active" ? <ProjectOverviewActions actions={displayedActions} highlightedActionId={highlightedActionId} filter={actionFilter} filters={[...statusActionFilterOptions, ...scheduleActionFilterOptions, historyActionFilterOption]} onFilter={(value) => setActionFilter(value as ProjectActionFilter)} renderAction={(action) => renderAction(action, { desktopOverview: true, featured: action.id === highlightedActionId })} /> : null}
+        {wideWorkspace ? <ProjectOverviewActions actions={overviewActions} highlightedActionId={highlightedActionId} filter={actionFilter} filters={[...statusActionFilterOptions, ...scheduleActionFilterOptions, historyActionFilterOption]} onFilter={(value) => setActionFilter(value as ProjectActionFilter)} renderAction={(action) => renderAction(action, { desktopOverview: true, featured: action.id === highlightedActionId })}
+          canChangeStatus={project.visibility === "active"} links={<>{projectViewLink("actions", "Lista działań")}{projectViewLink("actions", "Historia działań", true)}</>} /> : null}
       </div>
-      {project.visibility === "active" ? <ProjectOverviewContext reading={preset === "reading"} goals={currentGoals} knowledge={knowledge} navigation={projectNavigation} knowledgeLoading={projectKnowledgeQuery.isPending} knowledgeError={projectKnowledgeQuery.isError} onRetryKnowledge={() => void projectKnowledgeQuery.refetch()} onShowGoals={() => setView("goals")} onShowKnowledge={() => setView("knowledge")} /> : null}
+      {wideWorkspace || project.visibility === "active" ? <ProjectOverviewContext reading={preset === "reading"} goals={currentGoals} knowledge={knowledge} navigation={projectNavigation} knowledgeLoading={projectKnowledgeQuery.isPending} knowledgeError={projectKnowledgeQuery.isError} onRetryKnowledge={() => void projectKnowledgeQuery.refetch()} onShowGoals={() => setView("goals")} onShowKnowledge={() => setView("knowledge")} desktop={wideWorkspace}
+        goalLinks={wideWorkspace ? <>{projectViewLink("goals", "Wszystkie grupy")}{projectViewLink("goals", "Historia grup", true)}</> : undefined}
+        knowledgeLinks={wideWorkspace ? <>{projectViewLink("knowledge", "Cała wiedza")}{preset === "reading" && project.visibility === "active" ? <Button variant="ghost" onClick={() => setDialog("existing-book")}><BookOpen aria-hidden="true" />Połącz książkę</Button> : null}</> : undefined} /> : null}
     </div> : null}
 
     <div className={`project-sections${studyWorkspace ? " project-study-sections" : ""}`}>
       {visibleSections.includes("knowledge") ? <section aria-labelledby="project-knowledge-title">
-        <h2 id="project-knowledge-title" className={studyWorkspace ? "project-list-heading" : "sr-only"}>{preset === "reading" ? "Książki i Wiedza" : "Wiedza"}</h2>
+        <h2 id="project-knowledge-title" className={wideWorkspace ? "project-list-heading" : "sr-only"}>{preset === "reading" ? "Książki i Wiedza" : "Wiedza"}</h2>
         {preset === "reading" ? <div className="project-list-toolbar reading-project-toolbar">
           <select aria-label="Status czytania" value={readingStatusFilter ?? "all"} onChange={(event) => updateProjectParam("readingStatus", event.target.value, "all")}>
             <option value="all">Wszystkie książki i materiały</option>
@@ -387,7 +403,7 @@ export function ProjectDetailPage() {
       </section> : null}
 
       {visibleSections.includes("goals") ? <section aria-labelledby="project-goals-title">
-        <h2 id="project-goals-title" className={studyWorkspace ? "project-list-heading" : "sr-only"}>Grupy działań</h2>
+        <h2 id="project-goals-title" className={wideWorkspace ? "project-list-heading" : "sr-only"}>Grupy działań</h2>
         {goalFilter === "history" || historicalGoals.length ? <div className="project-list-toolbar">
           <select aria-label="Widok grup działań" value={goalFilter} onChange={(event) => setGoalFilter(event.target.value === "history" ? "history" : "current")}>
             <option value="current">Bieżące grupy</option>
@@ -405,7 +421,7 @@ export function ProjectDetailPage() {
       </section> : null}
 
       {visibleSections.includes("actions") ? <section className="project-actions-section" aria-labelledby="project-actions-title">
-        <h2 id="project-actions-title" className="sr-only">Działania</h2>
+        <h2 id="project-actions-title" className={wideWorkspace ? "project-list-heading" : "sr-only"}>Działania</h2>
         <div className="project-list-toolbar project-action-filter-bar">
           <ProjectActionFilterPicker value={actionFilter} label={projectActionFilterLabels[actionFilter]} active={actionFilter !== "open"} onChange={setActionFilter} groups={[
             { label: "Status", options: statusActionFilterOptions },
