@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
@@ -7,11 +7,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { emptyState } from "../data/empty";
 import type { AppState, CreateKnowledgeInput, KnowledgeItem } from "../domain/types";
 import { KnowledgePage } from "./KnowledgePage";
+import { draftStorageKey } from "../hooks/usePersistentDraft";
+import { emptyDraft } from "../components/creationDraft";
 
-const mocks = vi.hoisted(() => ({ store: vi.fn(), page: vi.fn() }));
+const mocks = vi.hoisted(() => ({ store: vi.fn(), page: vi.fn(), releaseDueInbox: vi.fn() }));
 vi.mock("../app/useStore", () => ({ useStore: mocks.store }));
 vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode: "demo" }) }));
-vi.mock("../hooks/useWorkspaceInfinitePage", () => ({ useWorkspaceInfinitePage: mocks.page }));
+vi.mock(import("../hooks/useWorkspaceInfinitePage"), async (original) => ({ ...await original(), useWorkspaceInfinitePage: mocks.page }));
 vi.mock("../components/AppShell", async () => ({ AppShell: (await import("../test/CreationTestShell")).CreationTestShell, PageHeading: () => null }));
 vi.mock("../components/action-feedback-context", async (original) => ({ ...await original<typeof import("../components/action-feedback-context")>(), useActionFeedback: () => ({ notifyUndo: vi.fn(), notifySuccess: vi.fn() }) }));
 
@@ -29,7 +31,7 @@ function Harness() {
   const [current, setCurrent] = useState(state);
   const location = useLocation();
   const navigate = useNavigate();
-  mocks.store.mockReturnValue({ state: current, loading: false, createKnowledge: async (input: CreateKnowledgeInput) => {
+  mocks.store.mockReturnValue({ state: current, loading: false, releaseDueInbox: mocks.releaseDueInbox, createKnowledge: async (input: CreateKnowledgeInput) => {
     createdInputs.push(input);
     const item: KnowledgeItem = { id: "new-note", type: "note", title: input.title, detail: input.detail, createdAt: "2026-09-27", version: 1 };
     setCurrent((previous) => ({ ...previous, knowledge: [...previous.knowledge, item] }));
@@ -41,25 +43,43 @@ function start(path: string) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[path]}><Harness /></MemoryRouter></QueryClientProvider>);
 }
 
-it("czyści wyszukiwanie bez przywracania starego q po debounce", async () => {
+it("pozwala usunąć frazę z bezpośredniego linku do Biblioteki", async () => {
   const user = userEvent.setup();
   start("/knowledge?q=missing");
   expect(screen.getByRole("heading", { name: "Brak pasujących wpisów" })).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
+  expect(screen.queryByRole("button", { name: "Wyczyść wszystkie" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Usuń frazę: missing" }));
   await waitFor(() => expect(screen.queryByText("Brak pasujących wpisów")).not.toBeInTheDocument());
   expect(screen.getByTestId("url")).toHaveTextContent(/^$/);
-  expect(screen.getByRole("searchbox")).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Usuń frazę: missing" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Filtry Biblioteki" })).toHaveFocus();
 });
 
-it("respektuje zmianę URL i historię także podczas oczekującego wyszukiwania", async () => {
+it("przywraca frazę z historii adresu", async () => {
   const user = userEvent.setup();
   start("/knowledge?q=original");
-  await user.type(screen.getByRole("searchbox"), "x");
   await user.click(screen.getByText("Zmień adres"));
-  expect(screen.getByRole("searchbox")).toHaveValue("changed");
+  expect(screen.getByRole("button", { name: "Usuń frazę: changed" })).toBeInTheDocument();
   await user.click(screen.getByText("Wstecz test"));
-  expect(screen.getByRole("searchbox")).toHaveValue("originalx");
-  await waitFor(() => expect(mocks.page).toHaveBeenCalledWith("knowledge", 50, expect.objectContaining({ searchText: "originalx" })));
+  expect(screen.getByRole("button", { name: "Usuń frazę: original" })).toBeInTheDocument();
+  expect(mocks.page).toHaveBeenCalledWith("knowledge", 50, expect.objectContaining({ searchText: "original" }));
+});
+
+it("umieszcza Filtry obok zakładek Biblioteki, poza zakresem klawiszy tablisty", async () => {
+  const user = userEvent.setup();
+  start("/knowledge");
+  const tabs = screen.getByRole("tablist", { name: "Widoki Wiedzy" });
+  const filters = screen.getByRole("button", { name: "Filtry Biblioteki" });
+  expect(filters.parentElement).toBe(tabs.parentElement);
+  expect(filters).toHaveTextContent(/^$/);
+  expect(within(tabs).queryByRole("button")).not.toBeInTheDocument();
+  await user.click(filters);
+  await user.click(screen.getByRole("button", { name: "Zamknij okno" }));
+  expect(filters).toHaveFocus();
+  within(tabs).getByRole("tab", { name: "Biblioteka" }).focus();
+  await user.keyboard("{ArrowRight}");
+  expect(within(tabs).getByRole("tab", { name: /^Skrzynka/ })).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "Filtry Biblioteki" })).not.toBeInTheDocument();
 });
 
 it("pokazuje Kurs JS po wyszukaniu nazwy powiązanego projektu", () => {
@@ -114,6 +134,119 @@ it("stosuje filtry dopiero po zatwierdzeniu i usuwa nieaktualny status czytania"
   await user.click(screen.getByRole("button", { name: /^Pokaż / }));
   expect(screen.queryByRole("button", { name: "Usuń filtr: Książki" })).not.toBeInTheDocument();
   expect(screen.getByTestId("url")).toHaveTextContent(/^\?kind=note$/);
+});
+
+it("filtruje książki według statusu, usuwa formę i przywraca filtry przyciskiem Wstecz", async () => {
+  const user = userEvent.setup();
+  pageItems = [
+    { id: "book", title: "Czytana książka", type: "resource", resourceFormat: "book", readingStatus: "reading", detail: "" },
+    { id: "link", title: "Link do dokumentacji", type: "resource", detail: "" },
+    { id: "note", title: "Moja notatka", type: "note", detail: "" }
+  ];
+  start("/knowledge");
+  const trigger = screen.getByRole("button", { name: "Filtry Biblioteki" });
+  await user.click(trigger);
+  expect(screen.getByText("Więcej filtrów").closest("details")).not.toHaveAttribute("open");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "resource");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Forma materiału" }), "book");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Filtr statusu czytania" }), "reading");
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
+  expect(trigger).toHaveFocus();
+  expect(screen.getByRole("link", { name: "Czytana książka" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Link do dokumentacji" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Usuń filtr: Książki" }));
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?kind=resource$/);
+  expect(screen.getByRole("link", { name: "Link do dokumentacji" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Wyczyść wszystkie" })).not.toBeInTheDocument();
+  await user.click(screen.getByText("Wstecz test"));
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?format=book&readingStatus=reading$/);
+  expect(screen.queryByRole("link", { name: "Link do dokumentacji" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Usuń filtr: W trakcie" })).toBeInTheDocument();
+});
+
+it("pozwala filtrować po grupie bez projektu, a anulowanie zachowuje zastosowane kryteria", async () => {
+  const user = userEvent.setup();
+  state.goals = [{ id: "group", title: "Grupa testowa", visibility: "active", status: "active", kind: "custom", priority: "normal", outcome: "", createdAt: "2026-11-28" }];
+  start("/knowledge?q=fraza");
+  const trigger = screen.getByRole("button", { name: "Filtry Biblioteki" });
+  await user.click(trigger);
+  await user.click(screen.getByText("Więcej filtrów"));
+  await user.selectOptions(screen.getByRole("combobox", { name: "Filtr grupy" }), "group");
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?q=fraza&goal=group$/);
+  await user.click(trigger);
+  expect(screen.getByText("Więcej filtrów").closest("details")).toHaveAttribute("open");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Widoczność Biblioteki" }), "archived");
+  await user.click(screen.getByRole("button", { name: "Zamknij okno" }));
+  expect(trigger).toHaveFocus();
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?q=fraza&goal=group$/);
+  expect(screen.queryByRole("button", { name: "Wyczyść wszystkie" })).not.toBeInTheDocument();
+
+  await user.click(trigger);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "note");
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
+  await user.click(screen.getByRole("button", { name: "Wyczyść wszystkie" }));
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?q=fraza$/);
+  expect(screen.getByRole("button", { name: "Usuń frazę: fraza" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Usuń filtr:/ })).not.toBeInTheDocument();
+});
+
+it("otwiera nową notatkę pomimo zapisanych szkiców i umożliwia wznowienie starszych rodzajów", async () => {
+  const user = userEvent.setup();
+  for (const [scope, kind, title, detail] of [
+    ["creation:global:library:note", "note", "", "Treść starej notatki"],
+    ["creation:global:library:resource", "resource", "Stary materiał", ""],
+    ["creation:global:library", "decision", "Stara decyzja", "Uzasadnienie decyzji"]
+  ]) {
+    localStorage.setItem(draftStorageKey("user", "workspace", scope!, "new"), JSON.stringify({ version: 2, savedAt: "2026-11-28", value: { ...emptyDraft, mode: "library", libraryKind: kind, title, detail } }));
+  }
+  start("/knowledge");
+  for (const [kind, field, value] of [
+    ["Notatka", "Treść notatki", "Treść starej notatki"],
+    ["Materiał", "Nazwa materiału", "Stary materiał"],
+    ["Decyzja", "Co zostało zdecydowane?", "Stara decyzja"]
+  ]) {
+    await user.click(screen.getByText("Dodaj test"));
+    expect(await screen.findByLabelText("Treść notatki")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: new RegExp(`^Wznów szkic: ${kind}`) }));
+    expect(await screen.findByLabelText(field!)).toHaveValue(value);
+    await user.keyboard("{Escape}");
+  }
+});
+
+it("zachowuje treść po zmianie rodzaju i zapisuje ją z klawiatury", async () => {
+  const user = userEvent.setup();
+  start("/knowledge");
+  await user.click(screen.getByText("Dodaj test"));
+  const note = await screen.findByLabelText("Treść notatki");
+  await waitFor(() => expect(note).toHaveFocus());
+  expect(screen.queryByRole("button", { name: /^Wznów szkic/ })).not.toBeInTheDocument();
+  await user.keyboard("Treść, która ma zostać");
+  const kind = screen.getByRole("combobox", { name: "Rodzaj wpisu" });
+  await user.selectOptions(kind, "decision");
+  expect(screen.getByLabelText("Uzasadnienie i konsekwencje")).toHaveValue("Treść, która ma zostać");
+  await user.selectOptions(kind, "note");
+  expect(screen.getByLabelText("Treść notatki")).toHaveValue("Treść, która ma zostać");
+  screen.getByLabelText("Treść notatki").focus();
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  await waitFor(() => expect(createdInputs).toHaveLength(1));
+  expect(createdInputs[0]).toMatchObject({ kind: "note", detail: "Treść, która ma zostać" });
+});
+
+it("otwiera decyzję z projektem i grupą z bieżącego widoku", async () => {
+  const user = userEvent.setup();
+  state.areas = [{ id: "project", name: "Projekt testowy", visibility: "active", createdAt: "2026-11-28", updatedAt: "2026-11-28" }];
+  state.goals = [{ id: "group", title: "Samodzielna grupa", visibility: "active", status: "active", kind: "custom", priority: "normal", outcome: "", createdAt: "2026-11-28" }];
+  start("/knowledge?kind=decision&area=project&goal=group");
+  await user.click(screen.getByText("Dodaj test"));
+  expect(await screen.findByRole("dialog", { name: "Dodaj decyzję" })).toBeInTheDocument();
+  const details = screen.getByText("Projekt: Projekt testowy · Grupa działań: Samodzielna grupa");
+  expect(details.closest("details")).not.toHaveAttribute("open");
+  await user.type(screen.getByLabelText("Co zostało zdecydowane?"), "Wybór testowy");
+  await user.type(screen.getByLabelText("Uzasadnienie i konsekwencje"), "Sprawdziliśmy oba powiązania.");
+  await user.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
+  await waitFor(() => expect(createdInputs).toHaveLength(1));
+  expect(createdInputs[0].relations?.map(({ target }) => target)).toEqual([{ areaId: "project" }, { goalId: "group" }]);
 });
 
 it("pokazuje nową notatkę poza pierwszą stroną, deduplikuje ją i respektuje archiwizację", async () => {

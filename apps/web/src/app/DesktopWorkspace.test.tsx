@@ -183,16 +183,16 @@ it("na mobile zachowuje samodzielny ekran Wiedzy", async () => {
   expect(screen.queryByRole("complementary", { name: "Notatka Projektu" })).not.toBeInTheDocument();
 });
 
-it("pokazuje pełny rozkład rodzajów po zawężeniu Biblioteki i wyszukuje bez polskich znaków", async () => {
+it("zawęża Bibliotekę do materiałów i wyszukuje bez polskich znaków", async () => {
   const user = userEvent.setup();
-  renderWorkspace("/knowledge");
-  await user.click(await screen.findByRole("button", { name: "Materiały 1" }));
-  expect(await screen.findByRole("button", { name: "Wszystkie 3" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Notatki 2" })).toBeInTheDocument();
+  renderWorkspace("/knowledge?q=ksiazki");
+  await user.click(await screen.findByRole("button", { name: "Filtry Biblioteki" }));
+  const filters = within(screen.getByRole("dialog", { name: "Filtry Biblioteki" }));
+  await user.selectOptions(filters.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "resource");
+  await user.click(filters.getByRole("button", { name: /^Pokaż / }));
   await waitFor(() => expect(screen.queryByRole("link", { name: "Notatka Projektu" })).not.toBeInTheDocument());
-  await user.type(screen.getByRole("searchbox"), "ksiazki");
   expect(await screen.findByText("książki", { selector: "mark" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Materiały 1" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Usuń filtr: Materiał" })).toBeInTheDocument();
 });
 
 it("zamyka podgląd wpisu wykluczonego przez filtry i pokazuje metadane książki", async () => {

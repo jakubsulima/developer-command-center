@@ -38,6 +38,12 @@ function actionMutationLane(actionId: string, goalId?: string) {
   return goalId ? `goal:${goalId}:actions` : `action:${actionId}`;
 }
 
+function withActionIfMissing(state: AppState, action?: GoalAction) {
+  return action && !state.actions.some((item) => item.id === action.id)
+    ? { ...state, actions: [...state.actions, action] }
+    : state;
+}
+
 function restoreMutationScopes(current: AppState, previous: AppState, scopes: MutationScope[]) {
   let next = current;
   for (const scope of scopes) {
@@ -50,7 +56,9 @@ function restoreMutationScopes(current: AppState, previous: AppState, scopes: Mu
     next = {
       ...next,
       [scope.collection]: [
-        ...(currentItems as Array<{ id: string }>).filter((item) => !ids.has(item.id) || previousById.has(item.id)).map((item) => previousById.get(item.id) ?? item),
+        ...(currentItems as Array<{ id: string }>)
+          .filter((item) => !ids.has(item.id) || previousById.has(item.id))
+          .map((item) => ids.has(item.id) ? previousById.get(item.id) ?? item : item),
         ...(previousItems as Array<{ id: string }>).filter((item) => ids.has(item.id) && !currentIds.has(item.id))
       ]
     } as AppState;
@@ -452,6 +460,16 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     return hydrated;
   }, [mode, remoteQuery]);
 
+  const resolveActionForMutation = useCallback(async (actionId: string) => {
+    const workspace = await ensureWorkspaceState();
+    const actionInSnapshot = workspace.actions.find((action) => action.id === actionId);
+    // The Workspace snapshot omits some historical actions that are still available by ID.
+    const loadedAction = mode === "supabase" && workspace.workspaceId && !actionInSnapshot
+      ? await (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository().loadAction(actionId, workspace.workspaceId)
+      : undefined;
+    return { workspaceId: workspace.workspaceId, action: actionInSnapshot ?? loadedAction, loadedAction };
+  }, [ensureWorkspaceState, mode]);
+
   const hydrateKnowledge = useCallback(async (ids: string[]) => {
     const current = await ensureWorkspaceState();
     const missing = [...new Set(ids)].filter((id) => !current.knowledge.some((item) => item.id === id));
@@ -666,24 +684,18 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       return id;
     },
     async updateAction(actionId, changes, requestedVersion) {
-      const workspace = await ensureWorkspaceState();
-      const actionInWorkspace = workspace.actions.find((action) => action.id === actionId);
-      // Historical actions can be present in the detail query outside the bounded workspace snapshot.
-      const loadedAction = mode === "supabase" && workspace.workspaceId && !actionInWorkspace
-        ? await (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository().loadAction(actionId, workspace.workspaceId)
-        : undefined;
-      const detailKey = ["workspace-action", mode, workspace.workspaceId, actionId] as const;
+      const { workspaceId, action: actionForLane, loadedAction } = await resolveActionForMutation(actionId);
+      const detailKey = ["workspace-action", mode, workspaceId, actionId] as const;
       let expectedVersion = 1;
       let failed = false;
       let optimisticAction: GoalAction | undefined;
-      const actionForLane = actionInWorkspace ?? loadedAction;
       await mutationCoordinator.run({
         key: actionMutationLane(actionId, actionForLane?.goalId),
         apply: () => {
           const previous = stateRef.current;
-          if (identityRef.current !== identityKey || previous.workspaceId !== workspace.workspaceId) throw new Error("workspace_access_denied");
+          if (identityRef.current !== identityKey || previous.workspaceId !== workspaceId) throw new Error("workspace_access_denied");
           const previousAction = previous.actions.find((action) => action.id === actionId);
-          const base = !previousAction && loadedAction ? { ...previous, actions: [...previous.actions, loadedAction] } : previous;
+          const base = withActionIfMissing(previous, loadedAction);
           expectedVersion = requestedVersion ?? previousAction?.version ?? loadedAction?.version ?? 1;
           const changedAt = new Date().toISOString();
           const nextState = executeDomainCommand(base, { type: "update_action", actionId, expectedVersion, ...changes, changedAt });
@@ -727,29 +739,34 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       });
     },
     async setActionStatus(actionId, status, blocker, requestedVersion, reviewOn) {
+      const { workspaceId, action: actionForLane } = await resolveActionForMutation(actionId);
       let expectedVersion = requestedVersion ?? 1;
       let persistedReviewOn = reviewOn;
       let failed = false;
-      const actionForLane = stateRef.current.actions.find((action) => action.id === actionId);
       await mutationCoordinator.run({
         key: actionMutationLane(actionId, actionForLane?.goalId),
         apply: () => {
           const previous = stateRef.current;
-          const previousAction = previous.actions.find((action) => action.id === actionId);
-          expectedVersion = requestedVersion ?? previousAction?.version ?? 1;
-          if (status !== "blocked" && previousAction?.reviewOn && reviewOn === undefined) persistedReviewOn = null;
+          if (identityRef.current !== identityKey || previous.workspaceId !== workspaceId) throw new Error("workspace_access_denied");
+          const action = previous.actions.find((item) => item.id === actionId) ?? actionForLane;
+          expectedVersion = requestedVersion ?? action?.version ?? 1;
+          if (status !== "blocked" && action?.reviewOn && reviewOn === undefined) persistedReviewOn = null;
           const command = { type: "set_action_status", actionId, status, blocker, reviewOn, expectedVersion, changedAt: new Date().toISOString() } as const;
-          const nextState = executeDomainCommand(previous, command);
+          const nextState = executeDomainCommand(withActionIfMissing(previous, action), command);
           const previousProgressIds = new Set(previous.progressEntries.map((entry) => entry.id));
           const optimisticProgressIds = nextState.progressEntries.filter((entry) => !previousProgressIds.has(entry.id)).map((entry) => entry.id);
+          const scopes: MutationScope[] = [
+            { collection: "actions", ids: [actionId] },
+            { collection: "progressEntries", ids: optimisticProgressIds },
+          ];
           return {
             nextState,
-            rollback: (current: AppState) => previousAction ? {
-              ...current,
-              actions: current.actions.map((action) => action.id === actionId ? previousAction : action),
-              progressEntries: current.progressEntries.filter((entry) => !optimisticProgressIds.includes(entry.id))
-            } : current,
-            reapply: (fresh: AppState) => executeDomainCommand(fresh, command)
+            rollback: (current) => restoreMutationScopes(current, previous, scopes),
+            reapply: (fresh) => {
+              const latest = fresh.actions.find((item) => item.id === actionId);
+              if (latest && latest.version > command.expectedVersion) return fresh;
+              return executeDomainCommand(withActionIfMissing(fresh, action), command);
+            }
           };
         },
         persist: async () => {
@@ -771,7 +788,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       });
     },
     async undoActionCompletion(input) {
-      await ensureWorkspaceState();
+      const { workspaceId, action: actionForLane } = await resolveActionForMutation(input.actionId);
       const key = actionMutationLane(input.actionId, input.goalId);
       const command = {
         type: "undo_action_completion",
@@ -786,7 +803,9 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           key,
           apply: () => {
             const previous = stateRef.current;
-            const appliedState = executeDomainCommand(previous, command);
+            if (identityRef.current !== identityKey || previous.workspaceId !== workspaceId) throw new Error("workspace_access_denied");
+            const action = previous.actions.find((item) => item.id === input.actionId) ?? actionForLane;
+            const appliedState = executeDomainCommand(withActionIfMissing(previous, action), command);
             nextState = appliedState;
             return {
               nextState: appliedState,
@@ -794,7 +813,11 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
                 { collection: "actions", ids: [input.actionId] },
                 { collection: "progressEntries", ids: affectedProgressIds }
               ]),
-              reapply: (fresh) => executeDomainCommand(fresh, command)
+              reapply: (fresh) => {
+                const latest = fresh.actions.find((item) => item.id === input.actionId);
+                if (latest && latest.version > command.expectedVersion) return fresh;
+                return executeDomainCommand(withActionIfMissing(fresh, action), command);
+              }
             };
           },
           persist: async () => {
@@ -1477,7 +1500,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       void localRepository.clear();
       setState(cloneDemoState());
     }
-  }), [aiGoalReview, aiGoalReviewCheckedAt, aiGoalReviewError, aiGoalReviewFreshness, aiGoalReviewReadError, aiGoalReviewReadStatus, aiGoalReviewStatus, applyRemoteSnapshot, dataFreshness, ensureWorkspaceState, hydrateKnowledge, identityKey, invalidateActiveWorkspaceQueries, localHydrated, localRepository, mode, mutationCoordinator, queryClient, refreshLatestGoalReview, refreshWorkspace, releaseDueInbox, remoteQuery, runRemote, state, syncState, user]);
+  }), [aiGoalReview, aiGoalReviewCheckedAt, aiGoalReviewError, aiGoalReviewFreshness, aiGoalReviewReadError, aiGoalReviewReadStatus, aiGoalReviewStatus, applyRemoteSnapshot, dataFreshness, ensureWorkspaceState, hydrateKnowledge, identityKey, invalidateActiveWorkspaceQueries, localHydrated, localRepository, mode, mutationCoordinator, queryClient, refreshLatestGoalReview, refreshWorkspace, releaseDueInbox, remoteQuery, resolveActionForMutation, runRemote, state, syncState, user]);
 
   if (mode === "supabase" && remoteQuery.isPending) {
     return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>Ładowanie przestrzeni pracy…</span></div>;

@@ -22,7 +22,7 @@ const repository = vi.hoisted(() => ({
   decideAIProposalRemote: vi.fn(), completeReviewRemote: vi.fn(), createProjectRemote: vi.fn(),
   createGoalRemote: vi.fn(), createLearningGoalRemote: vi.fn(), exportWorkspaceRemote: vi.fn(), setEntityVisibilityRemote: vi.fn(),
   setInboxStatusRemote: vi.fn(), releaseDueInboxItemsRemote: vi.fn(), setCommitmentStatusRemote: vi.fn(), setLearningGoalStatusRemote: vi.fn(),
-  recordActionResultRemote: vi.fn(), updateActionRemote: vi.fn()
+  recordActionResultRemote: vi.fn(), updateActionRemote: vi.fn(), setActionStatusRemote: vi.fn(), undoActionCompletionRemote: vi.fn()
 }));
 vi.mock("../data/supabaseRepository", () => repository);
 const goalReviewRepository = vi.hoisted(() => ({
@@ -147,6 +147,67 @@ describe("StoreProvider", () => {
     }));
     expect(goalReviewRepository.loadAction).toHaveBeenCalledWith(action.id, "workspace-1");
     expect(repository.updateActionRemote).toHaveBeenCalledWith(action.id, 7, changes);
+  });
+
+  it.each([
+    ["cancelled", false],
+    ["completed", false],
+    ["completed", true],
+  ] as const)("cofa status %s po wypadnięciu Działania z migawki Workspace (samodzielne: %s)", async (status, standalone) => {
+    const fixture = demoState.actions[0]!;
+    const original = {
+      ...fixture,
+      id: "action-outside-snapshot",
+      goalId: standalone ? undefined : fixture.goalId,
+      isNext: !standalone && fixture.isNext,
+      status: "ready" as const,
+      version: 7,
+    };
+    const changed = { ...original, status, version: 8 };
+    const restored = { ...original, version: 9 };
+    let remoteAction: typeof original | typeof changed = original;
+    const undoCompletion = { actionId: original.id, goalId: original.goalId, expectedVersion: 8, restoreStatus: original.status, restoreIsNext: original.isNext, commandId: "undo-completion" };
+    repository.loadSupabaseState.mockImplementation(async () => ({
+      ...structuredClone(demoState),
+      workspaceId: "workspace-1",
+      actions: remoteAction.status === "ready" ? [remoteAction] : [],
+    }));
+    // The detail RPC returns JSON null for an unassigned group.
+    goalReviewRepository.loadAction.mockImplementation(async () => ({ ...remoteAction, goalId: remoteAction.goalId ?? null }));
+    repository.setActionStatusRemote.mockImplementation(async (_id, _version, nextStatus) => {
+      remoteAction = nextStatus === status ? changed : restored;
+    });
+    repository.undoActionCompletionRemote.mockImplementation(async () => { remoteAction = restored; });
+
+    function StatusEditor() {
+      const store = useStore();
+      const [outcome, setOutcome] = useState("");
+      return <>
+        <output data-testid="status">{store.state.actions.find((item) => item.id === original.id)?.status ?? "poza migawką"}</output>
+        <output data-testid="undo-outcome">{outcome}</output>
+        <button onClick={() => void store.setActionStatus(original.id, status, undefined, original.version)}>Zmień status</button>
+        <button onClick={() => void store.reload()}>Odśwież</button>
+        <button onClick={() => {
+          const undo = status === "completed" ? store.undoActionCompletion(undoCompletion) : store.setActionStatus(original.id, "ready", undefined, 8, null);
+          void undo.then(() => setOutcome("cofnięto"), (error: Error) => setOutcome(error.message));
+        }}>Cofnij status</button>
+      </>;
+    }
+
+    const user = userEvent.setup();
+    renderStore(<StatusEditor />);
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("ready"));
+    await user.click(screen.getByRole("button", { name: "Zmień status" }));
+    await waitFor(() => expect(repository.setActionStatusRemote).toHaveBeenCalledWith(original.id, 7, status, undefined));
+    await user.click(screen.getByRole("button", { name: "Odśwież" }));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("poza migawką"));
+
+    await user.click(screen.getByRole("button", { name: "Cofnij status" }));
+    await waitFor(() => expect(screen.getByTestId("undo-outcome")).toHaveTextContent("cofnięto"));
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(goalReviewRepository.loadAction).toHaveBeenCalledWith(original.id, "workspace-1");
+    if (status === "completed") expect(repository.undoActionCompletionRemote).toHaveBeenCalledWith(undoCompletion);
+    else expect(repository.setActionStatusRemote).toHaveBeenLastCalledWith(original.id, 8, "ready", undefined, null);
   });
 
   it("utrzymuje zapis rezultatu podczas odświeżenia strony bez tego Działania", async () => {

@@ -6,7 +6,7 @@ import type { AppState, GoalAction } from "../domain/types";
 import { localDateForTimeZone } from "../domain/activity";
 import { weeklyPlanActions } from "../domain/weeklyPlan";
 import { overdueActions } from "../domain/weeklyReview";
-import { useActionFeedback } from "./action-feedback-context";
+import { useActionFeedback, type UndoNoticeInput } from "./action-feedback-context";
 import { Button, Panel } from "./ui";
 import "./weekly-plan.css";
 
@@ -43,7 +43,7 @@ export function WeeklyPlanPanel({ state, week, period = "next", plannedActionIds
   const workspaceYear = today.slice(0, 4);
   const dateLabel = (date: string) => (date.startsWith(workspaceYear) ? dayFormatter : dayWithYearFormatter).format(new Date(`${date}T12:00:00Z`));
   const navigate = useNavigate();
-  const { notifyUndo, notifySuccess } = useActionFeedback();
+  const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
@@ -202,7 +202,7 @@ export function WeeklyPlanPanel({ state, week, period = "next", plannedActionIds
     if (saved.length) {
       const savedIds = new Set(saved.map(({ action }) => action.id));
       setSelectedOverdueIds((current) => current.filter((id) => !savedIds.has(id)));
-      notifyUndo({ event: "saved", message: saved.length === 1 ? "Zapisano decyzję o zaległym Działaniu." : `Zapisano decyzje dla ${saved.length} Działań.`, undo: async () => {
+      const notice: UndoNoticeInput = { event: "saved", message: saved.length === 1 ? "Zapisano decyzję o zaległym Działaniu." : `Zapisano decyzje dla ${saved.length} Działań.`, undo: async () => {
         const undoErrors: string[] = [];
         for (const { action, decision } of saved) {
           try {
@@ -213,7 +213,9 @@ export function WeeklyPlanPanel({ state, week, period = "next", plannedActionIds
           }
         }
         if (undoErrors.length) throw new Error(`Zmieniły się wersje: ${undoErrors.join(", ")}.`);
-      } });
+      } };
+      if (bulkDecision === "cancel") notifyActionStatus({ ...notice, status: "cancelled" });
+      else notifyUndo(notice);
     }
     setBulkErrors(failed);
     setBulkSaving(false);

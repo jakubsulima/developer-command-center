@@ -69,6 +69,28 @@
   overflow-wrap: anywhere;
 }
 
+.quick-add-library-modal .quick-add-library-kind {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.quick-add-library-modal .quick-add-resume {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  min-height: 44px;
+  padding: 8px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.quick-add-resume small {
+  color: var(--muted-foreground);
+}
+
 .quick-add-library-modal :is(.knowledge-note-more, .quick-add-library-details) > summary {
   display: flex;
   align-items: center;
@@ -85,9 +107,14 @@
   display: none;
 }
 
+.quick-add-library-modal summary .knowledge-note-context {
+  display: block;
+}
+
 .quick-add-library-modal :is(.knowledge-note-more, .quick-add-library-details) > summary::after {
   width: 8px;
   height: 8px;
+  flex: none;
   margin-inline-end: 8px;
   border-right: 1px solid currentColor;
   border-bottom: 1px solid currentColor;

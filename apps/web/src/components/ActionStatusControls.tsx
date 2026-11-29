@@ -1,7 +1,7 @@
 import "./ActionStatusControls.css";
 import "./action-form-dialog.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Beaker, ChevronDown, Circle, CircleCheck, CircleX, LoaderCircle, OctagonAlert, Repeat2, SkipForward, type LucideIcon } from "lucide-react";
+import { Beaker, ChevronDown, Circle, CircleCheck, CircleX, LoaderCircle, OctagonAlert, Pointer, Repeat2, SkipForward, type LucideIcon } from "lucide-react";
 import { actionStatusLabels } from "../domain/labels";
 import { describeActionOccurrence } from "../domain/actionPresentation";
 import type { ActionStatus, GoalAction } from "../domain/types";
@@ -44,7 +44,11 @@ export function ActionStatusTrigger({ action, disabled = false, density = "list"
   </button>;
 }
 
-const statusMenuExitDuration = 208;
+const statusMenuExitDuration = 160;
+
+export function ActionStatusHoldHint() {
+  return <p className="action-status-hold-hint"><Pointer aria-hidden="true" />Przytrzymaj ikonę, aby zmienić status.</p>;
+}
 
 export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenStatus }: {
   action: GoalAction;
@@ -72,8 +76,11 @@ export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenS
     }}
     onClick={onToggleComplete}
   >
-    <Icon className="action-status-glyph" aria-hidden="true" />
-    {action.status === "ready" && <span className="action-complete-hint" aria-hidden="true">✓</span>}
+    <span className="action-status-icon-face" aria-hidden="true">
+      <Icon className="action-status-glyph" />
+      {action.status === "ready" ? <span className="action-complete-hint">✓</span> : null}
+      <svg className="action-status-hold-ring" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" pathLength="100" /></svg>
+    </span>
   </button>;
 }
 
@@ -105,24 +112,12 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
   const [editingBlocker, setEditingBlocker] = useState(initialView === "blocker");
   const [blocker, setBlocker] = useState(action.blocker ?? "");
   const [reviewOn, setReviewOn] = useState(action.reviewOn ?? "");
-  const [menuPhase, setMenuPhase] = useState<"opening" | "open" | "closing">("opening");
+  const [closing, setClosing] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const hasMenu = Boolean(menu && !editingBlocker);
   const statusOptions = action.recurringTemplateId
     ? [...standardStatusOptions.slice(0, 5), "skipped" as const, "cancelled" as const]
     : standardStatusOptions;
-
-  useEffect(() => {
-    if (!hasMenu || menuPhase !== "opening") return;
-    let expandFrame = 0;
-    const initialFrame = window.requestAnimationFrame(() => {
-      expandFrame = window.requestAnimationFrame(() => setMenuPhase("open"));
-    });
-    return () => {
-      window.cancelAnimationFrame(initialFrame);
-      window.cancelAnimationFrame(expandFrame);
-    };
-  }, [hasMenu, menuPhase]);
 
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
@@ -132,10 +127,10 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
       afterClose();
       return;
     }
-    setMenuPhase("closing");
+    setClosing(true);
     closeTimer.current = window.setTimeout(() => {
       closeTimer.current = undefined;
-      setMenuPhase("opening");
+      setClosing(false);
       afterClose();
     }, statusMenuExitDuration);
   };
@@ -144,28 +139,36 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
     if (await onChange(status, nextBlocker, nextReviewOn)) closeMenu(onClose);
   };
 
-  const options = !editingBlocker && <div className={`action-status-options${hasMenu ? " action-status-menu-options" : ""}`} role="group" aria-label="Nowy status Działania"
-    data-phase={hasMenu ? menuPhase : undefined} style={hasMenu ? { "--status-last-index": statusOptions.length - 1 } as CSSProperties : undefined}>
+  const options = !editingBlocker && <div className={`action-status-options${hasMenu ? " action-status-menu-options" : ""}`} role="group" aria-label="Nowy status Działania">
     {statusOptions.map((status, index) => {
       const Icon = statusIcons[status];
       const current = action.status === status;
       return <button type="button" className={`action-status-option ${status}`} aria-pressed={current} disabled={busy || (current && status !== "blocked")} key={status}
         style={hasMenu ? { "--status-index": index } as CSSProperties : undefined}
-        onClick={() => {
+        onClick={(event) => {
           if (closeTimer.current !== undefined) return;
-          if (status === "blocked") closeMenu(() => setEditingBlocker(true));
-          else void decide(status);
+          if (status === "blocked") {
+            event.currentTarget.closest<HTMLElement>("[role='dialog']")?.focus({ preventScroll: true });
+            closeMenu(() => setEditingBlocker(true));
+          } else void decide(status);
         }}>
         <Icon className="action-status-glyph" aria-hidden="true" />
-        <span><strong>{actionStatusLabels[status]}</strong>{!hasMenu ? <small>{statusHints[status]}</small> : null}</span>
+        <span>
+          <strong>{actionStatusLabels[status]}</strong>
+          {hasMenu && current ? <small aria-hidden="true">Aktualny</small> : null}
+          {!hasMenu ? <small>{statusHints[status]}</small> : null}
+        </span>
         {current && !hasMenu ? <em>Aktualny</em> : null}
       </button>;
     })}
   </div>;
   const statusError = error ? <p className="inline-mutation-error" role="alert">{error}</p> : null;
 
-  return <Modal open closeDisabled={busy || menuPhase === "closing"} scrollLock={menu ? "viewport" : "body"} showHeader={!hasMenu} backdropClassName={hasMenu ? "action-status-menu-backdrop" : undefined} className={`action-form-dialog action-status-dialog${compact ? " compact" : ""}${action.recurringTemplateId ? " has-routine-origin" : ""}`} title="Zmień status Działania" onClose={() => closeMenu(onClose)}>
-    {hasMenu ? <>{options}{statusError}</> : <div className="action-form-body" data-modal-scroll-body>
+  return <Modal open closeDisabled={busy || closing} scrollLock={menu ? "viewport" : "body"} backdropClassName={hasMenu ? `action-status-menu-backdrop${closing ? " action-status-menu-closing" : ""}` : undefined} className={`action-form-dialog action-status-dialog${compact ? " compact" : ""}${action.recurringTemplateId ? " has-routine-origin" : ""}`} title="Zmień status Działania" onClose={() => closeMenu(onClose)}>
+    {hasMenu ? <div className="action-status-menu-content" data-modal-scroll-body>
+      <p className="action-status-menu-subtitle">{action.title}</p>
+      {options}{statusError}
+    </div> : <div className="action-form-body" data-modal-scroll-body>
       <p className="modal-intro"><strong>{action.title}</strong>{action.recurringTemplateId ? <ActionOriginMarker action={action} verbose /> : null}</p>
       {editingBlocker ? <div className="action-status-blocker"><label className="field-label" htmlFor={`action-status-blocker-${action.id}`}>Co blokuje to Działanie?</label><textarea id={`action-status-blocker-${action.id}`} rows={3} value={blocker} disabled={busy} onChange={(event) => setBlocker(event.target.value)} placeholder="Np. czekam na decyzję lub dostęp" required /><label className="field-label" htmlFor={`action-status-review-${action.id}`}>Sprawdź ponownie <span className="optional-label">opcjonalnie</span></label><input id={`action-status-review-${action.id}`} type="date" value={reviewOn} disabled={busy} onChange={(event) => setReviewOn(event.target.value)} /><p className="muted-copy">To dzień powrotu do blokady, niezależny od terminu wykonania Działania.</p></div> : options}
       {statusError}

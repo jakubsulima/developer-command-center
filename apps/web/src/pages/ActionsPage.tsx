@@ -8,12 +8,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
-import { ActionStatusDialog, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
+import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionListRow } from "../components/ActionListRow";
 import { completeActionWithUndo } from "../components/completeActionWithUndo";
 import { ActionResultDialog } from "../components/ActionResultDialog";
 import { Modal } from "../components/Modal";
-import { actionStatusFeedbackEvent, useActionFeedback } from "../components/action-feedback-context";
+import { useActionFeedback } from "../components/action-feedback-context";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import { Badge, Button, EmptyState, ListSkeleton, Panel } from "../components/ui";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
@@ -149,7 +149,7 @@ export function ActionsPage() {
     if (restoreFilters) setParams(params, { replace: true, state: { ...location.state, actionsFiltersResolved: true } });
   }, [location.state, params, restoreFilters, setParams]);
   const queryClient = useQueryClient();
-  const { notifyUndo, notifySuccess } = useActionFeedback();
+  const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const mutation = useKeyedMutation();
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
@@ -304,7 +304,7 @@ export function ActionsPage() {
     return mutation.run(`actions-status:${action.id}`, async () => {
       await setActionStatus(action.id, status, blocker, action.version, reviewOn);
       await refreshActions();
-      notifyUndo({ event: actionStatusFeedbackEvent(status), message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: async () => {
+      notifyActionStatus({ status, message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: async () => {
         await setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null);
         await refreshActions();
         setFocusRequestId(action.id);
@@ -318,7 +318,7 @@ export function ActionsPage() {
       action,
       setActionStatus,
       undoActionCompletion,
-      notifyUndo,
+      notifyActionStatus,
       hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
       onAddResult: () => setResultActionId(action.id),
     }));
@@ -390,9 +390,15 @@ export function ActionsPage() {
           ? { ...dialog, count: failures.length, failures: { succeeded: succeeded.size, items: failures } }
           : current);
       } else {
-        notifySuccess(operation === "skip"
-          ? `Pominięto ${polishCount(succeeded.size, "wystąpienie rutyny", "wystąpienia rutyn", "wystąpień rutyn")}.`
-          : `Zmieniono termin dla ${polishCount(succeeded.size, "działania", "działań", "działań")}.`);
+        if (operation === "skip") {
+          notifyActionStatus({
+            status: "skipped",
+            event: "saved",
+            message: `Pominięto ${polishCount(succeeded.size, "wystąpienie rutyny", "wystąpienia rutyn", "wystąpień rutyn")}.`,
+          });
+        } else {
+          notifySuccess(`Zmieniono termin dla ${polishCount(succeeded.size, "działania", "działań", "działań")}.`);
+        }
         setOverdueDialog((current) => current === dialog ? undefined : current);
         requestAnimationFrame(() => {
           const target = selectionToggleRef.current ?? document.querySelector<HTMLElement>("[data-actions-empty]");
@@ -473,7 +479,7 @@ export function ActionsPage() {
           {overdueItems.some((action) => action.status === "blocked") ? <small className="actions-selection-help">Działania z blokadą można zaznaczyć po odblokowaniu.</small> : null}
         </> : null}
       </div> : null}
-      {items.length ? <div className="actions-list-columns" aria-hidden="true"><span /><span>Działanie</span><span>Projekt / Grupa działań</span><span>Termin</span></div> : null}
+      {items.length ? <><ActionStatusHoldHint /><div className="actions-list-columns" aria-hidden="true"><span /><span>Działanie</span><span>Projekt / Grupa działań</span><span>Termin</span></div></> : null}
       {loading || actionsPage.isPending ? <ListSkeleton rows={5} label="Ładowanie Działań" /> : null}
       {actionsPage.isError ? <Panel className="actions-error" role="alert"><RefreshCw /><div><strong>Nie udało się pobrać Działań.</strong><p>Spróbuj ponownie; bieżące filtry pozostaną zachowane.</p></div><Button onClick={retry}>Spróbuj ponownie</Button></Panel> : null}
       {!actionsPage.isPending && !actionsPage.isError && items.length === 0 ? <div data-actions-empty tabIndex={-1}><EmptyState icon={<ListTodo />} title={view === "waiting" ? "Nic nie wymaga dziś sprawdzenia" : listView === "overdue" ? "Brak zaległych Działań" : statusView !== "open" ? `Brak Działań: ${actionListViewLabels[statusView]}` : hasFilters ? "Brak Działań dla tych filtrów" : "Brak otwartych Działań"} detail={view === "waiting" ? "Zablokowane Działania bez daty nadal znajdziesz w widoku Zablokowane." : hasFilters ? "Zmień termin, projekt lub grupę działań albo wyczyść filtry." : statusView === "open" ? "Dodaj pierwszy konkretny krok, aby pojawił się na tej liście." : "Wybierz inny status Działań."} action={statusView !== "open" ? <Button onClick={showOpenActions}>Przejdź do otwartych</Button> : hasFilters ? <Button onClick={clearFilters}><X />Wyczyść filtry</Button> : undefined} /></div> : null}

@@ -9,9 +9,9 @@ import { CalendarClock, ChevronDown, Plus, ShieldAlert, Sparkles } from "lucide-
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
-import { ActionStatusDialog, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
+import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionListRow } from "../components/ActionListRow";
-import { actionStatusFeedbackEvent, useActionFeedback } from "../components/action-feedback-context";
+import { useActionFeedback } from "../components/action-feedback-context";
 import { Button } from "../components/ui";
 import { deriveHomeSummary } from "../domain/homeSummary";
 import type { GoalAction } from "../domain/types";
@@ -57,7 +57,7 @@ function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleC
 
 export function StartPage() {
   const { state, mode, updateAction, setActionStatus, undoActionCompletion, materializeRecurring } = useStore();
-  const { notifyUndo } = useActionFeedback();
+  const { notifyActionStatus, notifyUndo } = useActionFeedback();
   const mutation = useKeyedMutation();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -84,13 +84,13 @@ export function StartPage() {
   const changeActionStatus = (action: GoalAction, status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => mutation.run(`start-status:${action.id}`, async () => {
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
     await setActionStatus(action.id, status, blocker, action.version, reviewOn);
-    notifyUndo({ event: actionStatusFeedbackEvent(status), message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null), action: status === "completed" && !state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result") ? { label: "Dodaj rezultat", onClick: () => setResultActionId(action.id) } : undefined });
+    notifyActionStatus({ status, message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null), action: status === "completed" && !state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result") ? { label: "Dodaj rezultat", onClick: () => setResultActionId(action.id) } : undefined });
   });
   const completeAction = (action: GoalAction) => mutation.run(`start-status:${action.id}`, () => completeActionWithUndo({
     action,
     setActionStatus,
     undoActionCompletion,
-    notifyUndo,
+    notifyActionStatus,
     hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
     onAddResult: () => setResultActionId(action.id),
   }));
@@ -135,7 +135,7 @@ export function StartPage() {
           <h2 id="start-today-title" ref={todayHeading} tabIndex={-1}>Na dziś</h2>
           <span className="start-today-count" aria-label={`${polishCount(summary.todayActions.length, "Działanie", "Działania", "Działań")} na dziś`}>{summary.todayActions.length}</span>
         </header>
-        {todayItems.length ? <ul className="workspace-list" role="list">{todayItems.map(renderAction)}</ul> : <div className="start-today-empty">
+        {todayItems.length ? <><ActionStatusHoldHint /><ul className="workspace-list" role="list">{todayItems.map(renderAction)}</ul></> : <div className="start-today-empty">
           <p>{summary.isPristineWorkspace ? "Zacznij od jednego kroku" : "Nic nie jest zaplanowane ani przypięte na dziś."}</p>
           {candidates.length > 0 && <form className="start-pick-action" onSubmit={(event) => { event.preventDefault(); void pinSelected(); }}>
             <label htmlFor="start-existing-action">Wybierz istniejące Działanie</label>

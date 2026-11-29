@@ -24,13 +24,13 @@ import { Button, EmptyState, Panel } from "../components/ui";
 import { actionStatusLabels, goalStatusLabels, knowledgeKindLabels, readingStatusLabels } from "../domain/labels";
 import { compactTabsVariants } from "../components/ui-variants";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
-import { actionStatusFeedbackEvent, useActionFeedback } from "../components/action-feedback-context";
+import { useActionFeedback } from "../components/action-feedback-context";
 import { ContextNavigation } from "../components/ContextNavigation";
 import { breadcrumbsForPage, locationAddress, navigationCardId, type NavigationBreadcrumb } from "../domain/navigation";
 import { projectProjection, projectSignal } from "../domain/projectModule";
 import { isProjectPreset, normalizeProjectPreset, projectPresets } from "../domain/projectPresets";
 import type { KnowledgeItem, ProjectPreset, ReadingStatus } from "../domain/types";
-import { ActionStatusDialog, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
+import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { isActionInTodayProjection, localDateForTimeZone } from "../domain/activity";
 import { isActionVisibleInList } from "../domain/actionsList";
 import { resolveCompactRoutineTitle } from "../domain/actionPresentation";
@@ -97,7 +97,7 @@ export function ProjectDetailPage() {
   const { user } = useAuth();
   const { state, mode, linkKnowledge, updateArea, setAreaVisibility, setActionStatus, undoActionCompletion } = useStore();
   const mutation = useKeyedMutation();
-  const { notifyUndo, notifySuccess } = useActionFeedback();
+  const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const project = projectProjection(state, projectId ?? "");
   const projectKnowledgeQuery = useProjectKnowledgeItems(projectId ?? "");
   const existingBooksQuery = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, { resourceFormat: "book" });
@@ -234,7 +234,7 @@ export function ProjectDetailPage() {
         if (action.status === "completed") {
           void changeActionStatus(action, "ready");
         } else {
-          void mutation.run(statusKey, () => completeActionWithUndo({ action, setActionStatus, undoActionCompletion, notifyUndo }));
+          void mutation.run(statusKey, () => completeActionWithUndo({ action, setActionStatus, undoActionCompletion, notifyActionStatus }));
         }
       }}
       context={group && !description ? { label: `Grupa: ${group.title}`, to: `/goals/${encodeURIComponent(group.id)}` } : undefined}
@@ -248,7 +248,7 @@ export function ProjectDetailPage() {
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
     return mutation.run(`project-action-status:${action.id}`, async () => {
       await setActionStatus(action.id, status, blocker, action.version, reviewOn);
-      notifyUndo({ event: actionStatusFeedbackEvent(status), message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
+      notifyActionStatus({ status, message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
     });
   };
   const openProjectEditor = () => {
@@ -343,7 +343,10 @@ export function ProjectDetailPage() {
           <div className="project-overview-section-heading">
             <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>Co jest teraz najważniejsze</h2>
           </div>
-          {signalAction && signal ? <ul className="workspace-list" role="list">{renderAction(signalAction, { featured: true, description: signal.description })}</ul> :
+          {signalAction && signal ? <>
+            {!wideWorkspace && project.visibility === "active" ? <ActionStatusHoldHint /> : null}
+            <ul className="workspace-list" role="list">{renderAction(signalAction, { featured: true, description: signal.description })}</ul>
+          </> :
             <div className="project-overview-next-copy" data-navigation-card-id="project-now-card" tabIndex={-1}>
               <div>
                 <h3>{signal?.title ?? (project.visibility === "archived" ? "Projekt w Archiwum" : "Projekt w Koszu")}</h3>
@@ -410,6 +413,7 @@ export function ProjectDetailPage() {
             { options: [historyActionFilterOption] }
           ]} />
         </div>
+        {displayedActions.length && project.visibility === "active" ? <ActionStatusHoldHint /> : null}
         {displayedActions.length ? <GroupedProjectActions actions={displayedActions} className="workspace-list" listAs="ul" renderAction={(action) => renderAction(action)} /> : <p className="project-list-empty">{actionFilter === "history" ? "Historia Działań jest pusta" : actionFilter === "open" ? "Brak otwartych Działań" : "Brak Działań dla wybranego filtra"}</p>}
       </section> : null}
 

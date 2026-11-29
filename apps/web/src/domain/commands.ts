@@ -714,7 +714,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
   if (command.type === "undo_action_completion") {
     const action = state.actions.find((item) => item.id === command.actionId);
     if (!action) throw new Error("action_not_found");
-    if (action.goalId !== command.goalId) throw new Error("action_context_conflict");
+    if ((action.goalId ?? null) !== (command.goalId ?? null)) throw new Error("action_context_conflict");
     const restoredBlocker = command.restoreStatus === "blocked" ? command.restoreBlocker?.trim() : undefined;
     const restoredReviewOn = command.restoreStatus === "blocked" ? validateReviewOn(command.restoreReviewOn) : undefined;
     if (command.restoreStatus === "blocked" && !restoredBlocker) throw new Error("action_blocker_required");

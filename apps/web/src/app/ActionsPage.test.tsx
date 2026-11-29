@@ -281,6 +281,26 @@ describe("lista wszystkich Działań", () => {
     expect(await screen.findByRole("link", { name: "Pobrać historię transakcji" })).toBeInTheDocument();
   });
 
+  it("pokazuje tylko najnowszą zmianę statusu i cofa ją z komunikatu", async () => {
+    const user = userEvent.setup();
+    const { store } = renderApp();
+    await user.click(await screen.findByRole("button", { name: "Ukończ: Spisać stałe koszty" }));
+    expect(await screen.findByText("Działanie ukończone.")).toBeInTheDocument();
+
+    const secondTitle = "Pobrać historię transakcji";
+    (await screen.findByRole("button", { name: `Ukończ: ${secondTitle}` })).focus();
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    const dialog = screen.getByRole("dialog", { name: "Zmień status Działania" });
+    await user.click(within(dialog).getByRole("button", { name: /Anulowane/ }));
+    expect(await screen.findByText("Status zmieniono na „Anulowane”.")).toBeInTheDocument();
+    expect(screen.queryByText("Działanie ukończone.")).not.toBeInTheDocument();
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Cofnij" }));
+    expect(await screen.findByRole("link", { name: secondTitle })).toBeInTheDocument();
+    expect(store().state.actions.find((action) => action.title === "Spisać stałe koszty")?.status).toBe("completed");
+  });
+
   it("przypina istniejące działanie z wiersza bez zmiany terminu i pozwala cofnąć obie zmiany", async () => {
     const user = userEvent.setup();
     const { store } = renderApp("/actions?view=overdue");
@@ -420,15 +440,17 @@ describe("lista wszystkich Działań", () => {
     const user = userEvent.setup();
     renderApp("/actions?view=overdue");
     const title = await screen.findByRole("link", { name: "Zaległy przypięty krok" });
+    expect(screen.getByText("Przytrzymaj ikonę, aby zmienić status.")).toBeVisible();
     const row = title.closest("section") as HTMLElement;
     expect(within(row).queryByRole("button", { name: "Więcej opcji: Zaległy przypięty krok" })).not.toBeInTheDocument();
     await user.pointer({ keys: "[MouseLeft>]", target: title });
     const dialog = await screen.findByRole("dialog", { name: "Zmień status Działania" });
     expect(dialog.parentElement).toHaveClass("action-status-menu-backdrop");
     const options = within(dialog).getByRole("group", { name: "Nowy status Działania" });
-    expect(within(dialog).getAllByRole("button")).toEqual(within(options).getAllByRole("button"));
-    expect(within(dialog).queryByRole("heading")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("Zaległy przypięty krok")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "Zmień status Działania" })).toBeVisible();
+    expect(within(dialog).getByText("Zaległy przypięty krok")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Zamknij okno" })).toBeEnabled();
+    expect(within(options).getByRole("button", { pressed: true })).toHaveTextContent("Aktualny");
     await user.pointer("[/MouseLeft]");
     expect(screen.getByTestId("location-address")).toHaveTextContent("/actions?view=overdue");
     expect(screen.queryByText("Działanie ukończone.")).not.toBeInTheDocument();

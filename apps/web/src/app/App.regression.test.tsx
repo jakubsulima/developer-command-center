@@ -122,7 +122,6 @@ describe("regresje nowego modelu grup działań", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         await user.click(screen.getByRole("menuitem", { name: path.includes("view=goals") ? "Grupa działań" : path.includes("view=knowledge") ? "Notatka" : "Działanie" }));
       }
-      if (path === "/knowledge") await user.click(screen.getByRole("menuitem", { name: "Dodaj notatkę" }));
       const dialog = await screen.findByRole("dialog", { name: title });
       if (path.includes("/projects/fintrack-api")) expect(dialog).toHaveTextContent("Projekt: FinTrack API");
       await user.keyboard("{Control>}j{/Control}");
@@ -392,11 +391,10 @@ describe("regresje nowego modelu grup działań", () => {
     expect(screen.getByRole("link", { name: /https:\/\/www\.postgresql\.org\/docs\/current\/erd\.html.*Otwórz przechwycenie/ })).toBeInTheDocument();
   });
 
-  it("filtruje Wiedzę i pokazuje pusty wynik", async () => {
-    const user = userEvent.setup();
-    renderApp("/knowledge");
-    const search = await screen.findByRole("searchbox", { name: "Szukaj w wiedzy" });
-    await user.type(search, "nieistniejący-obiekt");
+  it("zostawia górne wyszukiwanie i pokazuje pusty wynik dla zapisanej frazy Biblioteki", async () => {
+    renderApp("/knowledge?q=nieistniejący-obiekt");
+    expect(await screen.findByRole("combobox", { name: /Szukaj w projektach/ })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Szukaj w wiedzy" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Brak pasujących wpisów" })).toBeInTheDocument();
   });
 
@@ -430,7 +428,6 @@ describe("regresje nowego modelu grup działań", () => {
     renderApp("/knowledge");
     await screen.findByRole("heading", { name: "Wiedza" });
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowy element Wiedzy" }));
-    await user.click(screen.getByRole("menuitem", { name: "Dodaj notatkę" }));
     const dialog = await screen.findByRole("dialog", { name: "Dodaj notatkę" });
     await user.type(within(dialog).getByLabelText("Treść notatki"), "Uzgodniony kierunek modelu danych.");
     await user.click(within(dialog).getByText("Szczegóły", { exact: true }));

@@ -7,6 +7,7 @@ import { isActionVisibleInList } from "../domain/actionsList";
 import { goalStatusLabels } from "../domain/labels";
 import { navigationCardId, type NavigationBreadcrumb } from "../domain/navigation";
 import type { Goal, GoalAction, KnowledgeItem } from "../domain/types";
+import { ActionStatusHoldHint } from "./ActionStatusControls";
 import { NavigationLink } from "./ContextNavigation";
 import { KnowledgeKindBadge } from "./KnowledgeKindBadge";
 import { Button } from "./ui";
@@ -31,6 +32,7 @@ export function ProjectOverviewActions({ actions, highlightedActionId, renderAct
       <h2 id="project-current-actions-title"><span className="project-overview-icon"><ListChecks aria-hidden="true" /></span>Działania Projektu</h2>
       <label className="project-overview-filter"><span className="sr-only">Filtr Działań</span><select value={filter} onChange={(event) => onFilter(event.target.value)}>{filters.map((option) => <option key={option.value} value={option.value}>{option.label} ({option.count})</option>)}</select></label>
     </div>
+    {visible.length ? <ActionStatusHoldHint /> : null}
     {highlightedAction ? <ul className="workspace-list" role="list">{renderAction(highlightedAction)}</ul> : null}
     {ordered.length ? <GroupedProjectActions actions={ordered} className="workspace-list" listAs="ul" renderAction={renderAction} /> : null}
     {!visible.length ? <p className="project-overview-empty">{filter === "open" ? "Nie ma otwartych Działań. Dodaj konkretny krok w tym Projekcie." : "Brak Działań dla wybranego filtra."}</p> : null}

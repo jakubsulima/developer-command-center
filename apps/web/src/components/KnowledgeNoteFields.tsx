@@ -7,6 +7,7 @@ export function KnowledgeNoteFields({
   title,
   onTitleChange,
   context,
+  contextInDetails = false,
   detailsLabel,
   children,
   disabled = false
@@ -17,6 +18,7 @@ export function KnowledgeNoteFields({
   title: string;
   onTitleChange: (value: string) => void;
   context?: string;
+  contextInDetails?: boolean;
   detailsLabel?: string;
   children?: ReactNode;
   disabled?: boolean;
@@ -33,9 +35,9 @@ export function KnowledgeNoteFields({
       <span className="sr-only">Treść notatki</span>
       <textarea id={`${idPrefix}-content`} required rows={5} placeholder="Zapisz myśl…" value={content} disabled={disabled} onChange={(event) => onContentChange(event.target.value)} onKeyDown={handleKeyDown} />
     </label>
-    {context ? <p className="knowledge-note-context">{context}</p> : null}
+    {context && !contextInDetails ? <p className="knowledge-note-context">{context}</p> : null}
     <details className="knowledge-note-more">
-      <summary>{detailsLabel ?? <>Więcej <span className="optional-label">opcjonalnie</span></>}</summary>
+      <summary><span>{detailsLabel ?? <>Więcej <span className="optional-label">opcjonalnie</span></>}{context && contextInDetails ? <small className="knowledge-note-context">{context}</small> : null}</span></summary>
       <div className="knowledge-note-more-fields">
         <label className="field-label" htmlFor={`${idPrefix}-title`}>Tytuł <span className="optional-label">opcjonalnie</span></label>
         <input id={`${idPrefix}-title`} value={title} disabled={disabled} onChange={(event) => onTitleChange(event.target.value)} />

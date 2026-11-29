@@ -87,7 +87,7 @@ describe("goal-centric workspace", () => {
       expect(saved.knowledgeLinks).toEqual(expect.arrayContaining([expect.objectContaining({ actionId: "related-action", meaning: "reference" })]));
     });
   });
-  it("na telefonie dodaje książkę przez skrót materiału w Bibliotece", async () => {
+  it("na telefonie dodaje książkę przez szczegóły materiału w Bibliotece", async () => {
     vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     localStorage.setItem("command-center-state-v1", JSON.stringify(emptyState));
     const user = userEvent.setup();
@@ -95,13 +95,13 @@ describe("goal-centric workspace", () => {
     await screen.findByRole("heading", { name: "Wiedza" });
     const navigation = await screen.findByRole("main");
     await user.click(within(navigation).getByRole("button", { name: "Dodaj nowy element Wiedzy" }));
-    await user.click(screen.getByRole("menuitem", { name: "Dodaj materiał" }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Rodzaj wpisu" }), "resource");
     const dialog = await screen.findByRole("dialog", { name: "Dodaj materiał" });
-    await user.click(within(dialog).getByLabelText("To książka"));
     await user.type(within(dialog).getByLabelText("Nazwa materiału"), "Książka mobilna");
     const details = within(dialog).getByText("Szczegóły", { exact: true });
     expect(details.closest("details")).not.toHaveAttribute("open");
     await user.click(details);
+    await user.click(within(dialog).getByLabelText("To książka"));
     await user.type(within(dialog).getByRole("textbox", { name: "Dlaczego warto zachować?" }), "Opis zapisany ze szczegółów.");
     await user.click(details);
     await user.click(within(dialog).getByRole("button", { name: "Dodaj książkę" }));
@@ -117,7 +117,6 @@ describe("goal-centric workspace", () => {
     const user = userEvent.setup();
     renderApp("/knowledge?q=niepasujaca-fraza");
     await user.click(within(await screen.findByRole("main")).getByRole("button", { name: "Dodaj nowy element Wiedzy" }));
-    await user.click(screen.getByRole("menuitem", { name: "Dodaj notatkę" }));
     const dialog = await screen.findByRole("dialog", { name: "Dodaj notatkę" });
     await user.type(within(dialog).getByLabelText("Treść notatki"), "Nowa notatka testowa");
     await user.click(within(dialog).getByRole("button", { name: "Zapisz notatkę" }));

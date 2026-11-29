@@ -44,6 +44,7 @@ export function ActionListRow({
     if (!activePress || activePress.pointerId !== event.pointerId) return;
     window.clearTimeout(activePress.timer);
     press.current = undefined;
+    delete event.currentTarget.dataset.statusHolding;
     if (cancelled) suppressClick.current = true;
   };
 
@@ -53,18 +54,23 @@ export function ActionListRow({
       window.clearTimeout(press.current?.timer);
       press.current = undefined;
       suppressClick.current = false;
+      const row = event.currentTarget;
+      delete row.dataset.statusHolding;
       const target = event.target;
       if (busy || !(target instanceof Element) || target.closest("a:not(.action-list-row-title), button:not(.action-status-icon), input, textarea, select, label, summary, [contenteditable]")) return;
-      const row = event.currentTarget;
       const statusButton = row.querySelector<HTMLButtonElement>(".action-status-icon");
       const trigger = target.closest<HTMLElement>("a, button") ?? statusButton;
       const timer = window.setTimeout(() => {
+        press.current = undefined;
+        delete row.dataset.statusHolding;
         if (statusButton?.disabled) return;
         suppressClick.current = true;
         trigger?.focus({ preventScroll: true });
         onOpenStatus();
       }, statusHoldDuration);
       press.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer };
+      row.style.setProperty("--action-status-hold-duration", `${statusHoldDuration}ms`);
+      row.dataset.statusHolding = "";
     }}
     onPointerMove={(event) => {
       const activePress = press.current;

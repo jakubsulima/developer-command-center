@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, Archive, ArrowUpRight, Check, CircleCheck, Info, LockKeyhole, RotateCcw, X } from "lucide-react";
 import { Button } from "./ui";
-import { ActionFeedbackContext, type ActionFeedbackEvent, type ActionFeedbackValue, type UndoNoticeInput } from "./action-feedback-context";
+import { ActionFeedbackContext, actionStatusFeedbackEvent, type ActionFeedbackEvent, type ActionFeedbackValue, type UndoNoticeInput } from "./action-feedback-context";
 import { describeMutationError } from "../lib/mutationError";
 import "./action-feedback.css";
 
@@ -31,6 +31,8 @@ interface UndoNotice extends Omit<UndoNoticeInput, "undo" | "event"> {
   dismissedAt?: number;
   working: boolean;
   error?: string;
+  actionStatusChange?: boolean;
+  superseded?: boolean;
 }
 
 export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
@@ -38,6 +40,14 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
   const lastTick = useRef(Date.now());
   const [now, setNow] = useState(Date.now);
   const [notices, setNotices] = useState<UndoNotice[]>([]);
+
+  useEffect(() => {
+    for (const id of interacting.current) {
+      if (!notices.some((notice) => notice.id === id && (!notice.superseded || notice.error))) {
+        interacting.current.delete(id);
+      }
+    }
+  }, [notices]);
 
   useEffect(() => {
     if (!notices.length) return;
@@ -65,6 +75,28 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
       const durationMs = input.durationMs ?? 8_000;
       setNotices((current) => [...retainActionableNotices(current), { ...input, durationMs, event: input.event ?? "changed", id: crypto.randomUUID(), expiresAt: Date.now() + durationMs, working: false }]);
     },
+    notifyActionStatus({ status, ...input }) {
+      const durationMs = input.durationMs ?? (input.undo ? 8_000 : 5_000);
+      const notice: UndoNotice = {
+        ...input,
+        durationMs,
+        event: input.event ?? actionStatusFeedbackEvent(status),
+        id: crypto.randomUUID(),
+        expiresAt: Date.now() + durationMs,
+        working: false,
+        actionStatusChange: true,
+      };
+      setNotices((current) => [
+        ...retainActionableNotices(current).flatMap((item) => {
+          if (!item.actionStatusChange) return [item];
+          if (item.dismissedAt === undefined && (item.working || item.error)) {
+            return [{ ...item, superseded: true }];
+          }
+          return [];
+        }),
+        notice,
+      ]);
+    },
     notifySuccess(message, action) {
       const durationMs = action ? 12_000 : 5_000;
       setNotices((current) => [...retainActionableNotices(current), { message, action, durationMs, event: "saved", id: crypto.randomUUID(), expiresAt: Date.now() + durationMs, working: false }]);
@@ -88,8 +120,11 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
       const durationMs = 5_000;
       setNotices((current) => {
         const remaining = retainActionableNotices(current);
-        if (!remaining.some((item) => item.id === notice.id && item.dismissedAt === undefined)) return current;
-        return [...remaining.filter((item) => item.id !== notice.id), { id, event: "undone", message: "Przywrócono stan sprzed zmiany.", durationMs, expiresAt: Date.now() + durationMs, working: false }];
+        const original = remaining.find((item) => item.id === notice.id && item.dismissedAt === undefined);
+        if (!original) return current;
+        const others = remaining.filter((item) => item.id !== notice.id);
+        if (original.superseded) return others;
+        return [...others, { id, event: "undone", message: "Przywrócono stan sprzed zmiany.", durationMs, expiresAt: Date.now() + durationMs, working: false }];
       });
     } catch (caught) {
       const message = describeMutationError(caught, "Nie udało się cofnąć operacji.");
@@ -102,6 +137,7 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="undo-stack" aria-live="polite" aria-label="Wyniki operacji">
         {notices.map((notice) => {
+          if (notice.superseded && !notice.error) return null;
           const { label, Icon, tone } = noticePresentation[notice.error ? "undoError" : notice.event];
           const isError = tone === "error";
           const remaining = Math.max(0, Math.min(1, (notice.expiresAt - now) / Math.max(1, notice.durationMs)));
