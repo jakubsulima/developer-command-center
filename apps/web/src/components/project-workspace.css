@@ -107,7 +107,10 @@
   background: color-mix(in srgb, var(--ring) 10%, var(--card));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ring) 32%, var(--border));
 }
-.project-overview-workspace .project-overview-featured-action:is(:hover, :focus-visible, :has(:focus-visible)) { background: var(--surface-hover); }
+.project-overview-workspace .project-overview-featured-action:is(:focus-visible, :has(:focus-visible)) { background: var(--surface-hover); }
+@media (hover: hover) {
+  .project-overview-workspace .project-overview-featured-action:hover { background: var(--surface-hover); }
+}
 .project-overview-featured-action .action-list-row-title strong { font-size: 16px; line-height: 1.4; }
 .project-overview-featured-action .action-next-badge { order: -1; }
 .project-overview-featured-action .action-list-row-tools { margin: 0; color: var(--muted-foreground); }
@@ -142,7 +145,10 @@
   padding-block: 8px;
   color: var(--foreground);
 }
-.project-overview-context-list a:is(:hover, :focus-visible) { color: var(--ring); }
+.project-overview-context-list a:focus-visible { color: var(--ring); }
+@media (hover: hover) {
+  .project-overview-context-list a:hover { color: var(--ring); }
+}
 .project-overview-context-list a > svg { width: 16px; height: 16px; color: var(--muted-foreground); }
 .project-overview-context-copy { display: grid; justify-items: start; gap: 8px; overflow-wrap: anywhere; }
 .project-overview-context-copy strong { font-size: 14px; line-height: 1.4; font-weight: 550; }

@@ -22,9 +22,11 @@ textarea { line-height: 1.6; }
 .field-label { margin-bottom: 8px; font-weight: 500; color: var(--secondary-foreground); }
 .button { border-radius: var(--radius-control); font-weight: 550; box-shadow: none; }
 .button-primary { background: var(--primary); border-color: var(--primary); color: white; }
-.button-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
 .button-secondary { background: var(--secondary); border-color: var(--border); color: var(--foreground); }
-.button-secondary:hover { background: var(--accent); border-color: var(--input); }
+@media (hover: hover) {
+  .button-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .button-secondary:hover { background: var(--accent); border-color: var(--input); }
+}
 .button-ghost { background: transparent; border-color: transparent; }
 .icon-button { border-radius: var(--radius-control); }
 .panel { border-radius: var(--radius-panel); background: var(--card); box-shadow: none; }

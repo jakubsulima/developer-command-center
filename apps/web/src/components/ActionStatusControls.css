@@ -33,13 +33,16 @@
   text-align: start;
 }
 .action-status-option:disabled { cursor:default; }
-.action-status-option:enabled:hover { background: var(--surface-hover); }
+@media (hover: hover) {
+  .action-status-option:enabled:hover { background: var(--surface-hover); }
+  .action-status-option:enabled:hover strong { color: var(--action-status-color); }
+}
 .action-status-option[aria-pressed="true"] {
   opacity: 1;
   border-color: color-mix(in srgb, var(--action-status-color) 46%, var(--border));
   background: color-mix(in srgb, var(--action-status-color) 12%, var(--background));
 }
-.action-status-option[aria-pressed="true"] strong, .action-status-option:not(:disabled):hover strong { color:var(--action-status-color); }
+.action-status-option[aria-pressed="true"] strong { color:var(--action-status-color); }
 .action-status-option > .action-status-glyph { color:var(--action-status-color); justify-self:center; }
 .action-status-option > span { display:grid; gap:var(--space-2); min-width:0; }
 .action-status-option strong { font-size:13px; font-weight:600; }
@@ -95,9 +98,16 @@
   transition-delay: calc((var(--status-last-index) - var(--status-index)) * 8ms);
 }
 
-.action-status-dialog .action-status-menu-options .action-status-option:enabled:is(:hover, :focus-visible) {
+.action-status-dialog .action-status-menu-options .action-status-option:enabled:focus-visible {
   border-color: var(--action-status-color);
   background: color-mix(in srgb, var(--action-status-color) 20%, var(--popover));
+}
+
+@media (hover: hover) {
+  .action-status-dialog .action-status-menu-options .action-status-option:enabled:hover {
+    border-color: var(--action-status-color);
+    background: color-mix(in srgb, var(--action-status-color) 20%, var(--popover));
+  }
 }
 
 .action-status-dialog .action-status-menu-options .action-status-option[aria-pressed="true"] { border-color: var(--action-status-color); }
