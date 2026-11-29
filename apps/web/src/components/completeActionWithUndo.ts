@@ -6,14 +6,14 @@ export async function completeActionWithUndo({
   action,
   setActionStatus,
   undoActionCompletion,
-  notifyUndo,
+  notifyActionStatus,
   hasResult,
   onAddResult,
 }: {
   action: GoalAction;
   setActionStatus: AppStore["setActionStatus"];
   undoActionCompletion: AppStore["undoActionCompletion"];
-  notifyUndo: ActionFeedbackValue["notifyUndo"];
+  notifyActionStatus: ActionFeedbackValue["notifyActionStatus"];
   hasResult?: boolean;
   onAddResult?: () => void;
 }) {
@@ -22,9 +22,9 @@ export async function completeActionWithUndo({
   await setActionStatus(action.id, "completed", undefined, action.version, null);
   let undoCommitted = false;
   let undoInFlight: Promise<void> | undefined;
-  notifyUndo({
+  notifyActionStatus({
+    status: "completed",
     message: "Działanie ukończone.",
-    event: "completed",
     undo: async () => {
       if (undoCommitted) return;
       if (undoInFlight) return undoInFlight;

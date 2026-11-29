@@ -5,14 +5,14 @@ import { ActionFeedbackProvider } from "./ActionFeedback";
 import { useActionFeedback } from "./action-feedback-context";
 
 function Probe({ firstUndo, secondUndo, noticeAction }: { firstUndo: () => Promise<void> | void; secondUndo?: () => Promise<void> | void; noticeAction?: () => Promise<void> | void }) {
-  const { notifyUndo, notifySuccess, notifyError } = useActionFeedback();
+  const { notifyActionStatus, notifyUndo, notifySuccess, notifyError } = useActionFeedback();
   return <>
     <button onClick={() => notifyUndo({ message: "Pierwsza operacja zapisana.", undo: firstUndo, action: noticeAction ? { label: "Dodaj rezultat", onClick: noticeAction } : undefined })}>Pierwsza</button>
     {secondUndo && <button onClick={() => notifyUndo({ message: "Druga operacja zapisana.", undo: secondUndo })}>Druga</button>}
     <button onClick={() => notifySuccess("Zapisano.")}>Sukces</button>
     <button onClick={() => notifyError("Brak połączenia.")}>Błąd</button>
-    <button onClick={() => notifyUndo({ event: "completed", message: "Działanie ukończone.", undo: firstUndo })}>Ukończ</button>
-    <button onClick={() => notifyUndo({ event: "blocked", message: "Ustawiono blokadę.", undo: firstUndo })}>Zablokuj</button>
+    <button onClick={() => notifyActionStatus({ status: "completed", message: "Działanie ukończone.", undo: firstUndo })}>Ukończ</button>
+    <button onClick={() => notifyActionStatus({ status: "blocked", message: "Ustawiono blokadę.", undo: secondUndo ?? firstUndo })}>Zablokuj</button>
     <button onClick={() => notifyUndo({ event: "archived", message: "Przeniesiono do Archiwum.", undo: firstUndo })}>Archiwizuj</button>
   </>;
 }
@@ -100,6 +100,26 @@ describe("ActionFeedback", () => {
     expect(screen.getByText("Pierwsza operacja zapisana.")).toBeInTheDocument();
     expect(screen.getByText("Druga operacja zapisana.")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Cofnij" })).toHaveLength(2);
+  });
+
+  it.each([false, true])("podmienia komunikat mimo trwającego cofania (błąd: %s)", async (fails) => {
+    let finishUndo!: () => void;
+    const firstUndo = () => new Promise<void>((resolve, reject) => {
+      finishUndo = () => fails ? reject(new Error("action_version_conflict")) : resolve();
+    });
+    const user = userEvent.setup();
+    render(<ActionFeedbackProvider><Probe firstUndo={firstUndo} secondUndo={vi.fn()} /></ActionFeedbackProvider>);
+    await user.click(screen.getByRole("button", { name: "Ukończ" }));
+    await user.click(screen.getByRole("button", { name: "Cofnij" }));
+    await user.click(screen.getByRole("button", { name: "Zablokuj" }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Ustawiono blokadę.");
+    expect(screen.queryByText("Działanie ukończone.")).not.toBeInTheDocument();
+
+    await act(async () => finishUndo());
+    expect(screen.getByRole("status")).toHaveTextContent("Ustawiono blokadę.");
+    if (fails) expect(screen.getByRole("alert")).toHaveTextContent("Cofnięcie nie powiodło się");
+    else expect(screen.queryByText("Przywrócono stan sprzed zmiany.")).not.toBeInTheDocument();
   });
 
   it("grupuje Cofnij i dodatkową akcję w jednym komunikacie", async () => {

@@ -1,15 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, MoreHorizontal, Plus } from "lucide-react";
 import type { QuickAddRequest } from "./QuickAdd";
 import { Button } from "./ui";
 import "./add-menu.css";
 
-export type AddMenuItem = { label: string; icon: ReactNode; request: QuickAddRequest };
+export type AddMenuItem = { label: string; icon: ReactNode; checked?: boolean } & (
+  { request: QuickAddRequest; onClick?: never } | { onClick: () => void; request?: never }
+);
 
-export function AddMenu({ label, ariaLabel, items, disabled, onSelect }: {
-  label: string; ariaLabel: string; items: AddMenuItem[]; disabled?: boolean;
-  onSelect: (request: QuickAddRequest) => void;
+export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly = false }: {
+  label: string; ariaLabel: string; items: AddMenuItem[]; disabled?: boolean; iconOnly?: boolean;
+  onSelect?: (request: QuickAddRequest) => void;
 }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);
@@ -70,12 +72,12 @@ export function AddMenu({ label, ariaLabel, items, disabled, onSelect }: {
   }, [open]);
 
   return <span ref={trigger} className="context-add-trigger">
-    <Button className={`page-add-button${open && !disabled ? " is-active" : ""}`} disabled={disabled} aria-label={ariaLabel} title={label} aria-expanded={open && !disabled} aria-haspopup="menu" aria-controls={open && !disabled ? id : undefined}
+    <Button variant={iconOnly ? "ghost" : "secondary"} className={iconOnly ? "icon-button context-options-button" : `page-add-button${open && !disabled ? " is-active" : ""}`} disabled={disabled} aria-label={ariaLabel} title={label} aria-expanded={open && !disabled} aria-haspopup="menu" aria-controls={open && !disabled ? id : undefined}
       onClick={() => { focusLast.current = false; setOpen((value) => !value); }}
       onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); focusLast.current = event.key === "ArrowUp"; setOpen(true); }
         if (event.key === "Escape") setOpen(false);
-      }}><Plus /><span>{label}</span><ChevronDown className="context-add-chevron" /></Button>
+      }}>{iconOnly ? <MoreHorizontal aria-hidden="true" /> : <><Plus aria-hidden="true" /><span>{label}</span><ChevronDown className="context-add-chevron" aria-hidden="true" /></>}</Button>
     {open && !disabled ? createPortal(<div ref={menu} id={id} className="context-add-menu" role="menu" aria-label={ariaLabel} style={position} onKeyDown={(event) => {
       const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -100,9 +102,10 @@ export function AddMenu({ label, ariaLabel, items, disabled, onSelect }: {
         } else focusTrigger();
         setOpen(false);
       }
-    }}>{items.map((item) => <button key={item.label} type="button" role="menuitem" onClick={() => {
+    }}>{items.map((item) => <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.checked} onClick={() => {
       // The dialog must restore focus to a persistent trigger, not a removed menu item.
-      focusTrigger(); setOpen(false); onSelect(item.request);
+      focusTrigger(); setOpen(false);
+      if (item.onClick) item.onClick(); else onSelect?.(item.request);
     }}>{item.icon}<span>{item.label}</span></button>)}</div>, document.body) : null}
   </span>;
 }

@@ -23,6 +23,8 @@ interface DraftRead<T> {
 
 export interface PersistentDraftOptions<T> {
   targetId?: string;
+  existingStorageKey?: string;
+  includeLegacyKey?: boolean;
   migrateFrom?: { kind: string; targetId?: string } | Array<{ kind: string; targetId?: string }>;
   baseVersion?: DraftBaseVersion;
   enabled?: boolean;
@@ -44,8 +46,15 @@ export function draftStorageKey(userId: string, workspaceId: string, kind: strin
   return targetId === undefined ? base : `${base}:${segment(targetId)}`;
 }
 
-function legacyDraftStorageKey(userId: string, workspaceId: string, kind: string) {
+export function legacyDraftStorageKey(userId: string, workspaceId: string, kind: string) {
   return `${LEGACY_PREFIX}:${userId}:${workspaceId}:${kind}`;
+}
+
+export function readDraftEnvelope<T>(raw: string, validate: (value: unknown) => value is T, migrate?: (value: unknown) => T | undefined) {
+  const parsed = JSON.parse(raw) as Partial<DraftEnvelope<T>>;
+  if (parsed?.version !== 1 && parsed?.version !== 2) return undefined;
+  const value = validate(parsed.value) ? parsed.value : migrate?.(parsed.value);
+  return value === undefined ? undefined : { ...parsed, value };
 }
 
 function defaultValidate(value: unknown): value is object | string {
@@ -64,9 +73,9 @@ function readDraft<T>(key: string | undefined, fallbackKeys: Array<string | unde
       const raw = localStorage.getItem(candidate);
       if (!raw) continue;
       try {
-        const parsed = JSON.parse(raw) as Partial<DraftEnvelope<T>>;
-        const migrated = (parsed.version === 1 || parsed.version === 2) ? (validate(parsed.value) ? parsed.value : migrate?.(parsed.value)) : undefined;
-        if (migrated === undefined) { invalid = true; continue; }
+        const parsed = readDraftEnvelope(raw, validate, migrate);
+        if (!parsed) { invalid = true; continue; }
+        const migrated = parsed.value;
         const destination = redirect?.(migrated);
         if (destination && !localStorage.getItem(`${candidate}:receipt`)) {
           try {
@@ -101,8 +110,9 @@ export function usePersistentDraft<T>(kind: string, initialValue: T, delay = 450
   const ready = options.enabled !== false && Boolean(user?.id && workspaceId);
   const userId = user?.id;
   const targetId = options.targetId;
-  const key = useMemo(() => ready && userId && workspaceId ? draftStorageKey(userId, workspaceId, kind, targetId) : undefined, [kind, ready, targetId, userId, workspaceId]);
-  const legacyKey = useMemo(() => ready && userId && workspaceId ? legacyDraftStorageKey(userId, workspaceId, kind) : undefined, [kind, ready, userId, workspaceId]);
+  const existingStorageKey = options.existingStorageKey;
+  const key = ready && userId && workspaceId ? existingStorageKey ?? draftStorageKey(userId, workspaceId, kind, targetId) : undefined;
+  const legacyKey = ready && userId && workspaceId && !existingStorageKey && options.includeLegacyKey !== false ? legacyDraftStorageKey(userId, workspaceId, kind) : undefined;
   const migrationSignature = JSON.stringify(options.migrateFrom ?? []);
   const fallbackKeys = useMemo(() => {
     const sources = JSON.parse(migrationSignature) as PersistentDraftOptions<T>["migrateFrom"];

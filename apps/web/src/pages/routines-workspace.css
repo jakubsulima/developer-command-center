@@ -17,6 +17,9 @@
 .routine-filter-count { color: var(--secondary-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .routine-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 8px; }
+.routine-status-group { display: grid; gap: 8px; min-width: 0; }
+.routine-status-group + .routine-status-group { margin-top: 16px; }
+.routine-status-heading { margin: 0; color: var(--muted-foreground); font-size: 14px; }
 .routine-card {
   display: grid;
   gap: 8px;
@@ -41,7 +44,7 @@
 }
 .routine-card[data-status="paused"] .routine-card-icon { color: var(--muted-foreground); }
 .routine-card-icon svg, .routine-disclosure summary svg { width: 16px; height: 16px; }
-.routine-card-head h2 { margin: 0; font-size: 16px; line-height: 1.4; text-wrap: wrap; }
+.routine-card-head :is(h2, h3) { margin: 0; font-size: 16px; line-height: 1.4; text-wrap: wrap; }
 .routine-card-meta {
   display: flex;
   align-items: center;

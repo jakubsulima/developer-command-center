@@ -12,7 +12,7 @@ const statusHoldMoveTolerance = 8;
 
 export function ActionListRow({
   as: Row = "li", action, navigation, cardId = navigationCardId("action", action.id),
-  timeZone, today, routineTitle, onOpenStatus, onToggleComplete, busy, showUnscheduled,
+  timeZone, today, routineTitle, onOpenStatus, onToggleComplete, busy, showUnscheduled, showSchedule,
   linkLabel, onTitleClick, context, indicator, description, tools, children, className = "", ...props
 }: ComponentPropsWithoutRef<"section"> & {
   as?: "li" | "div" | "section";
@@ -27,6 +27,7 @@ export function ActionListRow({
   onToggleComplete: () => void;
   busy?: boolean;
   showUnscheduled?: boolean;
+  showSchedule?: boolean;
   linkLabel?: string;
   onTitleClick?: MouseEventHandler<HTMLAnchorElement>;
   context?: { label: string; to?: string };
@@ -44,6 +45,7 @@ export function ActionListRow({
     if (!activePress || activePress.pointerId !== event.pointerId) return;
     window.clearTimeout(activePress.timer);
     press.current = undefined;
+    delete event.currentTarget.dataset.statusHolding;
     if (cancelled) suppressClick.current = true;
   };
 
@@ -53,18 +55,23 @@ export function ActionListRow({
       window.clearTimeout(press.current?.timer);
       press.current = undefined;
       suppressClick.current = false;
+      const row = event.currentTarget;
+      delete row.dataset.statusHolding;
       const target = event.target;
       if (busy || !(target instanceof Element) || target.closest("a:not(.action-list-row-title), button:not(.action-status-icon), input, textarea, select, label, summary, [contenteditable]")) return;
-      const row = event.currentTarget;
       const statusButton = row.querySelector<HTMLButtonElement>(".action-status-icon");
       const trigger = target.closest<HTMLElement>("a, button") ?? statusButton;
       const timer = window.setTimeout(() => {
+        press.current = undefined;
+        delete row.dataset.statusHolding;
         if (statusButton?.disabled) return;
         suppressClick.current = true;
         trigger?.focus({ preventScroll: true });
         onOpenStatus();
       }, statusHoldDuration);
       press.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer };
+      row.style.setProperty("--action-status-hold-duration", `${statusHoldDuration}ms`);
+      row.dataset.statusHolding = "";
     }}
     onPointerMove={(event) => {
       const activePress = press.current;
@@ -92,7 +99,7 @@ export function ActionListRow({
       {context ? <small className="action-list-row-context">
         {context.to ? <NavigationLink to={context.to} {...navigation} sourceCardId={cardId}>{context.label}</NavigationLink> : context.label}
       </small> : null}
-      <ActionSignals action={action} timeZone={timeZone} today={today} routineTitle={routineTitle} showStatus={false} showUnscheduled={showUnscheduled} />
+      <ActionSignals action={action} timeZone={timeZone} today={today} routineTitle={routineTitle} showStatus={false} showUnscheduled={showUnscheduled} showSchedule={showSchedule} />
       {description ? <small className="action-list-row-description">{description}</small> : null}
       {children}
     </div>

@@ -61,7 +61,7 @@ describe("spójna nawigacja kontekstowa", () => {
 
       if (flow === "status") {
         fireEvent.keyDown(dialog, { key: "Escape" });
-        expect(within(dialog).getByRole("group", { name: "Nowy status Działania" })).toHaveAttribute("data-phase", "closing");
+        expect(within(dialog).getByRole("button", { name: "Zamknij okno" })).toBeDisabled();
       } else {
         await user.click(within(dialog).getByRole("button", { name: "Zamknij okno" }));
       }
@@ -222,7 +222,7 @@ describe("spójna nawigacja kontekstowa", () => {
       await user.click(screen.getByRole("button", { name: "Wróć do Wiedzy" }));
       const row = (await screen.findByRole("link", { name: "Wiedza Nawigacji" })).closest("li");
       await waitFor(() => expect(row).toHaveFocus());
-      expect(screen.getByRole("searchbox")).toHaveValue("Wiedza");
+      expect(screen.getByRole("button", { name: "Usuń frazę: Wiedza" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Usuń filtr: Projekt: Projekt Nawigacji" })).toBeInTheDocument();
       expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 320 }));
     } finally {

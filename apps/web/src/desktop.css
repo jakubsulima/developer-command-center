@@ -302,11 +302,14 @@
   .inbox-processing-panel .creation-fields > .field-label + :is(input, textarea, select) { margin-top: 0; }
   .inbox-processing-panel .inbox-source-preview { max-height: 200px; overflow-y: auto; margin: 0; padding: var(--space-4); border-radius: var(--radius-panel); background: var(--background); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
   .inbox-processing-panel .quick-add-context-summary { margin: 0; font-size: 13px; }
-  .inbox-processing-panel .intent-list { gap: var(--space-2); margin: 0; }
+  .inbox-processing-panel .intent-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
   .inbox-processing-panel .intent-list > button { min-height: 64px; padding: var(--space-4); gap: var(--space-2); }
-  .inbox-processing-panel .intent-list > details { margin-top: var(--space-2); }
-  .inbox-processing-panel .intent-list > details > summary { min-height: 40px; padding-block: var(--space-2); }
-  .inbox-processing-panel .intent-list > details > button { margin-block: var(--space-2); }
+  .inbox-processing-panel .intent-list > :not(button) { grid-column: 1 / -1; }
+  .inbox-secondary-decisions { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 8px; }
+  .inbox-secondary-decisions .button { padding-inline: 8px; }
+  .inbox-processing-panel .ai-inbox-scope { margin: 0; }
+  .inbox-results > .inbox-result-row[data-selected="true"] { box-shadow: inset 3px 0 var(--ring); }
+  .inbox-result-title:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
   .inbox-processing-panel .back-link { justify-self: start; margin: 0; padding-block: var(--space-2); }
   .inbox-processing-panel .quick-add-footer { position: static; flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin: 0; padding: var(--space-4) 0 0; border-top: 1px solid var(--border); background: var(--card); }
   .inbox-processing-panel .quick-add-footer > .button { min-height: 44px; }
@@ -317,11 +320,27 @@
 }
 
 @media (min-width: 1200px) {
+  .ai-recommendations:has(> article:nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+  }
+  .ai-recommendations:has(> article:nth-child(2)) > article {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+  }
+}
+
+@media (min-width: 1200px) {
   .goals-index { display: block; min-width: 0; }
-  .goals-index .goal-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-5); }
-  .goals-index .goal-toolbar > .filter-pills { flex: 1 1 620px; min-width: 0; }
+  .goals-index .goal-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); margin: 0 0 var(--space-5); }
+  .goals-index .goal-toolbar > .filter-pills { flex: 0 1 auto; min-width: 0; }
   .goals-index .goal-toolbar .filter-pills > div { gap: var(--space-2); }
-  .goals-index .goal-toolbar-side { flex: 1 1 auto; gap: var(--space-2); }
+  .goals-index .goal-toolbar-side { flex: 1 1 auto; align-items: end; gap: var(--space-2); }
+  .goals-index .goal-toolbar-side .goal-kind-filter > .field-label { margin: 0; }
   .goals-index .goal-toolbar-side select { min-width: 160px; max-width: 260px; }
   .goals-index .goal-toolbar :is(button, select) { min-height: 40px; height: auto; font-size: 13px; }
   .goals-index .results-summary { margin: 0 0 var(--space-4); font-size: 13px; }

@@ -3,20 +3,21 @@ import { X } from "lucide-react";
 import { CreationDialog } from "./CreationForm";
 
 /** The same editor stays in a desktop column or the existing mobile dialog. */
-export function InboxProcessingSurface({ desktop, open, title, busy, focusKey, onClose, idle, children }: {
+export function InboxProcessingSurface({ desktop, open, title, busy, focusKey, focusOnOpen, onClose, idle, children }: {
   desktop: boolean;
   open: boolean;
   title: string;
   busy: boolean;
   focusKey: string;
+  focusOnOpen: boolean;
   onClose: () => void;
   idle: ReactNode;
   children: ReactNode;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (desktop && focusKey) headingRef.current?.focus({ preventScroll: true });
-  }, [desktop, focusKey]);
+    if (desktop && focusKey && focusOnOpen) headingRef.current?.focus({ preventScroll: true });
+  }, [desktop, focusKey, focusOnOpen]);
 
   if (!desktop) return <CreationDialog open={open} closeDisabled={busy} title={title} onClose={onClose}>{children}</CreationDialog>;
   return <aside className="inbox-processing-panel creation-dialog" id="inbox-processing-panel" aria-label="Przetwarzanie wpisu" aria-busy={busy}>

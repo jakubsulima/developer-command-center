@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
-import { actionStatusFeedbackEvent, useActionFeedback } from "../components/action-feedback-context";
+import { useActionFeedback } from "../components/action-feedback-context";
 import { Button, EmptyState } from "../components/ui";
 import { actionStatusLabels } from "../domain/labels";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
@@ -31,7 +31,7 @@ export function ActionDetailPage() {
   const { actionId } = useParams();
   const location = useLocation();
   const { state, mode, loading, updateAction, setActionStatus, undoActionCompletion } = useStore();
-  const { notifyUndo, notifySuccess } = useActionFeedback();
+  const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const mutation = useKeyedMutation();
   const [resultOpen, setResultOpen] = useState(false);
   const [statusView, setStatusView] = useState<"statuses" | "blocker">();
@@ -54,7 +54,7 @@ export function ActionDetailPage() {
         action,
         setActionStatus,
         undoActionCompletion,
-        notifyUndo,
+        notifyActionStatus,
         hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
         onAddResult: () => setResultOpen(true),
       });
@@ -62,7 +62,7 @@ export function ActionDetailPage() {
     }
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
     await setActionStatus(action.id, status, blocker, action.version, reviewOn);
-    notifyUndo({ event: actionStatusFeedbackEvent(status), message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
+    notifyActionStatus({ status, message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
   });
   const editKey = `action-detail-edit:${action.id}`;
   const saveEdit = (value: ActionEditValue, expectedVersion?: number) => mutation.run(editKey, async () => {

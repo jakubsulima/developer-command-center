@@ -33,11 +33,14 @@ describe("ActionListRow", () => {
   it("otwiera wybór statusu przy przytrzymaniu tytułu i blokuje jego kliknięcie po puszczeniu", () => {
     vi.useFakeTimers();
     const { title, onToggleComplete, onOpenStatus } = renderRow();
+    const row = title.closest(".action-list-row");
     fireEvent.pointerDown(title, touch);
+    expect(row).toHaveAttribute("data-status-holding");
     vi.advanceTimersByTime(499);
     expect(onOpenStatus).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(onOpenStatus).toHaveBeenCalledOnce();
+    expect(row).not.toHaveAttribute("data-status-holding");
     fireEvent.pointerUp(title, touch);
     expect(fireEvent.click(title, { detail: 1 })).toBe(false);
     expect(onToggleComplete).not.toHaveBeenCalled();
@@ -48,6 +51,7 @@ describe("ActionListRow", () => {
     const { button, onToggleComplete, onOpenStatus } = renderRow();
     fireEvent.pointerDown(button, touch);
     fireEvent.pointerMove(button, { ...touch, clientY: 40 });
+    expect(button.closest(".action-list-row")).not.toHaveAttribute("data-status-holding");
     vi.advanceTimersByTime(500);
     fireEvent.pointerUp(button, touch);
     fireEvent.click(button, { detail: 1 });

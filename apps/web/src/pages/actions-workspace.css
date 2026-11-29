@@ -45,13 +45,13 @@
 .actions-batch-error ul { display: grid; gap: 8px; margin: 0; padding-inline-start: 24px; }
 
 @media (min-width: 1200px) {
-  .actions-workspace { --actions-row-tools-width: 44px; }
-  .actions-workspace.actions-selecting { --actions-row-tools-width: 88px; }
+  .actions-workspace { --actions-row-tools-width: 96px; }
+  .actions-workspace.actions-selecting { --actions-row-tools-width: 152px; }
   .actions-collection .actions-list-columns,
   .actions-collection .actions-list .actions-list-row {
     grid-template-columns: var(--actions-columns) var(--actions-row-tools-width);
   }
-  .actions-collection .actions-list-row > .action-list-row-tools { grid-column: -2 / -1; margin-block-start: 0; }
+  .actions-collection .actions-list-row > .action-list-row-tools { grid-column: -2 / -1; grid-row: 1; justify-content: end; gap: 8px; margin-block-start: 0; }
 }
 
 @media (max-width: 1199px) {

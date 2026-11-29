@@ -62,9 +62,9 @@ export function ProjectsPage() {
   }])), [state]);
 
   return <AppShell addAction={{ label: "Nowy Projekt", shortLabel: "Projekt", ariaLabel: "Dodaj nowy Projekt", quickAdd: { mode: "project", pinnedToToday: false, draftKey: "projects-list", projectCategoryIds: categoryFilter && categoryFilter !== "uncategorized" ? [categoryFilter] : [] } }}>
-    <PageHeading className="project-page-heading" title="Projekty" eyebrow={viewSummary} action={<div className="project-heading-actions">
+    <PageHeading className="project-page-heading" title="Projekty" eyebrow={viewSummary} action={!desktop ? <div className="project-heading-actions">
       <span className={`project-view-status project-view-status-${view}`} aria-label={`Widok: ${viewLabel}`}><span aria-hidden="true" />{viewLabel}</span>
-      {!desktop ? <details className="project-category-menu">
+      <details className="project-category-menu">
         <summary aria-label="Więcej opcji widoku" title="Więcej opcji widoku"><MoreHorizontal /><span className="sr-only">Więcej opcji widoku</span></summary>
         <div className="project-options-popover">
           <label className="project-category-filter"><span>Kategoria</span><span className="project-category-select"><select aria-label="Filtruj po kategorii" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); closeCategoryMenu(event.currentTarget); }}><option value="">Wszystkie kategorie</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">Bez kategorii</option></select><ChevronDown aria-hidden="true" /></span></label>
@@ -78,8 +78,8 @@ export function ProjectsPage() {
             <Button role="menuitem" variant="ghost" onClick={(event) => { setManageCategories(true); closeCategoryMenu(event.currentTarget); }}>Zarządzaj kategoriami</Button>
           </div>
         </div>
-      </details> : null}
-    </div>} />
+      </details>
+    </div> : undefined} />
     <div className="projects-index" data-view={view}>
     {desktop ? <div className="projects-index-toolbar">
       <div className="projects-index-views" role="group" aria-label="Widok Projektów">

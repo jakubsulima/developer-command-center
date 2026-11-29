@@ -11,6 +11,11 @@ export interface UndoNoticeInput {
   durationMs?: number;
 }
 
+type ActionStatusNoticeInput = Omit<UndoNoticeInput, "undo"> & {
+  status: ActionStatus;
+  undo?: UndoNoticeInput["undo"];
+};
+
 export function actionStatusFeedbackEvent(status: ActionStatus): ActionFeedbackEvent {
   if (status === "completed") return "completed";
   if (status === "blocked") return "blocked";
@@ -19,6 +24,7 @@ export function actionStatusFeedbackEvent(status: ActionStatus): ActionFeedbackE
 
 export interface ActionFeedbackValue {
   notifyUndo: (input: UndoNoticeInput) => void;
+  notifyActionStatus: (input: ActionStatusNoticeInput) => void;
   notifySuccess: (message: string, action?: UndoNoticeInput["action"]) => void;
   notifyError: (message: string) => void;
 }

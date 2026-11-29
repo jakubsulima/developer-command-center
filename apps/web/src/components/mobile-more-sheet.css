@@ -36,10 +36,6 @@
   background: var(--secondary);
 }
 
-.mobile-more-sheet .modal-head .icon-button:hover {
-  background: var(--accent);
-}
-
 .mobile-more-content {
   display: grid;
   align-content: start;
@@ -86,10 +82,6 @@
   background: color-mix(in srgb, var(--primary) 24%, var(--secondary));
 }
 
-.mobile-more-tools > button:hover {
-  background: var(--accent);
-}
-
 .mobile-more-tools svg {
   color: var(--ring);
 }
@@ -117,10 +109,17 @@
   text-align: start;
 }
 
-.mobile-more-row:hover,
 .mobile-more-row:focus-visible,
 .mobile-more-row[aria-current="page"] {
   background: var(--accent);
+}
+
+@media (hover: hover) {
+  .mobile-more-sheet .modal-head .icon-button:hover,
+  .mobile-more-tools > button:hover,
+  .mobile-more-row:hover {
+    background: var(--accent);
+  }
 }
 
 .mobile-more-row:focus-visible {

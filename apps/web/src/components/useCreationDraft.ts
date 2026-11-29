@@ -2,18 +2,63 @@ import { useCallback, useMemo } from "react";
 import { useStore } from "../app/useStore";
 import { normalizeQuickAddMode } from "../domain/quickAdd";
 import { categoryPresetSuggestion } from "../domain/projectPresets";
-import { draftStorageKey, usePersistentDraft } from "../hooks/usePersistentDraft";
+import { draftStorageKey, legacyDraftStorageKey, readDraftEnvelope, usePersistentDraft } from "../hooks/usePersistentDraft";
 import { useAuth } from "../auth/useAuth";
 import { emptyDraft, forkCreationDraft, isQuickAddDraft, migrateQuickAddDraft, type QuickAddDraft, type QuickAddRequest } from "./creationDraft";
+import { creatableKnowledgeKinds, type CreatableKnowledgeKind } from "../domain/knowledge-kinds";
 
 export function creationScope(request?: QuickAddRequest) {
   const mode = normalizeQuickAddMode(request?.mode ?? "action");
   const context = request?.actionId ? `action-${request.actionId}` : request?.sourceBookId ? `book-${request.sourceBookId}` : request?.materialKnowledgeIds?.length ? `materials-${[...request.materialKnowledgeIds].sort().join(",")}-${request.areaId ?? "global"}` : request?.goalId ? `goal-${request.goalId}` : request?.areaId ? `project-${request.areaId}` : request?.draftKey === "start" ? "start" : "global";
-  const type = mode === "library" && request?.directLibraryEntry ? `${mode}:${request.libraryKind ?? "note"}` : mode;
-  return `creation:${context}:${type}`;
+  return `creation:${context}:${mode}`;
 }
 
-export function useCreationDraft(request?: QuickAddRequest) {
+function creationDraftSources(request: QuickAddRequest, mode: QuickAddDraft["mode"]) {
+  return [
+    { kind: request.draftKey ? `quick-add:${request.draftKey}` : "global-quick-add", targetId: "new" },
+    ...(!request.draftKey ? [{ kind: "global-quick-add" }] : []),
+    ...(request.goalId && mode === "action" ? [{ kind: "goal-action", targetId: request.goalId }, { kind: `quick-add:goal-${request.goalId}`, targetId: "new" }] : []),
+    ...(request.draftKey === "start" ? [{ kind: "start-action", targetId: "new" }] : []),
+    ...(mode === "routine" ? [{ kind: "routine-new", targetId: "new" }] : []),
+    ...(mode === "library" ? request.sourceBookId ? [{ kind: "book-knowledge-note", targetId: request.sourceBookId }] : request.areaId ? [{ kind: "project-knowledge-note", targetId: request.areaId }] : [{ kind: "knowledge-create", targetId: "global" }] : [])
+  ];
+}
+
+export type LibraryDraftChoice = { key: string; kind: CreatableKnowledgeKind; preview: string; savedAt: string };
+
+export function readLibraryDraftChoices(userId: string, workspaceId: string, request: QuickAddRequest) {
+  const scope = creationScope(request);
+  const sources = [{ kind: scope, targetId: "new" }, ...creationDraftSources(request, "library")];
+  const defaults = new Map<string, CreatableKnowledgeKind>(sources.flatMap(({ kind, targetId }) => [
+    [draftStorageKey(userId, workspaceId, kind, targetId), "note"],
+    [legacyDraftStorageKey(userId, workspaceId, kind), "note"]
+  ] as const));
+  for (const kind of creatableKnowledgeKinds) {
+    const oldScope = `${scope}:${kind}`;
+    defaults.set(draftStorageKey(userId, workspaceId, oldScope, "new"), kind);
+    defaults.set(legacyDraftStorageKey(userId, workspaceId, oldScope), kind);
+  }
+  const entryPrefix = `${draftStorageKey(userId, workspaceId, scope)}:entry-`;
+  const choices: LibraryDraftChoice[] = [];
+  try {
+    for (const key of Object.keys(localStorage)) {
+      const libraryKind = defaults.get(key) ?? defaults.get(key.split(":recovery:")[0]!);
+      if (!libraryKind && !key.startsWith(entryPrefix)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        const stored = readDraftEnvelope(raw, isQuickAddDraft, (value) => migrateQuickAddDraft(value, { ...emptyDraft, mode: "library", libraryKind: libraryKind ?? "note" }));
+        const draft = stored?.value;
+        if (!draft || draft.mode !== "library") continue;
+        const preview = [draft.title, draft.detail, draft.sourceUrl, draft.resourceAuthor, draft.content].find((value) => value?.trim())?.trim().replace(/\s+/g, " ").slice(0, 100) ?? "";
+        choices.push({ key, kind: draft.libraryKind, preview, savedAt: typeof stored.savedAt === "string" ? stored.savedAt : "" });
+      } catch { /* Leave unreadable drafts in storage. */ }
+    }
+  } catch { /* Local storage can be unavailable. */ }
+  return choices.sort((left, right) => right.savedAt.localeCompare(left.savedAt));
+}
+
+export function useCreationDraft(request?: QuickAddRequest, librarySession?: { id: string; current?: LibraryDraftChoice }) {
   const { state } = useStore();
   const { user, mode: authMode } = useAuth();
   const currentDate = new Intl.DateTimeFormat("en-CA", { timeZone: state.workspaceTimezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -21,18 +66,36 @@ export function useCreationDraft(request?: QuickAddRequest) {
   const initial = useMemo<QuickAddDraft>(() => {
     const input = JSON.parse(signature) as QuickAddRequest;
     const projectCategoryIds = input.projectCategoryIds ?? [];
-    return { ...emptyDraft, knowledgeIdempotencyKey: crypto.randomUUID(), mode: normalizeQuickAddMode(input.mode ?? "action"), context: input.goalId ? `goal:${input.goalId}` : input.areaId ? `area:${input.areaId}` : "", scheduledFor: input.scheduledFor ?? "", pinnedToToday: input.pinnedToToday ?? false, routineStartsOn: currentDate, routineWeekdays: [new Date(`${currentDate}T12:00:00Z`).getUTCDay()], projectCategoryIds, projectPreset: categoryPresetSuggestion(state.projectCategories ?? [], projectCategoryIds).preset, libraryKind: input.libraryKind ?? "note", isBook: input.isBook ?? false, readingStatus: input.readingStatus ?? "to_read", sourceBookId: input.sourceBookId, sourceBookTitle: input.sourceBookTitle, actionId: input.actionId, actionMeaning: input.actionId ? "material" : undefined, materialKnowledgeIds: input.materialKnowledgeIds, groupType: input.groupType ?? (input.goalKind ? "task" : "category"), goalKind: input.goalKind ?? "custom" };
+    const mode = normalizeQuickAddMode(input.mode ?? "action");
+    const inheritedGoalId = input.knowledgeEntry && mode === "library" && input.areaId ? input.goalId : undefined;
+    const areaContext = input.areaId ? `area:${input.areaId}` : "";
+    return {
+      ...emptyDraft,
+      mode,
+      context: input.goalId && !inheritedGoalId ? `goal:${input.goalId}` : areaContext,
+      goalIds: inheritedGoalId ? [inheritedGoalId] : [],
+      knowledgeIdempotencyKey: crypto.randomUUID(),
+      scheduledFor: input.scheduledFor ?? "",
+      pinnedToToday: input.pinnedToToday ?? false,
+      routineStartsOn: currentDate,
+      routineWeekdays: [new Date(`${currentDate}T12:00:00Z`).getUTCDay()],
+      projectCategoryIds,
+      projectPreset: categoryPresetSuggestion(state.projectCategories ?? [], projectCategoryIds).preset,
+      libraryKind: input.libraryKind ?? "note",
+      isBook: input.isBook ?? false,
+      readingStatus: input.readingStatus ?? "to_read",
+      sourceBookId: input.sourceBookId,
+      sourceBookTitle: input.sourceBookTitle,
+      actionId: input.actionId,
+      actionMeaning: input.actionId ? "material" : undefined,
+      materialKnowledgeIds: input.materialKnowledgeIds,
+      groupType: input.groupType ?? (input.goalKind ? "task" : "category"),
+      goalKind: input.goalKind ?? "custom"
+    };
   }, [currentDate, signature, state.projectCategories]);
   const scope = creationScope(request);
   const mode = normalizeQuickAddMode(request?.mode ?? "action");
-  const migrateFrom = useMemo(() => mode === "library" && request?.directLibraryEntry ? [] : [
-    { kind: request?.draftKey ? `quick-add:${request.draftKey}` : "global-quick-add", targetId: "new" },
-    ...(!request?.draftKey ? [{ kind: "global-quick-add" }] : []),
-    ...(request?.goalId && mode === "action" ? [{ kind: "goal-action", targetId: request.goalId }, { kind: `quick-add:goal-${request.goalId}`, targetId: "new" }] : []),
-    ...(request?.draftKey === "start" ? [{ kind: "start-action", targetId: "new" }] : []),
-    ...(mode === "routine" ? [{ kind: "routine-new", targetId: "new" }] : []),
-    ...(mode === "library" ? request?.sourceBookId ? [{ kind: "book-knowledge-note", targetId: request.sourceBookId }] : request?.areaId ? [{ kind: "project-knowledge-note", targetId: request.areaId }] : [{ kind: "knowledge-create", targetId: "global" }] : [])
-  ], [mode, request?.areaId, request?.directLibraryEntry, request?.draftKey, request?.goalId, request?.sourceBookId]);
+  const migrateFrom = librarySession ? [] : creationDraftSources(request ?? {}, mode);
   const migrate = useCallback((value: unknown) => migrateQuickAddDraft(value, initial), [initial]);
   const redirect = useCallback((value: QuickAddDraft) => {
     if (normalizeQuickAddMode(value.mode) === mode || value.attempted || value.receipt) return undefined;
@@ -40,7 +103,7 @@ export function useCreationDraft(request?: QuickAddRequest) {
     if (!user?.id || !workspaceId) return undefined;
     return draftStorageKey(user.id, workspaceId, creationScope({ ...JSON.parse(signature) as QuickAddRequest, mode: value.mode }), "new");
   }, [authMode, mode, signature, state.workspaceId, user?.id]);
-  const draft = usePersistentDraft(scope, initial, 250, { targetId: "new", validate: isQuickAddDraft, migrate, redirect, migrateFrom });
+  const draft = usePersistentDraft(scope, initial, 250, { targetId: librarySession ? `entry-${librarySession.id}` : "new", existingStorageKey: librarySession?.current?.key, includeLegacyKey: !librarySession, validate: isQuickAddDraft, migrate, redirect, migrateFrom });
   const fork = (nextRequest: QuickAddRequest, value: QuickAddDraft, expected?: string) => {
     const workspaceId = state.workspaceId ?? (authMode === "demo" ? "demo-workspace" : undefined);
     if (!user?.id || !workspaceId) return { error: "Nie ma aktywnej przestrzeni szkicu." };

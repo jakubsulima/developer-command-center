@@ -13,7 +13,9 @@
   font-size: 13px;
   cursor: pointer;
 }
-.action-filter-trigger:hover { background: var(--surface-hover); }
+@media (hover: hover) {
+  .action-filter-trigger:hover { background: var(--surface-hover); }
+}
 .action-filter-trigger:is([data-filtered="true"], [aria-expanded="true"]) { border-color: var(--selection-border); background: var(--surface-selected); }
 .action-filter-trigger > svg { width: 18px; height: 18px; }
 .action-filter-indicator { display: grid; place-items: center; color: var(--ring); }
@@ -51,7 +53,9 @@
   text-align: start;
   cursor: pointer;
 }
-.action-filter-option:hover { background: var(--surface-hover); }
+@media (hover: hover) {
+  .action-filter-option:hover { background: var(--surface-hover); }
+}
 .action-filter-option[aria-pressed="true"] { border-color: var(--selection-border); background: var(--surface-selected); }
 .action-filter-option > span { min-width: 0; overflow-wrap: anywhere; }
 .action-filter-option-icon { display: grid; place-items: center; min-height: 16px; color: var(--muted-foreground); }

@@ -6,6 +6,7 @@ import { Archive, ChevronRight, Flag, Folder, Layers3, ListChecks, RotateCcw, Se
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
+import { AddMenu } from "../components/AddMenu";
 import { Modal } from "../components/Modal";
 import { Badge, Button, EmptyState, ListSkeleton, Panel } from "../components/ui";
 import { routeForEntity } from "../domain/routes";
@@ -13,6 +14,7 @@ import type { GoalKind, GoalStatus } from "../domain/types";
 import { goalKindLabels as kindLabels, goalStatusLabels as statusLabels, polishPluralForm } from "../domain/labels";
 import { NavigationLink } from "../components/ContextNavigation";
 import { locationAddress, navigationCardId } from "../domain/navigation";
+import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import "./goals-workspace.css";
 
 
@@ -20,7 +22,16 @@ function goalCountLabel(count: number) {
   return `${count} ${polishPluralForm(count, "grupa działań", "grupy działań", "grup działań")}`;
 }
 
+const goalStatusViews = [
+  ["active", "Aktywne"], ["paused", "Wstrzymane"], ["achieved", "Ukończone"], ["abandoned", "Porzucone"], ["all", "Wszystkie"]
+] as const;
+const goalHistoryViews = [
+  { value: "archived", label: "Archiwum", Icon: Archive },
+  { value: "trashed", label: "Kosz", Icon: Trash2 }
+] as const;
+
 export function GoalsPage() {
+  const desktop = useDesktopLayout();
   const { state, loading: storeLoading, createGoalTemplate, updateGoalTemplate, setGoalVisibility, setGoalTemplateVisibility } = useStore();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -35,15 +46,15 @@ export function GoalsPage() {
   const groupType = params.get("groupType");
   const kind = params.get("kind") as GoalKind | null;
   const activeFilterCount = Number(status !== "active") + Number(Boolean(kind)) + Number(Boolean(groupType));
-  const statusButtons = <div className="filter-pills goal-status-filters" role="group" aria-label="Stan grup działań">
-    {([
-      ["active", "Aktywne"], ["paused", "Wstrzymane"], ["achieved", "Ukończone"], ["abandoned", "Porzucone"], ["all", "Wszystkie"], ["archived", "Archiwum"], ["trashed", "Kosz"]
-    ] as const).map(([value, label]) => <Button type="button" key={value} aria-pressed={status === value} variant={status === value ? "secondary" : "ghost"} onClick={() => {
-      const next = new URLSearchParams(params);
-      if (value === "active") next.delete("status");
-      else next.set("status", value);
-      setParams(next);
-    }}>{value === "archived" ? <Archive aria-hidden="true" /> : value === "trashed" ? <Trash2 aria-hidden="true" /> : null}{label}</Button>)}
+  const setStatus = (value: typeof status) => {
+    const next = new URLSearchParams(params);
+    if (value === "active") next.delete("status");
+    else next.set("status", value);
+    setParams(next);
+  };
+  const statusButtons = (includeHistory: boolean) => <div className="filter-pills goal-status-filters" role="group" aria-label="Stan grup działań">
+    {goalStatusViews.map(([value, label]) => <Button type="button" key={value} aria-pressed={status === value} variant={status === value ? "secondary" : "ghost"} onClick={() => setStatus(value)}>{label}</Button>)}
+    {includeHistory && goalHistoryViews.map(({ value, label, Icon }) => <Button type="button" key={value} aria-pressed={status === value} variant={status === value ? "secondary" : "ghost"} onClick={() => setStatus(value)}><Icon aria-hidden="true" />{label}</Button>)}
   </div>;
   useEffect(() => {
     const next = new URLSearchParams(params);
@@ -78,28 +89,36 @@ export function GoalsPage() {
   };
 
 
+  const groupQuickAdd = { mode: "goal" as const, pinnedToToday: false, draftKey: "goals-list", groupType: groupType === "task" ? "task" as const : "category" as const, goalKind: kind ?? undefined };
+  const selectedHistoryView = goalHistoryViews.find(({ value }) => value === status);
   return (
-    <AppShell addAction={{ label: "Nowa grupa działań", shortLabel: "Grupa działań", ariaLabel: "Dodaj nową grupę działań", quickAdd: { mode: "goal", pinnedToToday: false, draftKey: "goals-list", groupType: groupType === "task" ? "task" : "category", goalKind: kind ?? undefined } }}>
+    <AppShell addAction={{ label: "Nowa grupa działań", shortLabel: "Grupa działań", ariaLabel: "Dodaj nową grupę działań", quickAdd: groupQuickAdd,
+      menu: desktop ? [
+        { label: "Utwórz grupę działań", icon: <Flag aria-hidden="true" />, request: groupQuickAdd },
+        { label: "Szablony zadań", icon: <Settings2 aria-hidden="true" />, onClick: () => setSettingsOpen(true) }
+      ] : undefined }}>
       <PageHeading title="Grupy działań" eyebrow="Kategorie i zadania nadrzędne z działaniami" />
       <div className="goals-index">
       <Button className="mobile-filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}><Settings2 />Filtry ({activeFilterCount})</Button>
       <div className="goal-toolbar">
-        {statusButtons}
+        {statusButtons(!desktop)}
         <div className="goal-toolbar-side"><div className="goal-kind-filter">{groupTypeFilter("desktop-group-type")}</div>
           <label className="field-label goal-kind-filter">Rodzaj zadania<select aria-label="Rodzaj zadania" value={kind ?? ""} onChange={(event) => { if (event.target.value) params.set("kind", event.target.value); else params.delete("kind"); setParams(params); }}><option value="">Wszystkie rodzaje</option>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <Button onClick={() => setSettingsOpen(true)}><Settings2 />Szablony zadań</Button>
+          {desktop ? <AddMenu iconOnly label="Opcje listy grup" ariaLabel="Opcje listy grup"
+            items={goalHistoryViews.map(({ value, label, Icon }) => ({ label, icon: <Icon aria-hidden="true" />, checked: status === value, onClick: () => setStatus(value) }))} />
+            : <Button onClick={() => setSettingsOpen(true)}><Settings2 />Szablony zadań</Button>}
           {(kind || groupType || status !== "active") ? <Button variant="ghost" onClick={() => setParams({})}>Wyczyść filtry</Button> : null}
         </div>
       </div>
       <Modal open={filtersOpen} title={`Filtry grup działań (${activeFilterCount})`} onClose={() => setFiltersOpen(false)}>
         <div className="mobile-filter-sheet">{groupTypeFilter("mobile-group-type")}
-          {statusButtons}
+          {statusButtons(true)}
           <label className="field-label" htmlFor="mobile-goal-kind">Rodzaj zadania</label>
           <select id="mobile-goal-kind" value={kind ?? ""} onChange={(event) => { if (event.target.value) params.set("kind", event.target.value); else params.delete("kind"); setParams(params); }}><option value="">Wszystkie rodzaje</option>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <div className="modal-actions"><Button variant="ghost" disabled={!activeFilterCount} onClick={() => setParams({})}>Wyczyść filtry</Button><Button variant="primary" onClick={() => setFiltersOpen(false)}>Pokaż {goalCountLabel(goals.length)}</Button></div>
         </div>
       </Modal>
-      <p className="results-summary">{goalCountLabel(goals.length)}{kind ? ` · typ: ${kindLabels[kind]}` : ""}</p>
+      <p className="results-summary">{desktop && selectedHistoryView ? `${selectedHistoryView.label} · ` : ""}{goalCountLabel(goals.length)}{kind ? ` · typ: ${kindLabels[kind]}` : ""}</p>
       {storeLoading ? <ListSkeleton label="Ładowanie grup działań" /> : null}
 
       {goals.length ? <><div className="goal-list-columns" aria-hidden="true"><span>Grupa</span><span>Projekt</span><span>Następne Działanie</span></div><div className="goal-grid">{goals.map((goal) => {
@@ -121,7 +140,7 @@ export function GoalsPage() {
               <h2>{goal.title}</h2>
               <div className="goal-card-meta">
                 <span>{actionGroupTypeLabels[type]}</span>
-                <span className="goal-card-status" data-status={goal.status}>{statusLabels[goal.status]}</span>
+                {(!desktop || status !== "active") && <span className="goal-card-status" data-status={goal.status}>{statusLabels[goal.status]}</span>}
                 {goal.priority === "high" ? <span className="sr-only">Wysoki priorytet</span> : null}
               </div>
             </div>

@@ -9,6 +9,7 @@ import { useActionFeedback } from "../components/action-feedback-context";
 import { Button, EmptyState, Panel } from "../components/ui";
 import { describeRecurringSchedule, nextOccurrenceDates } from "../domain/recurrence";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
+import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { RecurringActionForm } from "../components/RecurringActionForm";
 import { polishCount } from "../domain/labels";
 import "./routines-workspace.css";
@@ -17,6 +18,7 @@ const localDate = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZ
 const formatDate = (date: string, timeZone: string, weekday = false) => new Intl.DateTimeFormat("pl-PL", { weekday: weekday ? "short" : undefined, day: "numeric", month: "short", year: weekday ? undefined : "numeric", timeZone }).format(new Date(`${date}T12:00:00Z`));
 
 export function RoutinesPage() {
+  const desktop = useDesktopLayout();
   const { state, setRecurringStatus } = useStore();
   const { notifyUndo } = useActionFeedback();
   const mutation = useKeyedMutation();
@@ -25,16 +27,24 @@ export function RoutinesPage() {
   const [editingTemplateId, setEditingTemplateId] = useState<string>();
   const [filter, setFilter] = useState<"all" | "active" | "paused">("all");
   const currentDate = localDate(state.workspaceTimezone);
-  const routines = useMemo(() => state.recurringActionTemplates
-    .filter((item) => item.status !== "archived" && (filter === "all" || item.status === filter))
-    .sort((a, b) => a.title.localeCompare(b.title, "pl")), [filter, state.recurringActionTemplates]);
-  const activeCount = state.recurringActionTemplates.filter((item) => item.status === "active").length;
-  const pausedCount = state.recurringActionTemplates.filter((item) => item.status === "paused").length;
+  const allRoutines = useMemo(() => state.recurringActionTemplates
+    .filter((item) => item.status !== "archived")
+    .sort((a, b) => a.title.localeCompare(b.title, "pl")), [state.recurringActionTemplates]);
+  const activeCount = allRoutines.filter((item) => item.status === "active").length;
+  const pausedCount = allRoutines.length - activeCount;
+  const groupByStatus = desktop && allRoutines.length > 0 && allRoutines.length <= 6;
+  const routines = groupByStatus || filter === "all" ? allRoutines : allRoutines.filter((item) => item.status === filter);
   const filters = [
     { value: "all", label: "Wszystkie", count: activeCount + pausedCount },
     { value: "active", label: "Aktywne", count: activeCount },
     { value: "paused", label: "Wstrzymane", count: pausedCount }
   ] as const;
+  const routineGroups = groupByStatus
+    ? filters.slice(1).filter(({ count }) => count > 0).map(({ value, label, count }) => ({
+      key: value, label: `${label} (${count})`, routines: routines.filter((routine) => routine.status === value)
+    }))
+    : [{ key: "all", label: undefined, routines }];
+  const RoutineTitle = groupByStatus ? "h3" : "h2";
 
   useEffect(() => {
     const newRoutine = searchParams.get("newRecurring") === "1";
@@ -67,13 +77,15 @@ export function RoutinesPage() {
     <PageHeading title="Rutyny" />
     <div className="routines-workspace">
       <div className="routine-page-title" aria-hidden="true">Rutyny</div>
-      <div className="routine-toolbar" role="group" aria-label="Stan Rutyn">
+      {!groupByStatus && <div className="routine-toolbar" role="group" aria-label="Stan Rutyn">
         {filters.map(({ value, label, count }) => <Button key={value} variant="ghost" aria-pressed={filter === value} onClick={() => setFilter(value)}>
           {label}<span className="routine-filter-count">{count}</span>
         </Button>)}
-      </div>
+      </div>}
       <p className="sr-only" role="status">{polishCount(routines.length, "rutyna", "rutyny", "rutyn")}</p>
-      {routines.length ? <div className="routine-grid">{routines.map((routine) => {
+      {routines.length ? routineGroups.map((group) => <div className="routine-status-group" key={group.key}>
+        {group.label && <h2 className="routine-status-heading">{group.label}</h2>}
+        <div className="routine-grid">{group.routines.map((routine) => {
         const key = `routine:${routine.id}`;
         const paused = routine.status === "paused";
         const goal = state.goals.find((item) => item.id === routine.goalId);
@@ -91,10 +103,10 @@ export function RoutinesPage() {
           <div className="routine-card-head">
             <span className="routine-card-icon"><Repeat2 aria-hidden="true" /></span>
             <div>
-              <h2>{routine.title}</h2>
+              <RoutineTitle>{routine.title}</RoutineTitle>
               <div className="routine-card-meta">
                 <span>{describeRecurringSchedule(routine)}</span>
-                {paused ? <span className="routine-card-status">Wstrzymana</span> : <span className="routine-next">
+                {paused ? !groupByStatus && <span className="routine-card-status">Wstrzymana</span> : <span className="routine-next">
                   <CalendarClock aria-hidden="true" /><span className="sr-only">Najbliższy termin</span>
                   {nextDate ? <time dateTime={nextDate}>{formatDate(nextDate, state.workspaceTimezone, true)}</time> : "Brak terminów"}
                 </span>}
@@ -135,7 +147,7 @@ export function RoutinesPage() {
             </div>
           </div>
         </Panel>;
-      })}</div> : <EmptyState icon={<Repeat2 />} title="Brak Rutyn w tym widoku" detail={filter === "all" ? "Użyj przycisku + w nagłówku, aby dodać pierwsze powtarzalne Działanie." : "Zmień filtr albo utwórz nową Rutynę."} />}
+      })}</div></div>) : <EmptyState icon={<Repeat2 />} title="Brak Rutyn w tym widoku" detail={filter === "all" ? "Użyj przycisku + w nagłówku, aby dodać pierwsze powtarzalne Działanie." : "Zmień filtr albo utwórz nową Rutynę."} />}
     </div>
     {formOpen && editingTemplateId ? <RecurringActionForm open templateId={editingTemplateId} onClose={closeForm} /> : null}
   </AppShell>;

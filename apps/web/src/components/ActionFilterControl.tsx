@@ -4,7 +4,7 @@ import { Modal } from "./Modal";
 import "./action-filter-control.css";
 
 export function ActionFilterControl({ label, ariaLabel, count, dialogTitle = "Filtry Działań", active, open, onOpenChange, children, footer, inline = false, triggerRef }: {
-  label: string;
+  label?: string;
   ariaLabel: string;
   count?: number;
   dialogTitle?: string;
@@ -19,8 +19,8 @@ export function ActionFilterControl({ label, ariaLabel, count, dialogTitle = "Fi
   return <>
     <button ref={triggerRef} className={`action-filter-trigger${inline ? " action-filter-trigger-inline" : ""}`} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} data-filtered={active} onClick={() => onOpenChange(true)}>
       <Filter aria-hidden="true" />
-      <span className="action-filter-trigger-label">{label}</span>
-      {active ? <span className="action-filter-indicator" aria-hidden="true">{count ? <span>{count}</span> : <Check />}</span> : null}
+      {label ? <span className="action-filter-trigger-label">{label}</span> : null}
+      {label && active ? <span className="action-filter-indicator" aria-hidden="true">{count ? <span>{count}</span> : <Check />}</span> : null}
     </button>
     <Modal open={open} onClose={() => onOpenChange(false)} title={dialogTitle} className="action-filter-dialog">
       <div className="action-filter-groups" data-modal-scroll-body>{children}</div>

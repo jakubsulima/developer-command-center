@@ -1,9 +1,10 @@
 import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
+import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { WeeklyMetricsNotice } from "../components/WeeklyMetricsNotice";
 import { ArrowDown, BookMarked, CalendarCheck, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Lightbulb, ListChecks, RefreshCw } from "lucide-react";
-import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
@@ -47,6 +48,7 @@ const suggestionCategories: Partial<Record<string, string>> = {
 interface WeeklyReviewNoteDraft { note: string; pendingRevisionId?: string }
 
 export function ReviewPage() {
+  const desktop = useDesktopLayout();
   const { state, mode, completeReview, updateAction, setActionStatus, createAction } = useStore();
   const location = useLocation();
   const navigate = useNavigate();
@@ -69,8 +71,7 @@ export function ReviewPage() {
   const closeHeadingRef = useRef<HTMLHeadingElement>(null);
   const [activityProjectFilter, setActivityProjectFilter] = useState("");
   const [activityGoalFilter, setActivityGoalFilter] = useState("");
-  const [historyWeekKey, setHistoryWeekKey] = useState("");
-  const [historyReviewId, setHistoryReviewId] = useState("");
+  const historyReviewId = searchParams.get("review");
   const [trendWeeks, setTrendWeeks] = useState<4 | 8 | 12>(4);
   const [trendMetric, setTrendMetric] = useState<WeeklyTrendMetric>("completedActions");
   const [exportIncludePlan, setExportIncludePlan] = useState(true);
@@ -108,8 +109,18 @@ export function ReviewPage() {
       ? `Tydzień ${formatWorkspaceDateRange(records[0].periodStart, records[0].periodEndExclusive)} · ${records[0].workspaceTimezone ?? "strefa nie zapisana"}`
       : `Starszy zapis · ${reviewFormatter.format(new Date(records[0]!.completedAt))}`
   })).sort((left, right) => (right.records[0]?.completedAt ?? "").localeCompare(left.records[0]?.completedAt ?? ""));
-  const selectedHistoryWeek = historyWeeks.find((week) => week.key === historyWeekKey) ?? historyWeeks[0];
-  const selectedHistoryReview = selectedHistoryWeek?.records.find((review) => review.id === historyReviewId) ?? selectedHistoryWeek?.records[0];
+  const selectedHistoryWeek = historyReviewId === null ? historyWeeks[0]
+    : historyWeeks.find((week) => week.records.some((review) => review.id === historyReviewId));
+  const selectedHistoryReview = historyReviewId === null ? selectedHistoryWeek?.records[0]
+    : selectedHistoryWeek?.records.find((review) => review.id === historyReviewId);
+  const missingRevision = activeTab === "history" && historyReviewId !== null && !selectedHistoryReview;
+  const { fetchNextPage, isFetching, hasNextPage, isError } = reviewsPage;
+  const loadedPages = reviewsPage.data?.pages.length;
+  useEffect(() => {
+    if (missingRevision && hasNextPage && !isFetching && !isError) {
+      void fetchNextPage({ cancelRefetch: false });
+    }
+  }, [missingRevision, hasNextPage, isFetching, isError, fetchNextPage, loadedPages]);
   const historyTrend = weeklyReviewTrendPoints(reviewHistory, trendWeeks, state.workspaceTimezone);
   const planForThisWeek = currentPlan;
   const executionPage = useWorkspaceInfinitePage<WeeklyActivityDetail>("weekly-activity", 100, {
@@ -136,6 +147,7 @@ export function ReviewPage() {
   const unfinishedActions = plannedActions.filter((action) => !completedIds.has(action.id));
   const additionalCompleted = Math.max(0, (executionPage.data?.totalCount ?? 0) - plannedCompleted);
   const weekLabel = formatWorkspaceDateRange(weekly.startDate, weekly.endDate);
+  const nextWeekLabel = formatWorkspaceDateRange(nextWeek.startDate, nextWeek.endDateExclusive);
   const activityCounts = { actions: weekly.completedActions, knowledge: weekly.knowledgeAdded, progress: weekly.progressUpdates };
   const [primarySuggestion, ...otherSuggestions] = weekly.suggestions.filter((suggestion) => suggestion.id !== "continue");
   const primaryAction = primarySuggestion?.primaryAction;
@@ -147,16 +159,18 @@ export function ReviewPage() {
     .map((id) => state.goals.find((goal) => goal.id === id))
     .filter((goal): goal is (typeof state.goals)[number] => Boolean(goal));
 
-  const tabHref = (tab: ReviewTab, period?: PlanningPeriod) => {
+  const tabHref = (tab: ReviewTab, period?: PlanningPeriod, reviewId?: string) => {
     const params = new URLSearchParams(location.search);
     params.set("tab", tab);
     if (period === "current") params.set("week", period);
     if (period === "next") params.delete("week");
+    if (tab === "history" && reviewId) params.set("review", reviewId); else params.delete("review");
     return `${location.pathname}?${params.toString()}${location.hash}`;
   };
   const updateTab = (tab: ReviewTab) => {
     navigate(tabHref(tab), { state: location.state });
   };
+  const selectHistoryReview = (id: string) => navigate(tabHref("history", undefined, id), { replace: true, state: location.state });
 
   const toggleActivityDetail = (kind: WeeklyActivityKind) => {
     setActivityProjectFilter("");
@@ -245,7 +259,7 @@ export function ReviewPage() {
     <AppShell addAction={{ label: "Dodaj", ariaLabel: "Dodaj" }}>
       <PageHeading title="Podsumowanie tygodnia" />
       <div className="weekly-review-workspace">
-        <div className="weekly-review-tablist" role="tablist" aria-label="Widoki podsumowania tygodnia">
+        {!desktop ? <div className="weekly-review-tablist" role="tablist" aria-label="Widoki podsumowania tygodnia">
           {reviewTabs.map((tab, index) => {
             const Icon = tab.icon;
             return <button
@@ -261,11 +275,11 @@ export function ReviewPage() {
               onKeyDown={(event) => handleTabKeyDown(event, index)}
             ><Icon /><span>{tab.label}</span></button>;
           })}
-        </div>
+        </div> : null}
 
         <div className="weekly-review-tabpanels">
           {activeTab !== "summary" && <CurrentWeekPlanNotice read={planRead} />}
-          <div id="weekly-review-panel-summary" className="weekly-review-tabpanel weekly-overview" role="tabpanel" aria-labelledby="weekly-review-tab-summary" hidden={activeTab !== "summary"} tabIndex={0}>
+          <div id="weekly-review-panel-summary" className="weekly-review-tabpanel weekly-overview" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : "weekly-review-tab-summary"} hidden={activeTab !== "summary"} tabIndex={desktop ? undefined : 0}>
             <header className="weekly-overview-heading">
               <h2>Ten tydzień w skrócie</h2>
               <p>{weekLabel}</p>
@@ -414,6 +428,7 @@ export function ReviewPage() {
                 </section>
               </Panel>
 
+              <div className="weekly-overview-side">
               <Panel className="weekly-overview-close" aria-labelledby="weekly-review-close-title">
                 <h3 id="weekly-review-close-title" ref={closeHeadingRef} tabIndex={-1}>Zamknięcie tygodnia</h3>
                 <div className="weekly-overview-note">
@@ -440,17 +455,39 @@ export function ReviewPage() {
                   <Button variant="primary" loading={saving} disabled={!weekly.metricsAvailable || hasPendingPlanChanges} onClick={() => void complete()}>
                     <Check aria-hidden="true" />{completedThisWeek ? "Zapisz nową rewizję" : "Zapisz podsumowanie"}
                   </Button>
-                  <Link className="button button-secondary" to={tabHref("plan", "next")}><CalendarDays aria-hidden="true" />Zaplanuj kolejny tydzień</Link>
+                  {!desktop && <Link className="button button-secondary" to={tabHref("plan", "next")}><CalendarDays aria-hidden="true" />Zaplanuj kolejny tydzień</Link>}
                 </div>
               </Panel>
+              {desktop && <Panel className="weekly-overview-section" aria-labelledby="weekly-overview-next-plan">
+                <h3 id="weekly-overview-next-plan">Plan na kolejny tydzień</h3>
+                <p className="muted-copy">{nextWeekLabel}</p>
+                {selectedGoals.length ? <ul className="weekly-overview-priorities" aria-label="Priorytety planu">
+                  {selectedGoals.map((goal) => <li key={goal.id}>{goal.title}</li>)}
+                </ul> : <p className="muted-copy">Nie wybrano priorytetów.</p>}
+                <Link className="button button-secondary" to={tabHref("plan", "next")} aria-label={`Edytuj plan na ${nextWeekLabel}`}><CalendarDays aria-hidden="true" />Edytuj plan</Link>
+              </Panel>}
+              </div>
             </div>
+            {desktop && <Panel className={`weekly-overview-section weekly-overview-history${reviewHistory.length ? "" : " is-empty"}`} aria-labelledby="weekly-overview-history-title">
+              <h3 id="weekly-overview-history-title">Historia tygodni</h3>
+              {reviewHistory.length ? <ul>
+                {reviewHistory.slice(0, 3).map((review) => <li key={review.id}>
+                  <Link state={location.state} to={tabHref("history", undefined, review.id)}>
+                    {review.periodStart && review.periodEndExclusive ? `${formatWorkspaceDateRange(review.periodStart, review.periodEndExclusive)} · rew. ${review.revision ?? 1}` : reviewFormatter.format(new Date(review.completedAt))}
+                  </Link>
+                </li>)}
+              </ul> : !reviewsPage.isError && <p className="muted-copy">{reviewsPage.isPending ? "Ładowanie historii…" : "Brak zapisanych podsumowań."}</p>}
+              {reviewHistory.length > 3 || reviewsPage.hasNextPage ? <Link className="weekly-overview-text-link" to={tabHref("history")}>Pełna historia<ChevronRight aria-hidden="true" /></Link> : null}
+              {reviewsPage.isError && <p className="inline-mutation-error" role="alert">Nie udało się pobrać historii. <Button variant="ghost" onClick={() => void reviewsPage.refetch()}>Spróbuj ponownie</Button></p>}
+            </Panel>}
             <details className="weekly-overview-details weekly-overview-state">
               <summary>Stan przestrzeni na teraz<ChevronDown aria-hidden="true" /></summary>
               <div className="review-state-list"><p><strong>{activeGoalCount}</strong><span>{polishPluralForm(activeGoalCount, "aktywna grupa", "aktywne grupy", "aktywnych grup")}</span></p><p><strong>{blockedCount}</strong><span>{polishPluralForm(blockedCount, "blokada", "blokady", "blokad")}</span></p><p><strong>{inboxCount}</strong><span>{polishPluralForm(inboxCount, "element w Skrzynce", "elementy w Skrzynce", "elementów w Skrzynce")}</span></p></div>
             </details>
           </div>
 
-          <div id="weekly-review-panel-plan" className="weekly-review-tabpanel" role="tabpanel" aria-labelledby="weekly-review-tab-plan" hidden={activeTab !== "plan"} tabIndex={0}>
+          <div id="weekly-review-panel-plan" className="weekly-review-tabpanel" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : "weekly-review-tab-plan"} hidden={activeTab !== "plan"} tabIndex={desktop ? undefined : 0}>
+            {desktop && <Link className="weekly-plan-text-link" to={tabHref("summary")}>Wróć do podsumowania</Link>}
             <div className="weekly-plan-week-picker" role="group" aria-label="Tydzień planu">
               <button type="button" aria-pressed={planningPeriod === "current"} onClick={() => navigate(tabHref("plan", "current"), { state: location.state })}>Ten tydzień</button>
               <button type="button" aria-pressed={planningPeriod === "next"} onClick={() => navigate(tabHref("plan", "next"), { state: location.state })}>Następny</button>
@@ -461,22 +498,25 @@ export function ReviewPage() {
             <div hidden={planningPeriod !== "next"}>
               <WeeklyPlanPanel key={`${state.workspaceTimezone}/${nextWeek.startDate}`} state={state} week={nextWeek} today={today} value={planDraft.value} onChange={planDraft.setValue} updateAction={updateAction} setActionStatus={setActionStatus} createAction={createAction} />
             </div>
-            <Link className="weekly-plan-text-link" to={tabHref("summary")}>
+            {!desktop && <Link className="weekly-plan-text-link" to={tabHref("summary")}>
               Przejdź do zamknięcia tygodnia<ChevronRight aria-hidden="true" />
-            </Link>
+            </Link>}
           </div>
 
-          <div id="weekly-review-panel-history" className="weekly-review-tabpanel weekly-history-grid" role="tabpanel" aria-labelledby="weekly-review-tab-history" hidden={activeTab !== "history"} tabIndex={0}>
+          <div id="weekly-review-panel-history" className="weekly-review-tabpanel weekly-history-grid" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : "weekly-review-tab-history"} hidden={activeTab !== "history"} tabIndex={desktop ? undefined : 0}>
+            {desktop && <Link className="weekly-plan-text-link weekly-history-return" to={tabHref("summary")}>Wróć do podsumowania</Link>}
             <Panel>
               <h2>Historia tygodni</h2>
-              {reviewsPage.isPending ? <p className="muted-copy">Ładowanie historii…</p> : historyWeeks.length ? <>
+              {reviewsPage.isPending ? <p className="muted-copy">Ładowanie historii…</p> : missingRevision ? <div className="review-history-empty">
+                {!isError && <p role="status">{hasNextPage ? "Wczytywanie wskazanej rewizji…" : "Nie znaleziono wskazanej rewizji."}</p>}
+                <Link className="button button-secondary" to={tabHref("history")}>Pokaż historię tygodni</Link>
+              </div> : historyWeeks.length ? <>
                 <div className="review-history-selectors">
                   <label>Tydzień<select aria-label="Wybierz tydzień historii" value={selectedHistoryWeek?.key ?? ""} onChange={(event) => {
                     const nextWeek = historyWeeks.find((candidate) => candidate.key === event.target.value);
-                    setHistoryWeekKey(nextWeek?.key ?? "");
-                    setHistoryReviewId(nextWeek?.records[0]?.id ?? "");
+                    if (nextWeek?.records[0]) selectHistoryReview(nextWeek.records[0].id);
                   }}>{historyWeeks.map((week) => <option key={week.key} value={week.key}>{week.label}</option>)}</select></label>
-                  {selectedHistoryWeek ? <label>Rewizja<select aria-label="Wybierz rewizję podsumowania" value={selectedHistoryReview?.id ?? ""} onChange={(event) => setHistoryReviewId(event.target.value)}>{selectedHistoryWeek.records.map((review) => <option key={review.id} value={review.id}>Rewizja {review.revision ?? 1} · {reviewFormatter.format(new Date(review.completedAt))}</option>)}</select></label> : null}
+                  {selectedHistoryWeek ? <label>Rewizja<select aria-label="Wybierz rewizję podsumowania" value={selectedHistoryReview?.id ?? ""} onChange={(event) => selectHistoryReview(event.target.value)}>{selectedHistoryWeek.records.map((review) => <option key={review.id} value={review.id}>Rewizja {review.revision ?? 1} · {reviewFormatter.format(new Date(review.completedAt))}</option>)}</select></label> : null}
                 </div>
                 {selectedHistoryReview ? <div className="review-history-item" aria-live="polite">
                   <strong>{selectedHistoryReview.periodStart && selectedHistoryReview.periodEndExclusive ? `Tydzień ${formatWorkspaceDateRange(selectedHistoryReview.periodStart, selectedHistoryReview.periodEndExclusive)} · ${selectedHistoryReview.workspaceTimezone ?? "strefa nie zapisana"} · rewizja ${selectedHistoryReview.revision ?? 1}` : "Okres historyczny nie zapisany"}</strong>
@@ -509,9 +549,9 @@ export function ReviewPage() {
                   {reviewsPage.hasNextPage ? <div className="weekly-review-trend-more"><p>Wczytano pierwszą stronę zapisów. Użyj przycisku poniżej, aby uzupełnić starsze tygodnie.</p></div> : null}
                   <p className="muted-copy">Brak zapisu i inna strefa są oznaczone oddzielnie. Liczniki opisują aktywność, nie wartość ani skuteczność pracy.</p>
                 </section>
-              </> : <div className="review-history-empty"><p className="muted-copy">Pierwsze zapisane podsumowanie pojawi się tutaj.</p><Link className="button button-secondary" to={tabHref("summary")}>Wróć do Tygodnia</Link></div>}
-              {reviewsPage.isError ? <div className="inline-mutation-error" role="alert">Nie udało się pobrać {reviewHistory.length ? "dalszej historii" : "historii tygodni"}. <Button variant="ghost" onClick={() => void reviewsPage.refetch()}>Spróbuj ponownie</Button></div> : null}
-              {reviewsPage.hasNextPage ? <Button loading={reviewsPage.isFetchingNextPage} onClick={() => void reviewsPage.fetchNextPage()}>{reviewHistory.length ? "Załaduj starsze zapisy" : "Wczytaj wcześniejsze tygodnie"}</Button> : null}
+              </> : <div className="review-history-empty"><p className="muted-copy">Pierwsze zapisane podsumowanie pojawi się tutaj.</p>{!desktop && <Link className="button button-secondary" to={tabHref("summary")}>Wróć do Tygodnia</Link>}</div>}
+              {reviewsPage.isError ? <div className="inline-mutation-error" role="alert">Nie udało się pobrać {reviewHistory.length ? "dalszej historii" : "historii tygodni"}. <Button variant="ghost" onClick={() => void (reviewsPage.isFetchNextPageError ? fetchNextPage() : reviewsPage.refetch())}>Spróbuj ponownie</Button></div> : null}
+              {reviewsPage.hasNextPage && !missingRevision ? <Button loading={reviewsPage.isFetchingNextPage} onClick={() => void reviewsPage.fetchNextPage()}>{reviewHistory.length ? "Załaduj starsze zapisy" : "Wczytaj wcześniejsze tygodnie"}</Button> : null}
             </Panel>
           </div>
         </div>

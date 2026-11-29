@@ -122,7 +122,6 @@ describe("regresje nowego modelu grup działań", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         await user.click(screen.getByRole("menuitem", { name: path.includes("view=goals") ? "Grupa działań" : path.includes("view=knowledge") ? "Notatka" : "Działanie" }));
       }
-      if (path === "/knowledge") await user.click(screen.getByRole("menuitem", { name: "Dodaj notatkę" }));
       const dialog = await screen.findByRole("dialog", { name: title });
       if (path.includes("/projects/fintrack-api")) expect(dialog).toHaveTextContent("Projekt: FinTrack API");
       await user.keyboard("{Control>}j{/Control}");
@@ -392,11 +391,10 @@ describe("regresje nowego modelu grup działań", () => {
     expect(screen.getByRole("link", { name: /https:\/\/www\.postgresql\.org\/docs\/current\/erd\.html.*Otwórz przechwycenie/ })).toBeInTheDocument();
   });
 
-  it("filtruje Wiedzę i pokazuje pusty wynik", async () => {
-    const user = userEvent.setup();
-    renderApp("/knowledge");
-    const search = await screen.findByRole("searchbox", { name: "Szukaj w wiedzy" });
-    await user.type(search, "nieistniejący-obiekt");
+  it("zostawia górne wyszukiwanie i pokazuje pusty wynik dla zapisanej frazy Biblioteki", async () => {
+    renderApp("/knowledge?q=nieistniejący-obiekt");
+    expect(await screen.findByRole("combobox", { name: /Szukaj w projektach/ })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Szukaj w wiedzy" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Brak pasujących wpisów" })).toBeInTheDocument();
   });
 
@@ -430,7 +428,6 @@ describe("regresje nowego modelu grup działań", () => {
     renderApp("/knowledge");
     await screen.findByRole("heading", { name: "Wiedza" });
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowy element Wiedzy" }));
-    await user.click(screen.getByRole("menuitem", { name: "Dodaj notatkę" }));
     const dialog = await screen.findByRole("dialog", { name: "Dodaj notatkę" });
     await user.type(within(dialog).getByLabelText("Treść notatki"), "Uzgodniony kierunek modelu danych.");
     await user.click(within(dialog).getByText("Szczegóły", { exact: true }));
@@ -649,6 +646,78 @@ describe("regresje nowego modelu grup działań", () => {
     expect(screen.getByText("Zmienić kolejność kroków")).toBeInTheDocument();
     await user.click(screen.getByText("Zapisany Plan (1)"));
     expect(screen.getByText(/Krok z rewizji 2 · bez terminu/)).toBeInTheDocument();
+  });
+
+  it.each([true, false])("przy jawnym ID rewizji nie podstawia nowszego zapisu (starsza rewizja istnieje: %s)", async (exists) => {
+    const repository = localWorkspace.createLocalWorkspaceRepository();
+    const factory = vi.spyOn(localWorkspace, "createLocalWorkspaceRepository").mockReturnValue(repository);
+    const latest: ReviewRecord = {
+      id: "latest", type: "weekly", templateVersion: 2, answers: {}, completedAt: "2026-09-27T12:00:00Z",
+      periodStart: "2026-09-21", periodEndExclusive: "2026-09-28", revision: 2, summary: "Najnowsza migawka",
+      snapshot: {
+        version: 1, summary: "Najnowsza migawka", note: "",
+        period: { startDate: "2026-09-21", endDateExclusive: "2026-09-28", timeZone: "Europe/Warsaw" },
+        metrics: { completedActions: 2, knowledgeAdded: 0, progressUpdates: 0 },
+        plan: { startDate: "2026-09-28", endDateExclusive: "2026-10-05", selectedGoals: [], actions: [], includeStandalone: false }
+      }
+    };
+    const older = {
+      ...latest, id: "older", revision: 1, summary: "Starsza migawka", completedAt: "2026-09-27T10:00:00Z",
+      snapshot: { ...latest.snapshot!, summary: "Starsza migawka" }
+    };
+    const state = structuredClone(demoState);
+    state.reviews = [latest];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const cursor = { id: latest.id, sortValue: latest.completedAt };
+    const loadPage = repository.loadPage.bind(repository);
+    let finishPage!: (page: { items: ReviewRecord[] }) => void;
+    const nextPage = new Promise<{ items: ReviewRecord[] }>((resolve) => { finishPage = resolve; });
+    const read = vi.spyOn(repository, "loadPage").mockImplementation(async (query) => {
+      if (query.collection !== "reviews") return loadPage(query);
+      return query.cursor ? nextPage : { items: [latest], nextCursor: cursor };
+    });
+    try {
+      const user = userEvent.setup();
+      renderApp("/review?tab=history&review=older");
+      const panel = within(await screen.findByRole("tabpanel", { name: "Historia" }));
+      await waitFor(() => expect(read).toHaveBeenCalledWith(expect.objectContaining({ collection: "reviews", cursor })));
+      expect(panel.queryByText("Najnowsza migawka")).not.toBeInTheDocument();
+      expect(panel.queryByText("Eksportuj tę rewizję do Markdown")).not.toBeInTheDocument();
+      finishPage({ items: exists ? [older] : [] });
+      if (exists) {
+        expect(await panel.findByText("Starsza migawka")).toBeVisible();
+        expect(panel.getByLabelText("Wybierz rewizję podsumowania")).toHaveValue("older");
+        await user.click(panel.getByText("Eksportuj tę rewizję do Markdown"));
+        const createUrl = vi.fn<(file: Blob) => string>().mockReturnValue("blob:test");
+        const revokeUrl = vi.fn();
+        vi.stubGlobal("URL", class extends URL {
+          static createObjectURL = createUrl;
+          static revokeObjectURL = revokeUrl;
+        });
+        let filename: string | undefined;
+        const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+          filename = this.download;
+        });
+        try {
+          await user.click(panel.getByRole("button", { name: "Pobierz Markdown" }));
+          expect(filename).toBe("podsumowanie-tygodnia-2026-09-21-r1.md");
+          const file = createUrl.mock.calls[0]![0];
+          const markdown = await file.text();
+          expect(markdown).toContain("Starsza migawka");
+          expect(markdown).not.toContain("Najnowsza migawka");
+          await waitFor(() => expect(revokeUrl).toHaveBeenCalled());
+        } finally {
+          download.mockRestore();
+          vi.unstubAllGlobals();
+        }
+      } else {
+        expect(await panel.findByText("Nie znaleziono wskazanej rewizji.")).toBeVisible();
+        expect(panel.queryByText("Eksportuj tę rewizję do Markdown")).not.toBeInTheDocument();
+      }
+    } finally {
+      finishPage({ items: [] });
+      factory.mockRestore();
+    }
   });
 
   it("otwiera szczegóły metryki z tym samym tygodniowym licznikiem i pokazuje brak planu uczciwie", async () => {

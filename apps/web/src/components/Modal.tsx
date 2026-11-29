@@ -32,7 +32,7 @@ function isFocusable(element: HTMLElement) {
   return true;
 }
 
-export function Modal({ open, title, ariaLabel, onClose, children, role = "dialog", closeOnBackdrop = true, closeDisabled = false, className, backdropClassName, scrollLock = "body", initialFocus = "first", exitDurationMs = 0, showHeader = true, headingAction, onEscape }: { open: boolean; title: string; ariaLabel?: string; onClose: () => void; children: ReactNode; role?: "dialog" | "alertdialog"; closeOnBackdrop?: boolean; closeDisabled?: boolean; className?: string; backdropClassName?: string; scrollLock?: "body" | "viewport"; initialFocus?: InitialFocus; exitDurationMs?: number; showHeader?: boolean; headingAction?: ReactNode; onEscape?: () => boolean }) {
+export function Modal({ open, title, ariaLabel, onClose, children, role = "dialog", closeOnBackdrop = true, closeDisabled = false, className, backdropClassName, scrollLock = "body", initialFocus = "first", initialFocusSelector, exitDurationMs = 0, showHeader = true, headingAction, onEscape }: { open: boolean; title: string; ariaLabel?: string; onClose: () => void; children: ReactNode; role?: "dialog" | "alertdialog"; closeOnBackdrop?: boolean; closeDisabled?: boolean; className?: string; backdropClassName?: string; scrollLock?: "body" | "viewport"; initialFocus?: InitialFocus; initialFocusSelector?: string; exitDurationMs?: number; showHeader?: boolean; headingAction?: ReactNode; onEscape?: () => boolean }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -84,6 +84,8 @@ export function Modal({ open, title, ariaLabel, onClose, children, role = "dialo
 
   useLayoutEffect(() => {
     if (!open) return;
+    const trigger = document.activeElement;
+    if (trigger instanceof HTMLElement && trigger !== document.body && !dialogRef.current?.contains(trigger)) previousFocusRef.current = trigger;
     // Capture the page position before changing overflow can clamp it.
     const scrollY = window.scrollY;
     const root = document.documentElement;
@@ -176,6 +178,8 @@ export function Modal({ open, title, ariaLabel, onClose, children, role = "dialo
     const frame = window.requestAnimationFrame(() => {
       const dialog = dialogRef.current;
       if (!dialog || dialog.contains(document.activeElement)) return;
+      const target = initialFocusSelector && dialog.querySelector<HTMLElement>(initialFocusSelector);
+      if (target && isFocusable(target)) { target.focus({ preventScroll: true }); return; }
       if (initialFocus === "none") { dialog.focus({ preventScroll: true }); return; }
       // Prefer the interaction model over a width breakpoint. The narrow
       // fallback covers embedded mobile browsers that do not expose pointer
@@ -198,7 +202,7 @@ export function Modal({ open, title, ariaLabel, onClose, children, role = "dialo
       previousFocusRef.current = null;
       previousFocus?.focus({ preventScroll: true });
     };
-  }, [closeOnBackdrop, initialFocus, open]);
+  }, [closeOnBackdrop, initialFocus, initialFocusSelector, open]);
 
   if (!open && (exitDurationMs <= 0 || !present)) return null;
   const dialogLabel = ariaLabel || (showHeader ? undefined : title);

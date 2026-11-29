@@ -1,7 +1,8 @@
 import { formatActionDate } from "../domain/actionPresentation";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
+import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { localDateForTimeZone } from "../domain/activity";
-import { Archive, BookMarked, FileText, Library, MoreHorizontal, PanelRightOpen, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { Archive, BookMarked, MoreHorizontal, PanelRightOpen, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
@@ -19,7 +20,7 @@ import { readingStatusLabels } from "../domain/labels";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { NavigationLink } from "../components/ContextNavigation";
 import { locationAddress, navigationCardId, readNavigationRestore } from "../domain/navigation";
-import { knowledgeSearchText, knowledgeSortValue, createKnowledgeFilter, duplicateKnowledgeResultTitles, knowledgeResultTitleKey } from "../domain/knowledgeFilters";
+import { libraryFilterKeys, knowledgeSearchText, knowledgeSortValue, createKnowledgeFilter, duplicateKnowledgeResultTitles, knowledgeResultTitleKey } from "../domain/knowledgeFilters";
 import { filterableKnowledgeKinds, isFilterableKnowledgeKind } from "../domain/knowledge-kinds";
 import { knowledgeKindLabels } from "../domain/labels";
 import { useQuery } from "@tanstack/react-query";
@@ -33,9 +34,7 @@ import "../components/workspace-list.css";
 import "./knowledge-workspace.css";
 
 type View = "active" | "archived" | "trashed";
-const pluralKinds = { note: "Notatki", resource: "Materiały", decision: "Decyzje", artifact: "Rezultaty", investigation: "Poszukiwania" };
 const visibilityLabels = { active: "Aktywne", archived: "Archiwum", trashed: "Kosz" };
-const filterKeys = ["visibility", "kind", "format", "readingStatus", "revisit", "goal", "area"];
 
 function libraryOptions(params: URLSearchParams, search: string, today: string) {
   const kind = params.get("kind") as KnowledgeKind;
@@ -82,6 +81,7 @@ function knowledgeExcerpt(item: KnowledgeItem) {
 }
 
 export function KnowledgePage() {
+  const desktop = useDesktopLayout();
   const { state, loading, setVisibility } = useStore();
   const { user, mode } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -91,22 +91,18 @@ export function KnowledgePage() {
   const { notifyUndo } = useActionFeedback();
   const mutation = useKeyedMutation();
   const query = params.get("q") ?? "";
-  const changeFilters = (change: (next: URLSearchParams) => void, replace = false) => {
+  const changeFilters = (change: (next: URLSearchParams) => void) => {
     const next = new URLSearchParams(params);
     change(next);
-    setParams(next, { replace });
+    setParams(next);
   };
-  const setFilter = (key: string, value: string, replace = false) => changeFilters((next) => {
-    if (value) next.set(key, value); else next.delete(key);
-  }, replace);
-  const clearFilters = () => changeFilters((next) => ["q", ...filterKeys].forEach((key) => next.delete(key)));
+  const clearFilters = () => changeFilters((next) => libraryFilterKeys.forEach((key) => next.delete(key)));
   const section = params.get("section") === "inbox" ? "inbox" : "library";
   const kind = (params.get("kind") ?? "all") as KnowledgeKind | "all";
   const now = useWorkspaceClock();
   const today = localDateForTimeZone(now, state.workspaceTimezone);
-  const [debouncedQuery, setDebouncedQuery] = useState(query);
-  const normalized = knowledgeSearchText(debouncedQuery.trim());
-  const options = libraryOptions(params, debouncedQuery, today);
+  const normalized = knowledgeSearchText(query.trim());
+  const options = libraryOptions(params, query, today);
   const knowledgePage = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, options);
   const { readingStatus, revisitOnOrBefore, knowledgeVisibility: view } = options;
   const booksOnly = options.resourceFormat === "book";
@@ -129,24 +125,32 @@ export function KnowledgePage() {
   const setDraftFilter = (key: string, value: string) => changeFilterDraft((next) => {
     if (value) next.set(key, value); else next.delete(key);
   });
-  const searchRef = useRef<HTMLInputElement>(null);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const [openActions, setOpenActions] = useState<{ id: string; trigger: HTMLButtonElement }>();
   const previewTriggerRef = useRef<HTMLElement | null>(null);
   const [createdItems, setCreatedItems] = useState<{ workspaceId: string | undefined; ids: string[] }>({ workspaceId: state.workspaceId, ids: [] });
   const newInboxPage = useWorkspaceInfinitePage<InboxItem>("inbox", 50, { inboxStatus: "unprocessed" });
   const newInboxCount = newInboxPage.data?.totalCount;
-  const advancedFilters = [
-    view !== "active" ? { label: visibilityLabels[view], keys: ["visibility"] } : null,
-    booksOnly ? { label: "Książki", keys: ["format", "readingStatus"] } : null,
-    booksOnly && readingStatus ? { label: readingStatusLabels[readingStatus], keys: ["readingStatus"] } : null,
-    revisitOnOrBefore ? { label: "Do powrotu", keys: ["revisit"] } : null,
-    project ? { label: `Projekt: ${project.name}`, keys: ["area"] } : null,
-    group ? { label: `Grupa działań: ${group.title}`, keys: ["goal"] } : null,
-
+  const appliedKind = options.knowledgeKind;
+  const searchCriterion = query.trim() ? { key: "q", label: `Fraza: ${query.trim()}` } : undefined;
+  const activeFilters = [
+    appliedKind ? { key: "kind", label: knowledgeKindLabels[appliedKind] } : null,
+    booksOnly ? { key: "format", label: "Książki" } : null,
+    readingStatus ? { key: "readingStatus", label: readingStatusLabels[readingStatus] } : null,
+    project ? { key: "area", label: `Projekt: ${project.name}` } : null,
+    group ? { key: "goal", label: `Grupa działań: ${group.title}` } : null,
+    view !== "active" ? { key: "visibility", label: visibilityLabels[view] } : null,
+    revisitOnOrBefore ? { key: "revisit", label: "Do powrotu" } : null
   ].filter((filter) => filter !== null);
-  const hasSearchCriteria = Boolean(query.trim() || kind !== "all" || advancedFilters.some((filter) => !filter.keys.includes("visibility")));
-  const hasFilters = hasSearchCriteria || view !== "active";
+  const appliedCriteria = searchCriterion ? [searchCriterion, ...activeFilters] : activeFilters;
+  const hasSearchCriteria = Boolean(query.trim() || activeFilters.some((filter) => filter.key !== "visibility"));
+  const hasMoreFilters = Boolean(group || view !== "active" || revisitOnOrBefore);
+  const removeFilter = (key: string) => changeFilters((next) => {
+    next.delete(key);
+    if (key === "kind") next.delete("format");
+    if (key === "kind" || key === "format") next.delete("readingStatus");
+    if (key === "format") next.set("kind", "resource");
+  });
   useEffect(() => { const legacyId = section === "library" ? params.get("item") : null; if (legacyId) navigate(`/knowledge/${legacyId}`, { replace: true }); }, [navigate, params, section]);
   useEffect(() => {
     const next = new URLSearchParams(params); let changed = false;
@@ -158,10 +162,6 @@ export function KnowledgePage() {
     if (!loading && areaFilter && !project) { next.delete("area"); changed = true; }
     if (changed) setParams(next, { replace: true });
   }, [areaFilter, booksOnly, goalFilter, group, kind, loading, params, project, readingStatus, setParams, statusParam, viewParam]);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query), 250);
-    return () => window.clearTimeout(timer);
-  }, [query]);
   useEffect(() => { const receive = (event: Event) => { const { id, mode } = (event as CustomEvent<{ id: string; mode: string }>).detail; if (mode === "library") setCreatedItems((current) => ({ workspaceId: state.workspaceId, ids: [...current.ids, id] })); }; window.addEventListener("creation:succeeded", receive); return () => window.removeEventListener("creation:succeeded", receive); }, [state.workspaceId]);
   const knowledgeItems = useMemo(() => {
     const localById = new Map(state.knowledge.map((item) => [item.id, item]));
@@ -208,16 +208,6 @@ export function KnowledgePage() {
     const order = knowledgeSortValue(left, normalized, revisitOnOrBefore).localeCompare(knowledgeSortValue(right, normalized, revisitOnOrBefore)) || left.id.localeCompare(right.id);
     return revisitOnOrBefore ? order : -order;
   });
-  const counts = useMemo(() => {
-    const page = knowledgePage.data;
-    if (page?.kindCounts) return page.kindCounts;
-    // During a rolling database upgrade, only infer counts from a complete, all-kind result.
-    if (!page || page.totalCount !== page.items.length || kind !== "all" || booksOnly) return undefined;
-    const totals: Record<string, number> = {};
-    for (const item of page.items) totals[item.type] = (totals[item.type] ?? 0) + 1;
-    return totals;
-  }, [knowledgePage.data, kind, booksOnly]);
-  const selectedKind = booksOnly ? "resource" : kind;
   const duplicateTitles = duplicateKnowledgeResultTitles(results);
   const duplicateResultIds = new Set(knowledgePage.data?.duplicateResultIds);
   const totalCount = knowledgePage.data?.totalCount ?? results.length;
@@ -261,22 +251,71 @@ export function KnowledgePage() {
       } }
     });
   };
-  const creationRequest: QuickAddRequest = { mode: section === "library" ? "library" : "inbox", libraryKind: booksOnly || kind === "resource" ? "resource" : kind === "decision" ? "decision" : "note", isBook: booksOnly, readingStatus, areaId: areaFilter || undefined, goalId: goalFilter || undefined, draftKey: section === "library" ? "knowledge-library" : "knowledge-inbox" };
-  const creationMenu = [
-    { label: "Dodaj notatkę", icon: <FileText />, request: { ...creationRequest, directLibraryEntry: true, libraryKind: "note" as const, isBook: false, readingStatus: undefined } },
-    { label: "Dodaj materiał", icon: <Library />, request: { ...creationRequest, directLibraryEntry: true, libraryKind: "resource" as const } },
-    { label: "Wybierz rodzaj lub wznów szkic", icon: <BookMarked />, request: creationRequest }
-  ];
+  const creationRequest: QuickAddRequest = section === "library" ? {
+    mode: "library", knowledgeEntry: true, libraryKind: appliedKind === "resource" || appliedKind === "decision" ? appliedKind : "note",
+    isBook: booksOnly, readingStatus, areaId: areaFilter, goalId: goalFilter, draftKey: "knowledge-library"
+  } : { mode: "inbox", knowledgeEntry: true, draftKey: "knowledge-inbox" };
   const switchSection = (target: "library" | "inbox") => changeFilters((next) => {
     if (target === "inbox") next.set("section", "inbox");
     else for (const key of ["section", "status", "item", "capture", "organize"]) next.delete(key);
   });
 
-  return (
-    <AppShell navigationReady={section === "inbox" || (!knowledgePage.isPending && !needsRestorePage)} addAction={{ label: section === "library" ? "Dodaj do Biblioteki" : "Do Skrzynki", shortLabel: section === "library" ? "Wiedza" : "Skrzynka", ariaLabel: section === "library" ? "Dodaj nowy element Wiedzy" : "Dodaj do Skrzynki", quickAdd: creationRequest, menu: section === "library" ? creationMenu : undefined }}>
+  const libraryFilters = section === "library" ? (
+    <ActionFilterControl inline={!desktop} label={desktop ? "Filtry" : undefined} count={activeFilters.length} triggerRef={filterButtonRef} dialogTitle="Filtry Biblioteki"
+      ariaLabel={activeFilters.length ? `Filtry Biblioteki, aktywne: ${activeFilters.length}` : "Filtry Biblioteki"} active={activeFilters.length > 0} open={Boolean(pendingFilters)}
+      onOpenChange={(open) => setFilterDraft(open ? { search: location.search, params: new URLSearchParams(params) } : undefined)}
+      footer={<>
+        <Button variant="ghost" disabled={!libraryFilterKeys.some((key) => filterFields.has(key))} onClick={() => changeFilterDraft((next) => libraryFilterKeys.forEach((key) => next.delete(key)))}>Resetuj</Button>
+        <Button variant="primary" onClick={() => {
+          if (pendingFilters && pendingFilters.toString() !== params.toString()) setParams(pendingFilters);
+          setFilterDraft(undefined);
+        }}>{pendingFilters && <DraftResultCount options={libraryOptions(filterFields, query, today)} />}</Button>
+      </>}>
+      <div className="knowledge-filter-fields">
+        <label><span>Rodzaj</span><select aria-label="Rodzaj Wiedzy" value={draftBooksOnly ? "resource" : filterFields.get("kind") ?? "all"} onChange={(event) => changeFilterDraft((next) => {
+          for (const key of ["kind", "format", "readingStatus"]) next.delete(key);
+          if (event.target.value !== "all") next.set("kind", event.target.value);
+        })}>
+          <option value="all">Wszystkie rodzaje</option>
+          {filterableKnowledgeKinds.map((value) => <option key={value} value={value}>{knowledgeKindLabels[value]}</option>)}
+        </select></label>
+        <label><span>Projekt</span><select aria-label="Filtr Projektu" value={filterFields.get("area") ?? ""} onChange={(event) => changeFilterDraft((next) => {
+          const area = event.target.value;
+          if (area) next.set("area", area); else next.delete("area");
+          if (area && !state.goals.some((goal) => goal.id === next.get("goal") && goal.areaId === area)) next.delete("goal");
+        })}>
+          <option value="">Wszystkie projekty</option>{state.areas.filter((area) => area.visibility === "active" || area.id === areaFilter).map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
+        </select></label>
+        {(draftBooksOnly || filterFields.get("kind") === "resource") && <label><span>Forma materiału</span><select value={draftBooksOnly ? "book" : ""} onChange={(event) => changeFilterDraft((next) => {
+          next.delete("readingStatus");
+          if (event.target.value) { next.delete("kind"); next.set("format", "book"); }
+          else { next.delete("format"); next.set("kind", "resource"); }
+        })}><option value="">Wszystkie formy</option><option value="book">Książki</option></select></label>}
+        {draftBooksOnly ? <label><span>Status czytania</span><select aria-label="Filtr statusu czytania" value={filterFields.get("readingStatus") ?? ""} onChange={(event) => setDraftFilter("readingStatus", event.target.value)}>
+          <option value="">Wszystkie statusy</option>{Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label> : null}
+      </div>
+      <details className="knowledge-more-filters" open={hasMoreFilters || undefined}>
+        <summary>Więcej filtrów</summary>
+        <div className="knowledge-filter-fields">
+          <label><span>Grupa działań</span><select aria-label="Filtr grupy" value={filterFields.get("goal") ?? ""} onChange={(event) => setDraftFilter("goal", event.target.value)}>
+            <option value="">Wszystkie grupy</option>{state.goals.filter((goal) => (goal.visibility === "active" || goal.id === goalFilter) && (!filterFields.get("area") || goal.areaId === filterFields.get("area") || goal.id === filterFields.get("goal"))).map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
+          </select></label>
+          <label><span>Widoczność</span><select aria-label="Widoczność Biblioteki" value={filterFields.get("visibility") ?? "active"} onChange={(event) => setDraftFilter("visibility", event.target.value === "active" ? "" : event.target.value)}>
+            {Object.entries(visibilityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+        </div>
+        <label className="checkbox-field knowledge-revisit-filter"><input type="checkbox" checked={filterFields.get("revisit") === "due"} onChange={(event) => setDraftFilter("revisit", event.target.checked ? "due" : "")} /><span>Tylko wpisy do powrotu</span></label>
+      </details>
+    </ActionFilterControl>
+  ) : null;
 
-      <PageHeading title="Wiedza" />
-      <div className="knowledge-top-tabs" role="tablist" aria-label="Widoki Wiedzy" onKeyDown={(event) => {
+  return (
+    <AppShell navigationReady={section === "inbox" || (!knowledgePage.isPending && !needsRestorePage)} addAction={{ label: "Dodaj", ariaLabel: section === "library" ? "Dodaj nowy element Wiedzy" : "Dodaj do Skrzynki", quickAdd: creationRequest }}>
+
+      <PageHeading title={desktop && section === "inbox" ? "Skrzynka" : "Wiedza"} className="knowledge-heading" action={desktop ? libraryFilters : undefined} />
+      {!desktop ? <div className="knowledge-view-switcher">
+        <div className="knowledge-top-tabs" role="tablist" aria-label="Widoki Wiedzy" onKeyDown={(event) => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
           const target = event.key === "Home" ? "library" : event.key === "End" ? "inbox" : section === "library" ? "inbox" : "library";
@@ -285,95 +324,27 @@ export function KnowledgePage() {
         }}>
           <button type="button" role="tab" id="knowledge-tab-library" aria-controls="knowledge-section" aria-selected={section === "library"} tabIndex={section === "library" ? 0 : -1} onClick={() => { if (section !== "library") switchSection("library"); }}>Biblioteka</button>
           <button type="button" role="tab" id="knowledge-tab-inbox" aria-controls="knowledge-section" aria-selected={section === "inbox"} tabIndex={section === "inbox" ? 0 : -1} onClick={() => { if (section !== "inbox") switchSection("inbox"); }}>Skrzynka{newInboxCount ? <small><span className="sr-only">Nowe wpisy: </span>{newInboxCount}</small> : null}</button>
-      </div>
-      <div id="knowledge-section" role="tabpanel" aria-labelledby={`knowledge-tab-${section}`}>
+        </div>
+        {libraryFilters}
+      </div> : null}
+      <div id="knowledge-section" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : `knowledge-tab-${section}`}>
       {section === "inbox" ? <KnowledgeInbox /> : <>
       <div className={`knowledge-workspace${previewItem ? " has-preview" : ""}`} onKeyDown={(event) => {
         if (event.key === "Escape" && previewItem && !document.querySelector('[aria-modal="true"]')) { event.preventDefault(); closePreview(); }
       }}>
       <div className="knowledge-collection">
-      <section className="knowledge-library-toolbar" aria-label="Filtry Biblioteki">
-        <div className="knowledge-search-bar">
-          <div className="knowledge-search-field">
-            <Search aria-hidden="true" />
-            <input ref={searchRef} type="search" aria-label="Szukaj w wiedzy" placeholder="Szukaj w wiedzy…" value={query} onChange={(event) => setFilter("q", event.target.value, true)} />
-            {query && <Button variant="ghost" className="knowledge-clear-search" aria-label="Wyczyść wyszukiwanie" onClick={() => {
-              setFilter("q", "", true);
-              searchRef.current?.focus();
-            }}><X aria-hidden="true" /></Button>}
-          </div>
-          <ActionFilterControl inline triggerRef={filterButtonRef} label="Filtry" dialogTitle="Filtry Biblioteki"
-            ariaLabel={advancedFilters.length ? `Filtry Biblioteki, aktywne: ${advancedFilters.length}` : "Filtry Biblioteki"} active={advancedFilters.length > 0} open={Boolean(pendingFilters)}
-            onOpenChange={(open) => setFilterDraft(open ? { search: location.search, params: new URLSearchParams(params) } : undefined)}
-            footer={<>
-              <Button variant="ghost" disabled={!filterKeys.some((key) => filterFields.has(key))} onClick={() => changeFilterDraft((next) => filterKeys.forEach((key) => next.delete(key)))}>Resetuj</Button>
-              <Button variant="primary" onClick={() => {
-                if (pendingFilters && pendingFilters.toString() !== params.toString()) setParams(pendingFilters);
-                setFilterDraft(undefined);
-              }}>{pendingFilters && <DraftResultCount options={libraryOptions(filterFields, query, today)} />}</Button>
-            </>}>
-            <div className="knowledge-filter-fields">
-              <label><span>Widoczność</span><select aria-label="Widoczność Biblioteki" value={filterFields.get("visibility") ?? "active"} onChange={(event) => setDraftFilter("visibility", event.target.value === "active" ? "" : event.target.value)}>
-                {Object.entries(visibilityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select></label>
-              <label><span>Rodzaj</span><select aria-label="Rodzaj Wiedzy" value={draftBooksOnly ? "resource" : filterFields.get("kind") ?? "all"} onChange={(event) => changeFilterDraft((next) => {
-                for (const key of ["kind", "format", "readingStatus"]) next.delete(key);
-                if (event.target.value !== "all") next.set("kind", event.target.value);
-              })}>
-                <option value="all">Wszystkie rodzaje</option>
-                {filterableKnowledgeKinds.map((value) => <option key={value} value={value}>{knowledgeKindLabels[value]}</option>)}
-              </select></label>
-              {(draftBooksOnly || filterFields.get("kind") === "resource") && <label><span>Forma materiału</span><select value={draftBooksOnly ? "book" : ""} onChange={(event) => changeFilterDraft((next) => {
-                next.delete("readingStatus");
-                if (event.target.value) { next.delete("kind"); next.set("format", "book"); }
-                else { next.delete("format"); next.set("kind", "resource"); }
-              })}><option value="">Wszystkie formy</option><option value="book">Książki</option></select></label>}
-              {draftBooksOnly ? <label className="knowledge-reading-filter"><span>Status czytania</span><select aria-label="Filtr statusu czytania" value={filterFields.get("readingStatus") ?? ""} onChange={(event) => setDraftFilter("readingStatus", event.target.value)}>
-                <option value="">Wszystkie statusy</option>{Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select></label> : null}
-              <label><span>Projekt</span><select aria-label="Filtr Projektu" value={filterFields.get("area") ?? ""} onChange={(event) => changeFilterDraft((next) => {
-                const area = event.target.value;
-                if (area) next.set("area", area); else next.delete("area");
-                if (area && !state.goals.some((goal) => goal.id === next.get("goal") && goal.areaId === area)) next.delete("goal");
-              })}>
-                <option value="">Wszystkie projekty</option>{state.areas.filter((area) => area.visibility === "active" || area.id === areaFilter).map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
-              </select></label>
-              <label><span>Grupa działań</span><select aria-label="Filtr grupy" value={filterFields.get("goal") ?? ""} onChange={(event) => setDraftFilter("goal", event.target.value)}>
-                <option value="">Wszystkie grupy</option>{state.goals.filter((goal) => (goal.visibility === "active" || goal.id === goalFilter) && (!filterFields.get("area") || goal.areaId === filterFields.get("area"))).map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
-              </select></label>
-            </div>
-            <label className="checkbox-field knowledge-revisit-filter"><input type="checkbox" checked={filterFields.get("revisit") === "due"} onChange={(event) => setDraftFilter("revisit", event.target.checked ? "due" : "")} /><span>Tylko wpisy do powrotu</span></label>
-          </ActionFilterControl>
-        </div>
-        <div className="knowledge-kinds" role="group" aria-label="Rodzaje wpisów">
-          {(["all", ...filterableKnowledgeKinds] as const).filter((value) => value === "all" || value === selectedKind || (counts ? counts[value] > 0 : !knowledgePage.isPending)).map((value) => {
-            const count = counts && (value === "all" ? Object.values(counts).reduce((sum, n) => sum + n, 0) : counts[value] ?? 0);
-            const label = value === "all" ? "Wszystkie" : pluralKinds[value];
-            return <Button key={value} aria-label={count == null ? label : `${label} ${count}`} variant={value === selectedKind ? "secondary" : "ghost"} aria-pressed={value === selectedKind} onClick={() => changeFilters((next) => {
-              next.delete("preview");
-              if (value === "all") next.delete("kind"); else next.set("kind", value);
-              if (value !== "resource") { next.delete("format"); next.delete("readingStatus"); }
-            })}>{label}{count != null && <small>{count}</small>}</Button>;
-          })}
-        </div>
-        {hasFilters ? <div className="knowledge-results-summary">
-          {advancedFilters.length ? <div className="knowledge-active-filters" role="group" aria-label="Aktywne filtry">
-            {advancedFilters.map(({ label, keys }) => <Button key={keys[0]} className="knowledge-filter-chip" variant="ghost" aria-label={`Usuń filtr: ${label}`} onClick={() => {
+        {appliedCriteria.length ? <div className="knowledge-results-summary">
+          <div className="knowledge-active-filters" role="group" aria-label="Zastosowane kryteria">
+            {appliedCriteria.map(({ label, key }) => <Button key={key} className="knowledge-filter-chip" variant="ghost" aria-label={key === "q" ? `Usuń frazę: ${query.trim()}` : `Usuń filtr: ${label}`} onClick={() => {
               filterButtonRef.current?.focus({ preventScroll: true });
-              changeFilters((next) => keys.forEach((key) => next.delete(key)));
+              removeFilter(key);
             }}><span>{label}</span><X aria-hidden="true" /></Button>)}
-          </div> : null}
-          <Button className="knowledge-reset-filters" variant="ghost" onClick={() => {
+          </div>
+          {activeFilters.length >= 2 ? <Button className="knowledge-reset-filters" variant="ghost" onClick={() => {
             filterButtonRef.current?.focus({ preventScroll: true });
             clearFilters();
-          }}>Wyczyść filtry</Button>
+          }}>Wyczyść wszystkie</Button> : null}
         </div> : null}
-      </section>
-      <p className={hasPartialResults ? "knowledge-result-count" : "sr-only"} role="status">
-        {!loading && !knowledgePage.isPending && (!knowledgePage.isError || knowledgePage.data)
-          ? hasPartialResults ? `${results.length} z ${totalCount} wyników` : `Wyniki: ${results.length}`
-          : ""}
-      </p>
       {loading || knowledgePage.isPending ? <ListSkeleton label="Ładowanie Wiedzy" /> : null}
       {knowledgePage.isError && !knowledgePage.data ? <p className="inline-mutation-error" role="alert">Nie udało się pobrać Biblioteki Wiedzy. <button type="button" onClick={() => void knowledgePage.refetch()}>Spróbuj ponownie</button></p> : null}
       {knowledgePage.isFetchNextPageError ? <p className="inline-mutation-error" role="alert">Nie udało się pobrać kolejnej strony. Dotychczasowe wyniki pozostają dostępne. <button type="button" onClick={() => void knowledgePage.fetchNextPage()}>Ponów tę stronę</button></p> : null}
@@ -426,6 +397,11 @@ export function KnowledgePage() {
         title={hasSearchCriteria ? "Brak pasujących wpisów" : view === "archived" ? "Archiwum jest puste" : view === "trashed" ? "Kosz jest pusty" : "Biblioteka jest pusta"}
         detail={hasSearchCriteria ? "Zmień frazę lub filtry." : view === "active" ? "Dodaj notatkę, materiał lub decyzję." : "Wróć do aktywnych wpisów, aby zobaczyć Bibliotekę."}
       /> : null}
+      <p className={hasPartialResults ? "knowledge-result-count" : "sr-only"} role="status">
+        {!loading && !knowledgePage.isPending && (!knowledgePage.isError || knowledgePage.data)
+          ? hasPartialResults ? `${results.length} z ${totalCount} wyników` : `Wyniki: ${results.length}`
+          : ""}
+      </p>
       {results.length && knowledgePage.hasNextPage ? <div className="list-pagination"><Button loading={knowledgePage.isFetchingNextPage} onClick={() => void knowledgePage.fetchNextPage()}>Wczytaj więcej</Button></div> : null}
       </div>
       {previewItem ? <KnowledgePreview item={previewItem} sourceBook={previewSourceId ? sourceBooksById.get(previewSourceId) : undefined} returnTo={address} onClose={closePreview} /> : null}

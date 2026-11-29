@@ -3,6 +3,19 @@ import { projectKnowledgeIds } from "./projectModule";
 
 export type KnowledgeVisibilityFilter = "active" | "archived" | "trashed";
 
+export const libraryFilterKeys = ["visibility", "kind", "format", "readingStatus", "revisit", "goal", "area"];
+
+export function knowledgeSectionHref(section: "library" | "inbox", search: string) {
+  const current = new URLSearchParams(search);
+  const params = new URLSearchParams();
+  if (section === "inbox") params.set("section", "inbox");
+  for (const key of [...libraryFilterKeys, "q"]) {
+    const value = current.get(key);
+    if (value) params.set(key, value);
+  }
+  return params.size ? `/knowledge?${params}` : "/knowledge";
+}
+
 export interface KnowledgeFilters {
   resourceFormat?: "book";
   readingStatus?: ReadingStatus;
