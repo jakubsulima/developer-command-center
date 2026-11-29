@@ -183,14 +183,27 @@ it("na mobile zachowuje samodzielny ekran Wiedzy", async () => {
   expect(screen.queryByRole("complementary", { name: "Notatka Projektu" })).not.toBeInTheDocument();
 });
 
+it("pokazuje pełny rozkład rodzajów po zawężeniu Biblioteki i wyszukuje bez polskich znaków", async () => {
+  const user = userEvent.setup();
+  renderWorkspace("/knowledge");
+  await user.click(await screen.findByRole("button", { name: "Materiały 1" }));
+  expect(await screen.findByRole("button", { name: "Wszystkie 3" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Notatki 2" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Notatka Projektu" })).not.toBeInTheDocument());
+  await user.type(screen.getByRole("searchbox"), "ksiazki");
+  expect(await screen.findByText("książki", { selector: "mark" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Materiały 1" })).toHaveAttribute("aria-pressed", "true");
+});
+
 it("zamyka podgląd wpisu wykluczonego przez filtry i pokazuje metadane książki", async () => {
   const user = userEvent.setup();
   renderWorkspace("/knowledge?preview=note");
   await screen.findByRole("complementary", { name: "Notatka Projektu" });
   await user.click(screen.getByRole("button", { name: "Filtry Biblioteki" }));
   const filters = within(screen.getByRole("dialog", { name: "Filtry Biblioteki" }));
-  await user.selectOptions(filters.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "book");
-  await user.click(filters.getByRole("button", { name: "Pokaż wyniki" }));
+  await user.selectOptions(filters.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "resource");
+  await user.selectOptions(filters.getByLabelText("Forma materiału"), "book");
+  await user.click(filters.getByRole("button", { name: /^Pokaż / }));
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Notatka Projektu" })).not.toBeInTheDocument());
   await user.click(await screen.findByRole("link", { name: "Książka źródłowa" }));
   const preview = await screen.findByRole("complementary", { name: "Książka źródłowa" });

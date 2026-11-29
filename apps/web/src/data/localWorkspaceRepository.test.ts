@@ -132,6 +132,10 @@ describe("lokalne repozytorium Workspace", () => {
     const goalPage = await repository.loadPage({ workspaceId: "demo", collection: "knowledge", pageSize: 50, knowledgeGoalId: "goal", knowledgeVisibility: "active" });
     const archivedPage = await repository.loadPage({ workspaceId: "demo", collection: "knowledge", pageSize: 50, knowledgeVisibility: "archived" });
 
+    const firstFifty = await repository.loadPage({ workspaceId: "demo", collection: "knowledge", pageSize: 50 });
+    expect(firstFifty.items).toHaveLength(50);
+    expect(firstFifty.kindCounts).toEqual({ note: 122 });
+    expect(firstFifty.items[0].id).toBe("goal-note");
     expect(projectPage.totalCount).toBe(2);
     expect([...projectPage.items, ...nextProjectPage.items].map((item) => item.id).sort()).toEqual(["goal-note", "project-note"]);
     expect(goalPage.items.map((item) => item.id)).toEqual(["goal-note"]);

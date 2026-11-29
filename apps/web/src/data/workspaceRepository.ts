@@ -91,6 +91,7 @@ export interface Page<T> {
   items: T[];
   nextCursor?: PageCursor;
   totalCount?: number;
+  kindCounts?: Record<string, number>;
   duplicateResultIds?: string[];
 }
 

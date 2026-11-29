@@ -95,6 +95,7 @@ export function useWorkspaceInfinitePage<T extends WorkspacePageItem>(collection
       ...data,
       items: data.pages.flatMap((page) => page.items as T[]),
       totalCount: data.pages[0]?.totalCount,
+      kindCounts: data.pages[0]?.kindCounts,
       duplicateResultIds: data.pages.flatMap((page) => page.duplicateResultIds ?? [])
     })
   });
