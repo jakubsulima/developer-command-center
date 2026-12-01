@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "../components/ui";
@@ -52,15 +53,15 @@ export default function PasswordResetPage() {
     event.preventDefault();
     if (!recovery || busy) return;
     if (password !== confirmation) {
-      setError("Wpisane hasła muszą być takie same.");
+      setError(t("Wpisane hasła muszą być takie same."));
       return;
     }
     setBusy(true);
     setError("");
     try {
       const result = await recovery.updatePassword(password);
-      if (result === "password") setError("Wybierz nowe, silniejsze hasło.");
-      if (result === "retry") setError("Nie udało się zapisać hasła. Spróbuj ponownie.");
+      if (result === "password") setError(t("Wybierz nowe, silniejsze hasło."));
+      if (result === "retry") setError(t("Nie udało się zapisać hasła. Spróbuj ponownie."));
       if (result === "saved" || result === "expired") {
         setRecovery(null);
         setPassword("");
@@ -68,7 +69,7 @@ export default function PasswordResetPage() {
         setStatus(result === "saved" ? "saved" : "invalid");
       }
     } catch {
-      setError("Nie udało się zapisać hasła. Spróbuj ponownie.");
+      setError(t("Nie udało się zapisać hasła. Spróbuj ponownie."));
     } finally {
       setBusy(false);
     }
@@ -78,21 +79,21 @@ export default function PasswordResetPage() {
     <AuthLayout>
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <div className="auth-heading">
-          <h2 ref={heading} tabIndex={-1}>{status === "saved" ? "Hasło zostało zmienione" : "Ustaw nowe hasło"}</h2>
-          {status === "ready" && <p>Wpisz nowe hasło. Użyj co najmniej 8 znaków.</p>}
-          {status === "saved" && <p>Zaloguj się do Command przy użyciu nowego hasła.</p>}
+          <h2 ref={heading} tabIndex={-1}>{status === "saved" ? t("Hasło zostało zmienione") : t("Ustaw nowe hasło")}</h2>
+          {status === "ready" && <p>{t("Wpisz nowe hasło. Użyj co najmniej 8 znaków.")}</p>}
+          {status === "saved" && <p>{t("Zaloguj się do Command przy użyciu nowego hasła.")}</p>}
         </div>
-        {status === "opening" && <p role="status">Sprawdzanie linku do zmiany hasła…</p>}
-        {status === "invalid" && <p className="auth-message error" role="alert">Link wygasł, został użyty lub pochodzi z innej przeglądarki. Poproś o nowy link na ekranie logowania.</p>}
+        {status === "opening" && <p role="status">{t("Sprawdzanie linku do zmiany hasła…")}</p>}
+        {status === "invalid" && <p className="auth-message error" role="alert">{t("Link wygasł, został użyty lub pochodzi z innej przeglądarki. Poproś o nowy link na ekranie logowania.")}</p>}
         {status === "ready" && <>
-          <Label htmlFor="new-password">Nowe hasło</Label>
+          <Label htmlFor="new-password">{t("Nowe hasło")}</Label>
           <Input ref={passwordInput} id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required />
-          <Label htmlFor="confirm-password">Powtórz nowe hasło</Label>
+          <Label htmlFor="confirm-password">{t("Powtórz nowe hasło")}</Label>
           <Input id="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />
           {error && <p className="auth-message error" role="alert">{error}</p>}
-          <Button type="submit" variant="primary" className="auth-submit" loading={busy}>Zapisz nowe hasło</Button>
+          <Button type="submit" variant="primary" className="auth-submit" loading={busy}>{t("Zapisz nowe hasło")}</Button>
         </>}
-        {status !== "opening" && <Link className="auth-help" to="/" replace>Wróć do logowania</Link>}
+        {status !== "opening" && <Link className="auth-help" to="/" replace>{t("Wróć do logowania")}</Link>}
       </form>
     </AuthLayout>
   );

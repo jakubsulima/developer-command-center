@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useQuery } from "@tanstack/react-query";
 import { useStore } from "../app/useStore";
 import { workspaceWeekBounds } from "../domain/activity";
@@ -20,8 +21,8 @@ export function useCurrentWeekPlan(now = new Date()) {
       const { data, error } = await getSupabase().from("reviews").select("id,completed_at,revision,snapshot,workspace_timezone")
         .eq("workspace_id", state.workspaceId!).eq("snapshot->plan->>startDate", startDate)
         .eq("workspace_timezone", state.workspaceTimezone).order("revision", { ascending: false }).order("completed_at", { ascending: false }).order("id", { ascending: false }).limit(1);
-      if (error?.code === "42703" || error?.code === "PGRST204") throw new Error("Baza wymaga migracji obsługi Planu tygodnia z 27 września.");
-      if (error) throw new Error("Nie udało się odczytać bieżącego Planu.");
+      if (error?.code === "42703" || error?.code === "PGRST204") throw new Error(t("Baza wymaga migracji obsługi Planu tygodnia z 27 września."));
+      if (error) throw new Error(t("Nie udało się odczytać bieżącego Planu."));
       const row = data?.[0];
       return row ? { id: row.id, type: "weekly", templateVersion: 1, answers: {}, summary: "", completedAt: row.completed_at, revision: row.revision, workspaceTimezone: row.workspace_timezone, snapshot: row.snapshot } : null;
     },

@@ -1,3 +1,4 @@
+import { language, t } from "../i18n/language";
 import { executeDomainCommand, type DomainCommand } from "../domain/commands";
 import { normalizeDemoWorkspace } from "./demo";
 import { routeForEntity } from "../domain/routes";
@@ -18,7 +19,9 @@ const DATABASE_NAME = "developer-command-center";
 const STORE_NAME = "workspace";
 const STATE_KEY = "active";
 const FALLBACK_KEY = "command-center-local-workspace-v2";
-const GOAL_REVIEW_KEY = "command-center-ai-goal-review-v1";
+const POLISH_GOAL_REVIEW_KEY = "command-center-ai-goal-review-v1";
+const ENGLISH_GOAL_REVIEW_KEY = "command-center-ai-goal-review-en-v1";
+const GOAL_REVIEW_KEY = language === "en" ? ENGLISH_GOAL_REVIEW_KEY : POLISH_GOAL_REVIEW_KEY;
 const SCHEMA_VERSION = 6;
 
 interface StoredWorkspace {
@@ -165,7 +168,7 @@ function localWeeklyActivityItems(state: AppState, query: WorkspacePageQuery): W
       if (!isVisibleWorkspaceProgress(state, entry) || !withinDateRange(entry.createdAt, start, end)) continue;
       if (query.activityGoalId && entry.goalId !== query.activityGoalId) continue;
       if (query.activityProjectId && goal?.areaId !== query.activityProjectId) continue;
-      items.push({ id: entry.id, kind: activityKind, title: goal?.title ?? "Aktualizacja postępu", detail: entry.content, occurredAt: entry.createdAt, goalId: entry.goalId, projectId: goal?.areaId });
+      items.push({ id: entry.id, kind: activityKind, title: goal?.title ?? t("Aktualizacja postępu"), detail: entry.content, occurredAt: entry.createdAt, goalId: entry.goalId, projectId: goal?.areaId });
     }
   }
   return items;
@@ -275,7 +278,8 @@ export function createLocalWorkspaceRepository(options: LocalRepositoryOptions =
     async clear() {
       if (indexedDb) await writeIndexedDb(indexedDb, null);
       else storage.removeItem(FALLBACK_KEY);
-      storage.removeItem(GOAL_REVIEW_KEY);
+      storage.removeItem(POLISH_GOAL_REVIEW_KEY);
+      storage.removeItem(ENGLISH_GOAL_REVIEW_KEY);
     },
     async loadCore() {
       return toWorkspaceCore(await load() ?? structuredClone(emptyState));

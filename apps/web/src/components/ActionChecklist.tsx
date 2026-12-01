@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useId, useState } from "react";
 import { useStore } from "../app/useStore";
 import type { GoalAction } from "../domain/types";
@@ -36,15 +37,15 @@ export function ActionChecklist({ action, busy = false, collapsible = false }: {
 
   return <div className="action-checklist">
     {collapsible
-      ? <button type="button" className="action-checklist-toggle" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded((current) => !current)}>Checklista {completeCount}/{action.checklist.length}</button>
-      : <p className="action-checklist-progress">{completeCount} z {action.checklist.length} ukończonych</p>}
+      ? <button type="button" className="action-checklist-toggle" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded((current) => !current)}>{t("Checklista")}{" "}{completeCount}/{action.checklist.length}</button>
+      : <p className="action-checklist-progress">{completeCount} {t("z")}{" "}{action.checklist.length} {t("ukończonych")}</p>}
     <div id={contentId} hidden={collapsible && !expanded}>
       <ul className="action-checklist-entries">
         {action.checklist.map((entry) => <li key={entry.id}>
           <label><input type="checkbox" checked={entry.completed} disabled={disabled} onChange={(event) => changeItem({ id: entry.id, completed: event.target.checked })} /><span>{entry.title}</span></label>
         </li>)}
       </ul>
-      {error && lastChange ? <p className="inline-mutation-error" role="alert">{error} <button type="button" disabled={disabled} onClick={() => changeItem(lastChange)}>Spróbuj ponownie</button></p> : null}
+      {error && lastChange ? <p className="inline-mutation-error" role="alert">{error} <button type="button" disabled={disabled} onClick={() => changeItem(lastChange)}>{t("Spróbuj ponownie")}</button></p> : null}
     </div>
   </div>;
 }

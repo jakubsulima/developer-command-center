@@ -1,3 +1,4 @@
+import { locale } from "../i18n/language";
 import { workspaceWeekBounds } from "./activity";
 import { isVisibleWorkspaceAction } from "./activity";
 import type { AppState, GoalAction } from "./types";
@@ -35,7 +36,7 @@ export function weeklyPlanActions(state: AppState, selectedGoalIds: string[], in
       const inSelectedScope = action.goalId ? selected.has(action.goalId) : includeStandalone;
       return inWeek || inSelectedScope || planned.has(action.id) || (options.includeUndated && !action.scheduledFor);
     })
-    .sort((left, right) => (left.scheduledFor ?? "9999-12-31").localeCompare(right.scheduledFor ?? "9999-12-31") || left.title.localeCompare(right.title, "pl"));
+    .sort((left, right) => (left.scheduledFor ?? "9999-12-31").localeCompare(right.scheduledFor ?? "9999-12-31") || left.title.localeCompare(right.title, locale));
 }
 
 export function selectedReviewGoalIds(answers: Record<string, string | string[]>): string[] {

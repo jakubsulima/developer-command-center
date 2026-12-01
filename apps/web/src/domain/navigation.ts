@@ -1,3 +1,4 @@
+import { language, t, type Language } from "../i18n/language";
 import type { Location } from "react-router-dom";
 
 export interface NavigationBreadcrumb {
@@ -9,6 +10,7 @@ export interface NavigationState {
   breadcrumbs: NavigationBreadcrumb[];
   returnTo: string;
   returnLabel: string;
+  language?: Language;
   sourceCardId?: string;
   scrollY?: number;
 }
@@ -30,11 +32,12 @@ export function readNavigationState(value: unknown): NavigationState | undefined
   const returnTo = typeof candidate.returnTo === "string" ? candidate.returnTo : typeof candidate.backTo === "string" ? candidate.backTo : undefined;
   const returnLabel = typeof candidate.returnLabel === "string" ? candidate.returnLabel : typeof candidate.backLabel === "string" ? candidate.backLabel : undefined;
   if (!returnTo || !returnLabel) return undefined;
-  const breadcrumbs = readBreadcrumbs(candidate.breadcrumbs);
+  const currentLanguage = (candidate.language ?? "pl") === language;
+  const breadcrumbs = currentLanguage ? readBreadcrumbs(candidate.breadcrumbs) : [];
   return {
     breadcrumbs,
     returnTo,
-    returnLabel,
+    returnLabel: currentLanguage ? returnLabel : t("Wróć"),
     sourceCardId: typeof candidate.sourceCardId === "string" ? candidate.sourceCardId : undefined,
     scrollY: typeof candidate.scrollY === "number" && Number.isFinite(candidate.scrollY) ? candidate.scrollY : undefined
   };
@@ -44,7 +47,9 @@ export function readNavigationBreadcrumbs(value: unknown) {
   const navigation = readNavigationState(value);
   if (navigation) return navigation.breadcrumbs;
   if (!value || typeof value !== "object") return undefined;
-  const breadcrumbs = readBreadcrumbs((value as { breadcrumbs?: unknown }).breadcrumbs);
+  const candidate = value as { breadcrumbs?: unknown; language?: Language };
+  if ((candidate.language ?? "pl") !== language) return undefined;
+  const breadcrumbs = readBreadcrumbs(candidate.breadcrumbs);
   return breadcrumbs.length ? breadcrumbs : undefined;
 }
 

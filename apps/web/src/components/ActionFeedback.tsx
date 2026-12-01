@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, Archive, ArrowUpRight, Check, CircleCheck, Info, LockKeyhole, RotateCcw, X } from "lucide-react";
 import { Button } from "./ui";
@@ -12,14 +13,14 @@ function retainActionableNotices(notices: UndoNotice[]) {
 }
 
 const noticePresentation = {
-  saved: { label: "Zapisano", Icon: Check, tone: "success" },
-  changed: { label: "Zmieniono", Icon: Info, tone: "info" },
-  completed: { label: "Ukończono", Icon: CircleCheck, tone: "success" },
-  blocked: { label: "Blokada", Icon: LockKeyhole, tone: "warning" },
-  archived: { label: "Archiwum", Icon: Archive, tone: "info" },
-  undone: { label: "Cofnięto", Icon: RotateCcw, tone: "info" },
-  error: { label: "Błąd operacji", Icon: AlertCircle, tone: "error" },
-  undoError: { label: "Błąd cofania", Icon: AlertCircle, tone: "error" },
+  saved: { label: t("Zapisano"), Icon: Check, tone: "success" },
+  changed: { label: t("Zmieniono"), Icon: Info, tone: "info" },
+  completed: { label: t("Ukończono"), Icon: CircleCheck, tone: "success" },
+  blocked: { label: t("Blokada"), Icon: LockKeyhole, tone: "warning" },
+  archived: { label: t("Archiwum"), Icon: Archive, tone: "info" },
+  undone: { label: t("Cofnięto"), Icon: RotateCcw, tone: "info" },
+  error: { label: t("Błąd operacji"), Icon: AlertCircle, tone: "error" },
+  undoError: { label: t("Błąd cofania"), Icon: AlertCircle, tone: "error" },
 } as const;
 
 interface UndoNotice extends Omit<UndoNoticeInput, "undo" | "event"> {
@@ -124,10 +125,10 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
         if (!original) return current;
         const others = remaining.filter((item) => item.id !== notice.id);
         if (original.superseded) return others;
-        return [...others, { id, event: "undone", message: "Przywrócono stan sprzed zmiany.", durationMs, expiresAt: Date.now() + durationMs, working: false }];
+        return [...others, { id, event: "undone", message: t("Przywrócono stan sprzed zmiany."), durationMs, expiresAt: Date.now() + durationMs, working: false }];
       });
     } catch (caught) {
-      const message = describeMutationError(caught, "Nie udało się cofnąć operacji.");
+      const message = describeMutationError(caught, t("Nie udało się cofnąć operacji."));
       setNotices((current) => current.map((item) => item.id === notice.id ? { ...item, working: false, error: message, expiresAt: Number.POSITIVE_INFINITY } : item));
     }
   };
@@ -135,7 +136,7 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
   return (
     <ActionFeedbackContext.Provider value={value}>
       {children}
-      <div className="undo-stack" aria-live="polite" aria-label="Wyniki operacji">
+      <div className="undo-stack" aria-live="polite" aria-label={t("Wyniki operacji")}>
         {notices.map((notice) => {
           if (notice.superseded && !notice.error) return null;
           const { label, Icon, tone } = noticePresentation[notice.error ? "undoError" : notice.event];
@@ -156,13 +157,13 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
                   <div className="undo-notice-copy">
                     <span className="undo-notice-label">{label}</span>
                     <strong>{notice.message}</strong>
-                    {notice.error && <small>Cofnięcie nie powiodło się: {notice.error}</small>}
+                    {notice.error && <small>{t("Cofnięcie nie powiodło się:")}{" "}{notice.error}</small>}
                   </div>
                   {notice.undo || notice.action ? <div className="undo-notice-actions">
-                    {notice.undo ? <Button variant="ghost" loading={notice.working} onClick={() => void undo(notice)}><RotateCcw aria-hidden="true" />Cofnij</Button> : null}
+                    {notice.undo ? <Button variant="ghost" loading={notice.working} onClick={() => void undo(notice)}><RotateCcw aria-hidden="true" />{t("Cofnij")}</Button> : null}
                     {notice.action ? <Button variant="ghost" onClick={() => { void notice.action?.onClick(); dismiss(notice.id); }}>{notice.action.label}<ArrowUpRight aria-hidden="true" /></Button> : null}
                   </div> : null}
-                  <button type="button" className="icon-button undo-notice-close" aria-label="Zamknij komunikat" onClick={() => dismiss(notice.id)}><X aria-hidden="true" /></button>
+                  <button type="button" className="icon-button undo-notice-close" aria-label={t("Zamknij komunikat")} onClick={() => dismiss(notice.id)}><X aria-hidden="true" /></button>
                   {!isError ? <span className="undo-notice-progress" aria-hidden="true"><span style={{ transform: `scaleX(${remaining})` }} /></span> : null}
                 </section>
               </div>

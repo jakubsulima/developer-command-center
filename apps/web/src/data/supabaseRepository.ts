@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { loadSavedActionViews } from "./savedActionViewsRepository";
 import type { ActionResultInput, ActionStatus, AppState, CreateKnowledgeInput, GoalKind, InboxItem, InboxKind, KnowledgeKind, KnowledgeRelationInput, NewLearningGoalInput, NewProjectInput, LegacyProjectRecord, ProjectPreset, ProjectStatus, RecurringActionTemplate, WeeklyReviewSnapshot } from "../domain/types";
 import type { NewActionInput, NewGoalInput, NewRecurringActionInput } from "../app/store-context";
@@ -36,10 +37,10 @@ interface KnowledgeContentRow { entity_id: string; detail: string; source_url: s
 
 function dataOrThrow<T>(result: { data: T | null; error: { message: string; code?: string } | null }, label: string): T {
   if (result.error) {
-    const message = `${label}: ${result.error.message}`;
+    const message = `${label}: ${t(result.error.message)}`;
     throw new OperationResponseError(message, result.error.code);
   }
-  if (result.data === null) throw new Error(`${label}: brak danych`);
+  if (result.data === null) throw new Error(t("{0}: brak danych", label));
   return result.data;
 }
 
@@ -78,20 +79,20 @@ function projectStatus(project: ProjectRow, commitment: CommitmentRow | undefine
 
 function constraintTechnology(value: string) {
   const match = value.match(/(?:stack|technologie):\s*([^\n]+)/i);
-  return match?.[1]?.trim() || "Projekt developerski";
+  return match?.[1]?.trim() || t("Projekt developerski");
 }
 
 async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
   const client = getSupabase();
   const membership = dataOrThrow(
     await client.from("workspace_members").select("workspace_id").eq("user_id", userId).limit(1).maybeSingle(),
-    "Nie udało się odczytać przestrzeni pracy"
+    t("Nie udało się odczytać przestrzeni pracy")
   ) as { workspace_id: string } | null;
-  if (!membership) throw new Error("Użytkownik nie ma przypisanej przestrzeni pracy.");
+  if (!membership) throw new Error(t("Użytkownik nie ma przypisanej przestrzeni pracy."));
   const workspaceId = membership.workspace_id;
   const workspace = dataOrThrow(
     await client.from("workspaces").select("timezone").eq("id", workspaceId).single(),
-    "Nie udało się odczytać ustawień przestrzeni pracy"
+    t("Nie udało się odczytać ustawień przestrzeni pracy")
   ) as { timezone: string | null };
 
   const [entitiesResult, projectsResult, requirementsResult, commitmentsResult, workItemsResult, inboxResult, sessionsResult, checkpointsResult, evidenceResult, goalsResult, skillsResult, goalSkillsResult, proposalsResult, reviewsResult, unifiedGoalsResult, areasResult, templatesResult, criteriaResult, actionsResult, progressResult, recurringResult, knowledgeLinksResult, knowledgeContentsResult] = await Promise.all([
@@ -121,34 +122,34 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
   ]);
 
   const entities = dataOrThrow(entitiesResult, "Encje") as EntityRow[];
-  const projectRows = dataOrThrow(projectsResult, "Projekty") as ProjectRow[];
-  const requirements = dataOrThrow(requirementsResult, "Wymagania") as RequirementRow[];
+  const projectRows = dataOrThrow(projectsResult, t("Projekty")) as ProjectRow[];
+  const requirements = dataOrThrow(requirementsResult, t("Wymagania")) as RequirementRow[];
   const commitments = dataOrThrow(commitmentsResult, "Commitments") as CommitmentRow[];
   const workItems = dataOrThrow(workItemsResult, "Work items") as WorkItemRow[];
   const inboxRows = dataOrThrow(inboxResult, "Inbox") as InboxRow[];
   const sessions = dataOrThrow(sessionsResult, "Focus sessions") as SessionRow[];
-  const checkpointRows = dataOrThrow(checkpointsResult, "Checkpointy") as CheckpointRow[];
+  const checkpointRows = dataOrThrow(checkpointsResult, t("Checkpointy")) as CheckpointRow[];
   const evidenceRows = dataOrThrow(evidenceResult, "Learning evidence") as EvidenceRow[];
   const goalRows = dataOrThrow(goalsResult, "Learning goals") as LearningGoalRow[];
   const skillRows = dataOrThrow(skillsResult, "Skills") as SkillRow[];
   const goalSkillRows = dataOrThrow(goalSkillsResult, "Learning goal skills") as GoalSkillRow[];
   const proposals = dataOrThrow(proposalsResult, "AI proposals") as ProposalRow[];
   const reviews = dataOrThrow(reviewsResult, "Reviews") as ReviewRow[];
-  const unifiedGoals = dataOrThrow(unifiedGoalsResult, "Grupy działań") as GoalRow[];
-  const areas = dataOrThrow(areasResult, "Projekty") as AreaRow[];
-  const templates = dataOrThrow(templatesResult, "Szablony zadań") as GoalTemplateRow[];
-  const criteria = dataOrThrow(criteriaResult, "Kryteria grup działań") as GoalCriterionRow[];
-  const actionRows = dataOrThrow(actionsResult, "Działania") as ActionRow[];
-  const progressRows = dataOrThrow(progressResult, "Postęp grup działań") as ProgressRow[];
-  const recurringRows = dataOrThrow(recurringResult, "Działania cykliczne") as RecurringRow[];
-  const knowledgeLinkRows = dataOrThrow(knowledgeLinksResult, "Powiązania Wiedzy") as KnowledgeLinkRow[];
-  const knowledgeContents = dataOrThrow(knowledgeContentsResult, "Treść Wiedzy") as KnowledgeContentRow[];
+  const unifiedGoals = dataOrThrow(unifiedGoalsResult, t("Grupy działań")) as GoalRow[];
+  const areas = dataOrThrow(areasResult, t("Projekty")) as AreaRow[];
+  const templates = dataOrThrow(templatesResult, t("Szablony zadań")) as GoalTemplateRow[];
+  const criteria = dataOrThrow(criteriaResult, t("Kryteria grup działań")) as GoalCriterionRow[];
+  const actionRows = dataOrThrow(actionsResult, t("Działania")) as ActionRow[];
+  const progressRows = dataOrThrow(progressResult, t("Postęp grup działań")) as ProgressRow[];
+  const recurringRows = dataOrThrow(recurringResult, t("Działania cykliczne")) as RecurringRow[];
+  const knowledgeLinkRows = dataOrThrow(knowledgeLinksResult, t("Powiązania Wiedzy")) as KnowledgeLinkRow[];
+  const knowledgeContents = dataOrThrow(knowledgeContentsResult, t("Treść Wiedzy")) as KnowledgeContentRow[];
   const [projectPresetsResult, categoryPresetsResult, knowledgeMetadataResult] = await Promise.all([
     client.from("areas").select("id,preset").eq("workspace_id", workspaceId),
     client.from("project_categories").select("id,default_preset").eq("workspace_id", workspaceId),
     client.from("knowledge_items").select("entity_id,resource_format,resource_author,reading_status").eq("workspace_id", workspaceId)
   ]);
-  for (const [result, label] of [[projectPresetsResult, "Presety projektów"], [categoryPresetsResult, "Domyślne presety kategorii"], [knowledgeMetadataResult, "Metadane książek"]] as const) {
+  for (const [result, label] of [[projectPresetsResult, t("Presety projektów")], [categoryPresetsResult, t("Domyślne presety kategorii")], [knowledgeMetadataResult, t("Metadane książek")]] as const) {
     if (result.error && result.error.code !== "42703") throw new Error(`${label}: ${result.error.message}`);
   }
   const projectPresetById = new Map((projectPresetsResult.data ?? []).map((item) => [item.id, item.preset]));
@@ -176,14 +177,14 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
     }, 0);
     return {
       id: project.entity_id,
-      name: entity?.title ?? "Projekt bez nazwy",
-      initials: initials(entity?.title ?? "Projekt"),
+      name: entity?.title ?? t("Projekt bez nazwy"),
+      initials: initials(entity?.title ?? t("Projekt")),
       color: colors[index % colors.length] ?? "violet",
       technology: constraintTechnology(project.constraints_md),
       outcome: project.outcome,
       status: projectStatus(project, commitment, blocker),
       commitmentStatus: commitment?.status as LegacyProjectRecord["commitmentStatus"],
-      nextStep: next ? entityMap.get(next.entity_id)?.title ?? next.description : "Zdefiniuj następny fizyczny krok",
+      nextStep: next ? entityMap.get(next.entity_id)?.title ?? next.description : t("Zdefiniuj następny fizyczny krok"),
       blocker,
       primary: commitment?.is_primary ?? false,
       effortBudgetMinutes: commitment?.effort_budget_minutes ?? undefined,
@@ -212,7 +213,7 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
     ...emptyState,
     workspaceId,
     workspaceTimezone: workspace.timezone || "Europe/Warsaw",
-    projectCategories: (dataOrThrow(await client.from("project_categories").select("id,name,color"), "Kategorie projektów") as Array<{ id: string; name: string; color: string }>).map((category) => ({ ...category, defaultPreset: categoryPresetById.get(category.id) })),
+    projectCategories: (dataOrThrow(await client.from("project_categories").select("id,name,color"), t("Kategorie projektów")) as Array<{ id: string; name: string; color: string }>).map((category) => ({ ...category, defaultPreset: categoryPresetById.get(category.id) })),
     areas: areas.map((area) => ({ id: area.id, categoryIds: area.category_ids ?? [], parentProjectId: area.parent_project_id ?? undefined, preset: normalizeProjectPreset(projectPresetById.get(area.id)), name: area.name, description: area.description, color: area.color ?? undefined, visibility: area.trashed_at ? "trashed" : area.archived_at ? "archived" : "active", createdAt: area.created_at, updatedAt: area.updated_at })),
     goalTemplates: templates.map((template) => ({ id: template.id, name: template.name, kind: template.kind, outcomePrompt: template.outcome_prompt, criterionPrompt: template.criterion_prompt ?? undefined, defaultActions: template.default_actions, system: template.is_system, visibility: template.trashed_at ? "trashed" : template.archived_at ? "archived" : "active", createdAt: template.created_at, updatedAt: template.updated_at })),
     goals: unifiedGoals.map((goal) => ({ id: goal.id, version: goal.version, title: goal.title, outcome: goal.outcome, groupType: goal.group_type ?? "task", kind: goal.kind, status: goal.status, priority: goal.priority, areaId: goal.area_id ?? undefined, templateId: goal.template_id ?? undefined, targetDate: goal.target_date ?? undefined, visibility: goal.trashed_at ? "trashed" : goal.archived_at ? "archived" : "active", legacySource: goal.legacy_source ?? undefined, createdAt: goal.created_at, updatedAt: goal.updated_at })),
@@ -238,7 +239,7 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
     }),
     evidence: evidenceRows.map((item) => ({
       id: item.entity_id,
-      title: entityMap.get(item.entity_id)?.title ?? "Dowód nauki",
+      title: entityMap.get(item.entity_id)?.title ?? t("Dowód nauki"),
       detail: item.feedback || item.criterion,
       result: item.result,
       createdAt: item.created_at
@@ -273,7 +274,7 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
     },
     aiProposal: proposal?.status ?? "rejected",
     aiProposalId: proposal?.id,
-    aiProposals: proposal ? [{ id: proposal.id, command: "remote_command", preview: "Propozycja zapisana w przestrzeni pracy", sources: [], risk: "low", expectedVersions: {}, expiresAt: "2099-01-01T00:00:00.000Z", status: proposal.status }] : [],
+    aiProposals: proposal ? [{ id: proposal.id, command: "remote_command", preview: t("Propozycja zapisana w przestrzeni pracy"), sources: [], risk: "low", expectedVersions: {}, expiresAt: "2099-01-01T00:00:00.000Z", status: proposal.status }] : [],
     aiExecutions: [],
     reviews: reviews.map((review, index) => ({ id: `remote-review-${index}-${review.completed_at}`, type: "weekly", templateVersion: 1, answers: {}, summary: "", completedAt: review.completed_at })),
     reviewCompletedAt: reviews[0]?.completed_at
@@ -293,7 +294,7 @@ function isMissingWorkspaceReadModel(error: unknown) {
 /** Resolve ownership before capture without fetching unrelated collections. */
 export async function loadCaptureWorkspace(userId: string): Promise<AppState> {
   const membership = dataOrThrow(await getSupabase().from("workspace_members").select("workspace_id").eq("user_id", userId).limit(1).single(), "CaptureWorkspace") as { workspace_id: string } | null;
-  if (!membership) throw new Error("Użytkownik nie ma przypisanej przestrzeni pracy.");
+  if (!membership) throw new Error(t("Użytkownik nie ma przypisanej przestrzeni pracy."));
   const workspace = dataOrThrow(await getSupabase().from("workspaces").select("timezone").eq("id", membership.workspace_id).single(), "CaptureTimezone") as { timezone: string };
   return { ...structuredClone(emptyState), workspaceId: membership.workspace_id, workspaceTimezone: workspace.timezone };
 }
@@ -303,7 +304,7 @@ export async function loadSupabaseState(userId: string): Promise<AppState> {
     const repository = createSupabaseWorkspaceRepository();
     const core = await repository.loadCore(userId);
     const workspaceId = core.workspaceId;
-    if (!workspaceId) throw new Error("Użytkownik nie ma przypisanej przestrzeni pracy.");
+    if (!workspaceId) throw new Error(t("Użytkownik nie ma przypisanej przestrzeni pracy."));
     const [inbox, knowledge, progress, completedActions, savedActionViews] = await Promise.all([
       repository.loadPage({ workspaceId, collection: "inbox", pageSize: 50 }),
       repository.loadPage({ workspaceId, collection: "knowledge", pageSize: 50 }),
@@ -388,19 +389,19 @@ export async function recordLearningEvidenceRemote(workspaceId: string, sessionI
     evidence_result: evidence.result,
     evidence_feedback: evidence.feedback,
     command_idempotency_key: crypto.randomUUID()
-  }), "Zapis Learning Evidence");
+  }), t("Zapis Learning Evidence"));
 }
 
 export async function updateScratchpadRemote(sessionId: string, scratchpad: string) {
-  dataOrThrow(await getSupabase().from("focus_sessions").update({ scratchpad }).eq("id", sessionId).select("id").single(), "Zapis scratchpadu");
+  dataOrThrow(await getSupabase().from("focus_sessions").update({ scratchpad }).eq("id", sessionId).select("id").single(), t("Zapis scratchpadu"));
 }
 
 export async function decideAIProposalRemote(proposalId: string, status: AppState["aiProposal"]) {
   if (status === "approved") {
-    dataOrThrow(await getSupabase().rpc("approve_ai_proposal", { target_proposal_id: proposalId, command_idempotency_key: crypto.randomUUID() }), "Zatwierdzenie AI Proposal");
+    dataOrThrow(await getSupabase().rpc("approve_ai_proposal", { target_proposal_id: proposalId, command_idempotency_key: crypto.randomUUID() }), t("Zatwierdzenie AI Proposal"));
     return;
   }
-  dataOrThrow(await getSupabase().rpc("reject_ai_proposal", { target_proposal_id: proposalId, command_idempotency_key: crypto.randomUUID() }), "Odrzucenie AI Proposal");
+  dataOrThrow(await getSupabase().rpc("reject_ai_proposal", { target_proposal_id: proposalId, command_idempotency_key: crypto.randomUUID() }), t("Odrzucenie AI Proposal"));
 }
 
 export async function completeReviewRemote(
@@ -424,14 +425,14 @@ export async function completeReviewRemote(
       review_timezone: metadata.workspaceTimezone,
       review_snapshot: metadata.snapshot,
       command_idempotency_key: idempotencyKey
-    }), "Zapis Review");
+    }), t("Zapis Review"));
   }
   if (templateVersion === 1) {
     dataOrThrow(await getSupabase().rpc("complete_weekly_review", {
       target_workspace_id: workspaceId,
       review_summary: summary,
       command_idempotency_key: idempotencyKey ?? crypto.randomUUID()
-    }), "Zapis Review");
+    }), t("Zapis Review"));
     return;
   }
   dataOrThrow(await getSupabase().rpc("complete_weekly_review_v2", {
@@ -440,7 +441,7 @@ export async function completeReviewRemote(
     review_answers: answers,
     selected_goal_ids: Array.isArray(answers.selectedGoalIds) ? answers.selectedGoalIds : [],
     command_idempotency_key: idempotencyKey ?? crypto.randomUUID()
-  }), "Zapis Review");
+  }), t("Zapis Review"));
 }
 
 export async function createProjectRemote(workspaceId: string, input: NewProjectInput, idempotencyKey: string) {
@@ -453,7 +454,7 @@ export async function createProjectRemote(workspaceId: string, input: NewProject
     first_work_item_description: input.firstWorkItemDescription,
     effort_budget_minutes: input.effortBudgetMinutes ?? null,
     command_idempotency_key: idempotencyKey
-  }), "Utworzenie projektu");
+  }), t("Utworzenie projektu"));
   return projectId as unknown as string;
 }
 
@@ -472,11 +473,11 @@ export async function createGoalRemote(workspaceId: string, goalId: string, acti
     goal_criteria: criteria,
     command_idempotency_key: idempotencyKey,
     ...(materialLinks.length ? { goal_material_links: materialLinks } : {})
-  }), "Utworzenie grupy");
+  }), t("Utworzenie grupy"));
 }
 
 export async function updateGoalRemote(goalId: string, expectedVersion: number, changes: { groupType?: "category" | "task"; title?: string; outcome?: string; areaId?: string | null; priority?: "low" | "normal" | "high"; targetDate?: string | null; criteria?: Array<{ id: string; title: string; completed: boolean }> }) {
-  dataOrThrow(await getSupabase().rpc("update_goal_details_checked", { target_goal_id: goalId, expected_version: expectedVersion, goal_changes: changes, command_idempotency_key: crypto.randomUUID() }), "Edycja grupy");
+  dataOrThrow(await getSupabase().rpc("update_goal_details_checked", { target_goal_id: goalId, expected_version: expectedVersion, goal_changes: changes, command_idempotency_key: crypto.randomUUID() }), t("Edycja grupy"));
 }
 
 export async function createActionRemote(workspaceId: string, id: string, input: NewActionInput, materialLinks: Array<{ id: string; knowledgeItemId: string }> = []) {
@@ -491,7 +492,7 @@ export async function createActionRemote(workspaceId: string, id: string, input:
     action_pinned_to_today: input.pinnedToToday ?? false,
     command_idempotency_key: id,
     ...(materialLinks.length ? { action_material_links: materialLinks } : {})
-  }), "Utworzenie Działania");
+  }), t("Utworzenie Działania"));
 }
 
 export async function updateActionRemote(actionId: string, expectedVersion: number, changes: { title?: string; detail?: string; scheduledFor?: string | null; pinnedToToday?: boolean; goalId?: string | null; areaId?: string | null; position?: number; checklist?: Array<{ id: string; title: string; completed: boolean }> }) {
@@ -500,7 +501,7 @@ export async function updateActionRemote(actionId: string, expectedVersion: numb
     expected_version: expectedVersion,
     action_changes: changes,
     command_idempotency_key: crypto.randomUUID()
-  }), "Edycja Działania");
+  }), t("Edycja Działania"));
 }
 
 export async function setActionStatusRemote(actionId: string, expectedVersion: number, status: ActionStatus, blocker?: string, reviewOn?: string | null) {
@@ -512,7 +513,7 @@ export async function setActionStatusRemote(actionId: string, expectedVersion: n
       target_blocker: blocker?.trim() ?? null,
       target_review_on: reviewOn,
       command_idempotency_key: crypto.randomUUID()
-    }), "Zmiana stanu Działania");
+    }), t("Zmiana stanu Działania"));
     return;
   }
   dataOrThrow(await getSupabase().rpc("set_action_status_checked", {
@@ -521,7 +522,7 @@ export async function setActionStatusRemote(actionId: string, expectedVersion: n
     target_status: status,
     target_blocker: blocker?.trim() ?? null,
     command_idempotency_key: crypto.randomUUID()
-  }), "Zmiana stanu Działania");
+  }), t("Zmiana stanu Działania"));
 }
 
 export async function undoActionCompletionRemote(input: {
@@ -543,7 +544,7 @@ export async function undoActionCompletionRemote(input: {
     restore_review_on: input.restoreReviewOn ?? null,
     restore_is_next: input.restoreIsNext,
     command_idempotency_key: input.commandId
-  }), "Cofnięcie ukończenia Działania");
+  }), t("Cofnięcie ukończenia Działania"));
 }
 
 export async function setNextActionRemote(goalId: string, actionId: string) {
@@ -551,7 +552,7 @@ export async function setNextActionRemote(goalId: string, actionId: string) {
     target_goal_id: goalId,
     target_action_id: actionId,
     command_idempotency_key: crypto.randomUUID()
-  }), "Wybór następnego Działania");
+  }), t("Wybór następnego Działania"));
 }
 
 export async function addProgressRemote(workspaceId: string, id: string, goalId: string, kind: string, content: string, actionId?: string, knowledgeItemId?: string) {
@@ -564,11 +565,11 @@ export async function addProgressRemote(workspaceId: string, id: string, goalId:
     target_action_id: actionId ?? null,
     target_knowledge_id: knowledgeItemId ?? null,
     command_idempotency_key: id
-  }), "Aktualizacja postępu");
+  }), t("Aktualizacja postępu"));
 }
 
 export async function createAreaRemote(workspaceId: string, id: string, name: string, description?: string, parentProjectId?: string, categoryIds?: string[], preset: ProjectPreset = "standard") {
-  dataOrThrow(await getSupabase().from("areas").insert({ id, workspace_id: workspaceId, category_ids: categoryIds ?? [], parent_project_id: parentProjectId ?? null, preset, name: name.trim(), description: description?.trim() ?? "" }).select("id").single(), "Utworzenie Projektu");
+  dataOrThrow(await getSupabase().from("areas").insert({ id, workspace_id: workspaceId, category_ids: categoryIds ?? [], parent_project_id: parentProjectId ?? null, preset, name: name.trim(), description: description?.trim() ?? "" }).select("id").single(), t("Utworzenie Projektu"));
 }
 
 export async function updateAreaRemote(areaId: string, changes: { name?: string; description?: string; parentProjectId?: string | null; categoryIds?: string[]; preset?: ProjectPreset }) {
@@ -578,13 +579,13 @@ export async function updateAreaRemote(areaId: string, changes: { name?: string;
   if (changes.categoryIds !== undefined) payload.category_ids = changes.categoryIds;
   if (changes.parentProjectId !== undefined) payload.parent_project_id = changes.parentProjectId || null;
   if (changes.preset !== undefined) payload.preset = changes.preset;
-  dataOrThrow(await getSupabase().from("areas").update(payload).eq("id", areaId).select("id").single(), "Edycja Projektu");
+  dataOrThrow(await getSupabase().from("areas").update(payload).eq("id", areaId).select("id").single(), t("Edycja Projektu"));
 }
 
 export async function createGoalTemplateRemote(workspaceId: string, id: string, name: string, kind: GoalKind, defaultActions?: Array<{ title: string; detail?: string }>) {
   dataOrThrow(await getSupabase().from("goal_templates").insert({
     id, workspace_id: workspaceId, name: name.trim(), kind, default_actions: defaultActions ?? [], is_system: false
-  }).select("id").single(), "Utworzenie szablonu grupy");
+  }).select("id").single(), t("Utworzenie szablonu grupy"));
 }
 
 export async function updateGoalTemplateRemote(templateId: string, changes: { name?: string; kind?: GoalKind; defaultActions?: Array<{ title: string; detail?: string }> }) {
@@ -592,11 +593,11 @@ export async function updateGoalTemplateRemote(templateId: string, changes: { na
   if (changes.name !== undefined) payload.name = changes.name.trim();
   if (changes.kind !== undefined) payload.kind = changes.kind;
   if (changes.defaultActions !== undefined) payload.default_actions = changes.defaultActions;
-  dataOrThrow(await getSupabase().from("goal_templates").update(payload).eq("id", templateId).eq("is_system", false).select("id").single(), "Edycja szablonu grupy");
+  dataOrThrow(await getSupabase().from("goal_templates").update(payload).eq("id", templateId).eq("is_system", false).select("id").single(), t("Edycja szablonu grupy"));
 }
 
 export async function setGoalStatusRemote(goalId: string, status: "active" | "paused" | "achieved" | "abandoned", reason: string | undefined, progressId: string, progressContent: string) {
-  dataOrThrow(await getSupabase().rpc("set_goal_outcome_status", { target_goal_id: goalId, target_status: status, change_reason: reason ?? null, target_progress_id: progressId, target_progress_content: progressContent, command_idempotency_key: crypto.randomUUID() }), "Zmiana stanu grupy");
+  dataOrThrow(await getSupabase().rpc("set_goal_outcome_status", { target_goal_id: goalId, target_status: status, change_reason: reason ?? null, target_progress_id: progressId, target_progress_content: progressContent, command_idempotency_key: crypto.randomUUID() }), t("Zmiana stanu grupy"));
 }
 
 export async function setGoalVisibilityRemote(goalId: string, visibility: "active" | "archived" | "trashed") {
@@ -604,15 +605,15 @@ export async function setGoalVisibilityRemote(goalId: string, visibility: "activ
     target_goal_id: goalId,
     target_visibility: visibility,
     command_idempotency_key: crypto.randomUUID()
-  }), "Zmiana widoczności grupy");
+  }), t("Zmiana widoczności grupy"));
 }
 
 export async function setAreaVisibilityRemote(areaId: string, visibility: "active" | "archived" | "trashed") {
-  dataOrThrow(await getSupabase().from("areas").update({ archived_at: visibility === "archived" ? new Date().toISOString() : null, trashed_at: visibility === "trashed" ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", areaId).select("id").single(), "Zmiana widoczności Projektu");
+  dataOrThrow(await getSupabase().from("areas").update({ archived_at: visibility === "archived" ? new Date().toISOString() : null, trashed_at: visibility === "trashed" ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", areaId).select("id").single(), t("Zmiana widoczności Projektu"));
 }
 
 export async function setGoalTemplateVisibilityRemote(templateId: string, visibility: "active" | "archived" | "trashed") {
-  dataOrThrow(await getSupabase().from("goal_templates").update({ archived_at: visibility === "archived" ? new Date().toISOString() : null, trashed_at: visibility === "trashed" ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", templateId).eq("is_system", false).select("id").single(), "Zmiana widoczności szablonu");
+  dataOrThrow(await getSupabase().from("goal_templates").update({ archived_at: visibility === "archived" ? new Date().toISOString() : null, trashed_at: visibility === "trashed" ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", templateId).eq("is_system", false).select("id").single(), t("Zmiana widoczności szablonu"));
 }
 
 export async function setRecurringStatusRemote(templateId: string, status: "active" | "paused" | "archived") {
@@ -620,7 +621,7 @@ export async function setRecurringStatusRemote(templateId: string, status: "acti
     target_template_id: templateId,
     target_status: status,
     command_idempotency_key: crypto.randomUUID()
-  }), "Zmiana stanu serii");
+  }), t("Zmiana stanu serii"));
 }
 
 export async function createRecurringTemplateRemote(workspaceId: string, template: RecurringActionTemplate) {
@@ -633,7 +634,7 @@ export async function createRecurringTemplateRemote(workspaceId: string, templat
       rule: template.rule, missedPolicy: template.missedPolicy, checklist: template.checklist
     },
     command_idempotency_key: crypto.randomUUID()
-  }), "Utworzenie serii cyklicznej");
+  }), t("Utworzenie serii cyklicznej"));
 }
 
 export async function updateRecurringTemplateRemote(templateId: string, changes: Partial<NewRecurringActionInput>, updateFutureActions: boolean, effectiveFrom: string) {
@@ -653,7 +654,7 @@ export async function updateRecurringTemplateRemote(templateId: string, changes:
     update_future_actions: updateFutureActions,
     effective_from: effectiveFrom,
     command_idempotency_key: crypto.randomUUID()
-  }), "Edycja serii cyklicznej");
+  }), t("Edycja serii cyklicznej"));
 }
 
 export async function materializeRecurringOccurrenceRemote(workspaceId: string, templateId: string, actionId: string, occurrenceDate: string, idempotencyKey: string) {
@@ -663,7 +664,7 @@ export async function materializeRecurringOccurrenceRemote(workspaceId: string, 
     target_action_id: actionId,
     target_occurrence_date: occurrenceDate,
     command_idempotency_key: idempotencyKey
-  }), "Utworzenie wystąpienia cyklicznego");
+  }), t("Utworzenie wystąpienia cyklicznego"));
 }
 
 export async function linkKnowledgeRemote(workspaceId: string, id: string, knowledgeItemId: string, target: { targetKnowledgeItemId?: string; areaId?: string; goalId?: string; actionId?: string; recurringTemplateId?: string }, meaning: string) {
@@ -672,12 +673,12 @@ export async function linkKnowledgeRemote(workspaceId: string, id: string, knowl
     target_knowledge_entity_id: target.targetKnowledgeItemId ?? null,
     area_id: target.areaId ?? null, goal_id: target.goalId ?? null, action_id: target.actionId ?? null,
     recurring_template_id: target.recurringTemplateId ?? null, meaning
-  }).select("id").single(), "Powiązanie Wiedzy");
+  }).select("id").single(), t("Powiązanie Wiedzy"));
 }
 
 export async function unlinkKnowledgeRemote(linkId: string) {
   const result = await getSupabase().from("knowledge_links").delete().eq("id", linkId);
-  if (result.error) throw new Error(`Odłączenie Wiedzy: ${result.error.message}`);
+  if (result.error) throw new Error(t("Odłączenie Wiedzy: {0}", result.error.message));
 }
 
 export async function createKnowledgeRemote(workspaceId: string, id: string, input: CreateKnowledgeInput, relations: Array<KnowledgeRelationInput & { id: string }>) {
@@ -695,7 +696,7 @@ export async function createKnowledgeRemote(workspaceId: string, id: string, inp
     knowledge_resource_format: input.resourceFormat ?? null,
     knowledge_resource_author: input.resourceAuthor ?? null,
     knowledge_reading_status: input.readingStatus ?? null
-  }), "Utworzenie elementu Wiedzy");
+  }), t("Utworzenie elementu Wiedzy"));
 }
 
 export async function recordActionResultRemote(workspaceId: string, actionId: string, result: ActionResultInput, knowledgeId: string, linkId: string, progressId?: string) {
@@ -707,7 +708,7 @@ export async function recordActionResultRemote(workspaceId: string, actionId: st
     target_link_id: linkId,
     target_progress_id: progressId ?? null,
     command_idempotency_key: linkId
-  }), "Zapis rezultatu Działania");
+  }), t("Zapis rezultatu Działania"));
 }
 
 export async function updateKnowledgeRemote(knowledgeId: string, expectedVersion: number, changes: import("../domain/readingProgress").ReadingChanges & { kind?: KnowledgeKind; title?: string; detail?: string; sourceUrl?: string | null; resourceFormat?: "book" | null; resourceAuthor?: string | null; readingStatus?: import("../domain/types").ReadingStatus | null }, goalLinks?: Array<{ id: string; goalId: string }>) {
@@ -717,7 +718,7 @@ export async function updateKnowledgeRemote(knowledgeId: string, expectedVersion
     knowledge_changes: changes,
     goal_links: goalLinks,
     command_idempotency_key: crypto.randomUUID()
-  }), "Edycja Wiedzy");
+  }), t("Edycja Wiedzy"));
 }
 
 export async function triageInboxIntentRemote(workspaceId: string, inboxItemId: string, intent: InboxTriageIntent, idempotencyKey: string) {
@@ -726,7 +727,7 @@ export async function triageInboxIntentRemote(workspaceId: string, inboxItemId: 
     target_inbox_item_id: inboxItemId,
     target_intent: intent,
     command_idempotency_key: idempotencyKey
-  }), "Przetworzenie Inboxu");
+  }), t("Przetworzenie Inboxu"));
 }
 
 export async function createLearningGoalRemote(workspaceId: string, input: NewLearningGoalInput, idempotencyKey: string) {
@@ -736,27 +737,27 @@ export async function createLearningGoalRemote(workspaceId: string, input: NewLe
     goal_criterion: input.criterion,
     skill_title: input.skill,
     command_idempotency_key: idempotencyKey
-  }), "Utworzenie Learning Goal");
+  }), t("Utworzenie Learning Goal"));
 }
 
 export async function setEntityVisibilityRemote(entityId: string, visibility: "active" | "archived" | "trashed") {
-  dataOrThrow(await getSupabase().rpc("set_entity_visibility", { target_entity_id: entityId, target_visibility: visibility, command_idempotency_key: crypto.randomUUID() }), "Zmiana widoczności");
+  dataOrThrow(await getSupabase().rpc("set_entity_visibility", { target_entity_id: entityId, target_visibility: visibility, command_idempotency_key: crypto.randomUUID() }), t("Zmiana widoczności"));
 }
 
 export async function setInboxStatusRemote(id: string, status: InboxItem["status"], snoozedUntil?: string) {
-  dataOrThrow(await getSupabase().rpc("set_inbox_item_status", { target_inbox_item_id: id, target_status: status, target_snoozed_until: snoozedUntil ?? null, command_idempotency_key: crypto.randomUUID() }), "Zmiana statusu Inbox Itemu");
+  dataOrThrow(await getSupabase().rpc("set_inbox_item_status", { target_inbox_item_id: id, target_status: status, target_snoozed_until: snoozedUntil ?? null, command_idempotency_key: crypto.randomUUID() }), t("Zmiana statusu Inbox Itemu"));
 }
 
 export async function releaseDueInboxItemsRemote(workspaceId: string) {
-  dataOrThrow(await getSupabase().rpc("release_due_inbox_items", { target_workspace_id: workspaceId, command_idempotency_key: crypto.randomUUID() }), "Przywrócenie odłożonych elementów Inboxu");
+  dataOrThrow(await getSupabase().rpc("release_due_inbox_items", { target_workspace_id: workspaceId, command_idempotency_key: crypto.randomUUID() }), t("Przywrócenie odłożonych elementów Inboxu"));
 }
 
 export async function setCommitmentStatusRemote(projectId: string, status: "active" | "paused" | "released" | "fulfilled") {
-  dataOrThrow(await getSupabase().rpc("set_commitment_status", { target_project_id: projectId, target_status: status, command_idempotency_key: crypto.randomUUID() }), "Zmiana Commitmentu");
+  dataOrThrow(await getSupabase().rpc("set_commitment_status", { target_project_id: projectId, target_status: status, command_idempotency_key: crypto.randomUUID() }), t("Zmiana Commitmentu"));
 }
 
 export async function setLearningGoalStatusRemote(goalId: string, status: "draft" | "shaped" | "achieved" | "abandoned", reason?: string) {
-  dataOrThrow(await getSupabase().rpc("set_learning_goal_status", { target_goal_id: goalId, target_status: status, change_reason: reason ?? null, command_idempotency_key: crypto.randomUUID() }), "Zmiana Learning Goalu");
+  dataOrThrow(await getSupabase().rpc("set_learning_goal_status", { target_goal_id: goalId, target_status: status, change_reason: reason ?? null, command_idempotency_key: crypto.randomUUID() }), t("Zmiana Learning Goalu"));
 }
 
 const exportTables = [
@@ -772,11 +773,11 @@ const exportTables = [
 export async function exportWorkspaceRemote(workspaceId: string) {
   const client = getSupabase();
   const workspaceResult = await client.from("workspaces").select("*").eq("id", workspaceId).single();
-  const workspace = dataOrThrow(workspaceResult, "Eksport przestrzeni pracy");
+  const workspace = dataOrThrow(workspaceResult, t("Eksport przestrzeni pracy"));
   const results = await Promise.all(exportTables.map(async (table) => {
     const result = await client.from(table).select(table === "return_reminders" ? "workspace_id,user_id,enabled,weekdays,local_time,timezone,destination,updated_at" : "*").eq("workspace_id", workspaceId);
     if (["saved_action_views", "return_reminders"].includes(table) && ["42P01", "PGRST205"].includes(result.error?.code ?? "")) return [table, []] as const;
-    return [table, dataOrThrow(result, `Eksport ${table}`)] as const;
+    return [table, dataOrThrow(result, t("Eksport {0}", table))] as const;
   }));
   return {
     format: "developer-command-center/export",
@@ -788,8 +789,8 @@ export async function exportWorkspaceRemote(workspaceId: string) {
 }
 
 export async function saveProjectCategoryRemote(workspaceId: string, id: string, name: string, color: string, defaultPreset?: ProjectPreset) {
-  dataOrThrow(await getSupabase().from("project_categories").upsert({ id, workspace_id: workspaceId, name: name.trim(), color, default_preset: defaultPreset ?? null }).select("id").single(), "Zapis kategorii");
+  dataOrThrow(await getSupabase().from("project_categories").upsert({ id, workspace_id: workspaceId, name: name.trim(), color, default_preset: defaultPreset ?? null }).select("id").single(), t("Zapis kategorii"));
 }
 export async function deleteProjectCategoryRemote(id: string) {
-  dataOrThrow(await getSupabase().from("project_categories").delete().eq("id", id).select("id").single(), "Usunięcie kategorii");
+  dataOrThrow(await getSupabase().from("project_categories").delete().eq("id", id).select("id").single(), t("Usunięcie kategorii"));
 }

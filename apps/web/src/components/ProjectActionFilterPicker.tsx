@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { ActionFilterControl } from "./ActionFilterControl";
@@ -12,7 +13,7 @@ export function ProjectActionFilterPicker<Value extends string>({ value, label, 
   onChange: (value: Value) => void;
 }) {
   const [open, setOpen] = useState(false);
-  return <ActionFilterControl label={label} ariaLabel={`Filtruj Działania. Wybrano: ${label}`} active={active} open={open} onOpenChange={setOpen}>
+  return <ActionFilterControl label={label} ariaLabel={t("Filtruj Działania. Wybrano: {0}", label)} active={active} open={open} onOpenChange={setOpen}>
     {groups.map((group) => <div className="action-filter-group" role={group.label ? "group" : undefined} aria-label={group.label} key={group.label ?? group.options[0]?.value}>
       {group.label ? <h3>{group.label}</h3> : null}
       <div className="action-filter-options">

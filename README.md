@@ -1,101 +1,83 @@
 # Developer Command Center
 
-Responsywna PWA prowadząca pracę i naukę przez pętlę:
+**A personal workspace for managing projects and learning.** Capture an idea or link, turn it into a concrete next step, and keep resources, decisions, and outcomes with the project they belong to. When you return to your work, you can see what you've already done and what to do next.
 
-`Capture → Project/Goal → Action → Progress → Review`
+[Run the demo locally](#demo-no-account-required) · [Explore features](#what-you-can-do) · [See the tech stack](#tech-stack)
 
-Interfejs jest oparty na dokumentacji w `CONTEXT.md` oraz makietach w
-`docs/design`. Docelowym backendem aplikacji jest zarządzany Supabase SaaS:
-PostgreSQL, Auth i Data API działają w projekcie Supabase, a przeglądarka łączy
-się z nimi przy użyciu publicznego klucza chronionego przez RLS. Odseparowany
-tryb demo pozostaje dostępny wyłącznie po jawnym włączeniu.
+![Project view in demo mode, showing the action list alongside active groups and recent resources from the library.](docs/audits/2026-11-26-ui-ux/screenshots/06-projekt-szczegoly-desktop.jpg)
 
-Rdzeń obejmuje szybki Capture i typowany triage Skrzynki, Projekty, Cele,
-otwarte Działania, postęp, Rutyny, Knowledge (Note, Resource, Decision,
-Artifact, Investigation), odwracalne Archive/Trash oraz weekly Review.
-Focus i Checkpoint pozostają danymi historycznymi: można je otworzyć w trybie
-read-only i wyeksportować, ale aktywny produkt nie tworzy nowych sesji.
+[Home on desktop](docs/audits/2026-11-26-ui-ux/screenshots/01-start-desktop.jpg) · [Book and notes on mobile](docs/audits/2026-11-26-ui-ux/screenshots/40-ksiazka-mobile.jpg)
 
-Ekran `Podsumowanie tygodnia` zawiera opcjonalny, uruchamiany ręcznie Przegląd
-Celów z AI. W trybie demo jest to deterministyczna symulacja, a w Supabase
-bezpieczna funkcja Edge korzystająca z OpenAI API lub NVIDIA API/NIM. Model
-ma wyłącznie ograniczony kontekst aktywnych Celów i nie może wykonywać zmian.
+## What you can do
 
-## Uruchomienie z Supabase SaaS
+| Feature | How it helps |
+| --- | --- |
+| **Quick Capture and Inbox** | Save text or a link in a single field. Come back later to turn it into an action, an action group, or a library entry. You can also defer or dismiss it. |
+| **Projects and Action Groups** | Keep related actions and knowledge together in a project. Use a category for ongoing topics like performance, or a parent task for work with a specific outcome. |
+| **Home and Actions** | See what’s planned for today, what’s overdue, and what you opened recently. Schedule an action, pin it to Home, record a blocker, or log the result when you finish. |
+| **Knowledge and Reading Room** | Link notes, resources, decisions, outcomes, and investigations to projects and actions. Use the Reading Room project view to track a book’s reading status and keep notes linked to the source. |
+| **Routines** | Schedule recurring work. Each occurrence becomes its own action, so you can complete or reschedule it independently of the series. |
+| **Weekly Review and Planning** | Review results, blockers, and progress. Plan upcoming actions, save a weekly review, and revisit past weeks. Export a saved review to Markdown. |
 
-Wymagania: Node.js 24 i pnpm 10. Nie jest potrzebny lokalny Docker ani lokalny
-stos Supabase.
+The app has a Polish interface on desktop and mobile. You can install it as a progressive web app (PWA), search across projects, actions, and resources, restore items from Archive or Trash, and export your workspace data as JSON. With Web Push configured, you can opt in to reminders to return to your work.
 
-1. Utwórz zarządzany projekt Supabase i zastosuj migracje zgodnie z
-   `docs/deployment/managed-supabase.md`.
-2. Skopiuj `apps/web/.env.example` do `apps/web/.env.local`.
-3. Wklej Project URL oraz **publishable key** z panelu Supabase.
-4. Uruchom aplikację:
+### Optional AI assistance
 
-```bash
-pnpm install
-pnpm dev
-```
+The **Inbox Assistant** suggests what to do with a selected entry. You can accept, edit, or dismiss the suggestion. **AI Review** looks at progress across active action groups and suggests next steps. You start both features manually. In Supabase mode, server-side functions send the configured provider only the context needed to generate a response. The demo simulates responses locally.
 
-Aplikacja jest domyślnie dostępna pod `http://localhost:5173`. Produkcyjny tryb
-Supabase nie przechodzi po cichu na dane lokalne: brak lub niepoprawna
-konfiguracja wyświetla błąd. Secret key i legacy `service_role` nie mogą być
-umieszczone w zmiennych `VITE_*`.
+If you use your own assistant, you can choose the sources and copy context from a project, action group, or action as Markdown or JSON.
 
-## Migracje zarządzanego projektu
+## Tech stack
 
-Schemat znajduje się w `supabase/migrations`. Zawiera izolację Workspace przez
-RLS, bieżący model Project–Goal–Action, paginowane RPC z kursorem
-`(sort_value, id)`, read-only dostęp do historycznego Focus oraz pełny eksport
-historycznych tabel. Funkcje odczytu są `security invoker` i mają jawne
-`REVOKE`/`GRANT EXECUTE TO authenticated`.
+| Layer | Technologies and their roles |
+| --- | --- |
+| **Frontend** | React 19 and TypeScript for the app, Vite 8 for development and builds, React Router for navigation, TanStack Query for fetching and caching data, and Tailwind CSS 4 and CSS for styling. |
+| **PWA and local data** | `vite-plugin-pwa` and Workbox generate the manifest and service worker. Demo mode stores data in the browser using IndexedDB. Web Push delivers reminders in Supabase mode. |
+| **Backend** | Managed Supabase provides authentication, PostgreSQL, the Data API, and RPC functions. Row-level security (RLS) policies isolate workspace data. |
+| **Server-side functions** | Supabase Edge Functions (Deno) use the OpenAI API or NVIDIA API/NIM for AI Review and Inbox suggestions. Edge Functions also send Web Push reminders. |
+| **Testing and deployment** | A pnpm workspace organizes the repository. ESLint, Vitest, and Testing Library cover linting and tests, with PGlite for isolated migration and RLS tests. GitHub Actions runs quality checks, and Vercel hosts the frontend. |
+
+The browser connects to Supabase using a publishable key and the user’s session. AI provider keys are stored as Edge Function secrets.
+
+## Run locally
+
+You’ll need **Node.js 24** and **pnpm 10**. Run the commands from the repository root.
+
+### Demo (no account required)
 
 ```bash
-pnpm supabase:link --project-ref <project-ref>
-pnpm supabase:migrations
-pnpm supabase:plan
-pnpm supabase:deploy
-pnpm supabase:lint:remote
+pnpm install --frozen-lockfile
+VITE_DATA_BACKEND=demo pnpm dev
 ```
 
-Po konfiguracji sekretów OpenAI funkcje AI wdraża się osobno zgodnie z sekcją
-„Funkcje AI” w `docs/deployment/managed-supabase.md`. Klucz OpenAI ani secret
-key Supabase nie mogą trafić do aplikacji webowej.
+Open [localhost:5173](http://localhost:5173). The demo includes sample data and runs without a Supabase account, Docker, or AI provider keys.
 
-Pierwsze trzy komendy przed wdrożeniem są obowiązkową kontrolą. Produkcję można
-wdrażać ręcznie przez workflow `Wdrożenie migracji Supabase`, po wcześniejszym
-sprawdzeniu tych samych migracji na `staging`.
+### Supabase mode
 
-Frontend PWA można wdrażać automatycznie na Vercel po każdym pushu do `main`.
-Konfigurację prywatnego, jednoosobowego wdrożenia opisuje
-[`docs/deployment/vercel.md`](docs/deployment/vercel.md).
+1. Set up a Supabase project, apply the migrations, and create a user account. Follow the [Supabase setup guide](docs/deployment/managed-supabase.md).
+2. Copy [`apps/web/.env.example`](apps/web/.env.example) to `apps/web/.env.local`. Set `VITE_DATA_BACKEND=supabase`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` for your project. Use only public configuration in `VITE_*` variables.
+3. Run `pnpm install --frozen-lockfile` and `pnpm dev`, then sign in to the app.
 
-## Kontrole jakości
+## Quality checks
 
 ```bash
 pnpm lint
 pnpm typecheck
-pnpm test
 pnpm test:coverage
 VITE_DATA_BACKEND=demo pnpm build
-pnpm check:bundle
+pnpm performance:audit-ui
+pnpm performance:report -- --baseline docs/performance/plan-06-baseline.json
 ```
 
-Suita obejmuje przepływy użytkownika, Store i jego rollbacki, uwierzytelnianie,
-mapowanie repozytorium Supabase oraz migracje PostgreSQL z politykami RLS.
-Testy bazy korzystają z izolowanego PostgreSQL/PGlite, więc nie zapisują niczego
-w zarządzanym projekcie i nie wymagają pełnego lokalnego Supabase.
+Run `pnpm test` to skip the coverage report. Migration and RLS tests use a local PGlite instance. The checks are defined in the [CI workflow](.github/workflows/ci.yml).
 
-## Struktura
+## Repository layout
 
-```text
-apps/web/                 React + TypeScript + Vite PWA
-  src/app/                routing i stan aplikacji
-  src/components/         shell, komponenty produktowe i UI
-  src/domain/             typy domenowe
-  src/pages/              Start, Inbox, Projects, Goals, Knowledge, Review, history
-supabase/
-  migrations/             wersjonowany schemat PostgreSQL i RLS
-  tests/                  izolowane testy migracji/RLS
-docs/                     architektura, ADR-y, design system i instrukcja wdrożenia
-```
+| Directory | Contents |
+| --- | --- |
+| [`apps/web`](apps/web) | PWA frontend, views, domain logic, and data repositories. |
+| [`packages/ai-context`](packages/ai-context) | Shared types and logic for assembling context for a project, action group, or action. |
+| [`supabase`](supabase) | PostgreSQL migrations, access policy tests, and Edge Functions. |
+| [`docs`](docs) | Architecture decisions, UI documentation, audits, and deployment guides. |
+
+[Product model](CONTEXT.md) · [Architecture decisions](docs/adr) · [Deploy to Vercel](docs/deployment/vercel.md) · [Set up reminders](docs/deployment/return-reminders.md) · [Security policy](SECURITY.md)

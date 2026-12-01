@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import type { ReactNode, KeyboardEvent } from "react";
 
 export function KnowledgeNoteFields({
@@ -32,14 +33,14 @@ export function KnowledgeNoteFields({
 
   return <div className="knowledge-note-fields">
     <label className="knowledge-note-content-label" htmlFor={`${idPrefix}-content`}>
-      <span className="sr-only">Treść notatki</span>
-      <textarea id={`${idPrefix}-content`} required rows={5} placeholder="Zapisz myśl…" value={content} disabled={disabled} onChange={(event) => onContentChange(event.target.value)} onKeyDown={handleKeyDown} />
+      <span className="sr-only">{t("Treść notatki")}</span>
+      <textarea id={`${idPrefix}-content`} required rows={5} placeholder={t("Zapisz myśl…")} value={content} disabled={disabled} onChange={(event) => onContentChange(event.target.value)} onKeyDown={handleKeyDown} />
     </label>
     {context && !contextInDetails ? <p className="knowledge-note-context">{context}</p> : null}
     <details className="knowledge-note-more">
-      <summary><span>{detailsLabel ?? <>Więcej <span className="optional-label">opcjonalnie</span></>}{context && contextInDetails ? <small className="knowledge-note-context">{context}</small> : null}</span></summary>
+      <summary><span>{detailsLabel ?? <>{t("Więcej")}{" "}<span className="optional-label">{t("opcjonalnie")}</span></>}{context && contextInDetails ? <small className="knowledge-note-context">{context}</small> : null}</span></summary>
       <div className="knowledge-note-more-fields">
-        <label className="field-label" htmlFor={`${idPrefix}-title`}>Tytuł <span className="optional-label">opcjonalnie</span></label>
+        <label className="field-label" htmlFor={`${idPrefix}-title`}>{t("Tytuł")}{" "}<span className="optional-label">{t("opcjonalnie")}</span></label>
         <input id={`${idPrefix}-title`} value={title} disabled={disabled} onChange={(event) => onTitleChange(event.target.value)} />
         {children}
       </div>

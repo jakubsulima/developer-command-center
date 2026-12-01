@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 export const WORKSPACE_FRESHNESS_THRESHOLD_MS = 30_000;
 
 export type WorkspaceFreshnessStatus = "idle" | "refreshing" | "success" | "error";
@@ -69,7 +70,7 @@ export class WorkspaceDataFreshness {
       return value;
     }).catch((error: unknown) => {
       if (generation === this.generation) {
-        this.state = { ...this.state, status: "error", error: error instanceof Error ? error.message : "Nie udało się odświeżyć danych." };
+        this.state = { ...this.state, status: "error", error: error instanceof Error ? error.message : t("Nie udało się odświeżyć danych.") };
         this.onChange?.(this.state);
       }
       throw error;

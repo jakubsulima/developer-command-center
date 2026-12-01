@@ -1,3 +1,4 @@
+import { locale, t } from "../i18n/language";
 import { compareRecommendedActions, blockerTiming } from "./actionRecommendation";
 import type { AppState, GoalAction, Project } from "./types";
 import { isActionInTodayProjection, isVisibleWorkspaceAction, localDateForTimeZone } from "./activity";
@@ -27,7 +28,7 @@ export interface ProjectSignal {
 }
 
 function formatSignalDate(value: string) {
-  return new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "short", timeZone: "UTC" })
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" })
     .format(new Date(`${value}T12:00:00.000Z`));
 }
 
@@ -40,7 +41,7 @@ function compareActions(left: GoalAction, right: GoalAction) {
 }
 
 function statusDescription(action: GoalAction) {
-  return action.status === "testing" ? "Do sprawdzenia" : actionStatusLabels[action.status];
+  return action.status === "testing" ? t("Do sprawdzenia") : actionStatusLabels[action.status];
 }
 
 /**
@@ -77,8 +78,8 @@ export function projectSignal(state: AppState, projectId: string, now = new Date
     return {
       kind,
       actionId: action?.id,
-      title: action?.title ?? (currentGoals.length ? "Dodaj następne Działanie" : "Utwórz pierwszą grupę działań"),
-      description: goalTitle ? `${description} Grupa: ${goalTitle}.` : description,
+      title: action?.title ?? (currentGoals.length ? t("Dodaj następne Działanie") : t("Utwórz pierwszą grupę działań")),
+      description: goalTitle ? t("{0} Grupa: {1}.", description, goalTitle) : description,
       label,
       statusLabel: action ? statusDescription(action) : undefined,
       scheduledFor: action?.scheduledFor,
@@ -88,43 +89,43 @@ export function projectSignal(state: AppState, projectId: string, now = new Date
 
   const blocked = blockedActions.filter((action) => blockerTiming(action, today) === "due").sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!))[0];
   if (blocked) {
-    const reason = blocked.blocker?.trim() || "To Działanie czeka na odblokowanie.";
-    const review = blocked.reviewOn ? ` Wróć do niego ${formatSignalDate(blocked.reviewOn)}.` : "";
-    return signal("blocked", blocked, "Do odblokowania", `${reason}${review}`);
+    const reason = blocked.blocker?.trim() || t("To Działanie czeka na odblokowanie.");
+    const review = blocked.reviewOn ? t(" Wróć do niego {0}.", formatSignalDate(blocked.reviewOn)) : "";
+    return signal("blocked", blocked, t("Do odblokowania"), `${reason}${review}`);
   }
 
   const overdue = overdueActions[0];
-  if (overdue) return signal("overdue", overdue, "Wymaga decyzji", `${statusDescription(overdue)} · termin minął ${formatSignalDate(overdue.scheduledFor!)}.`);
+  if (overdue) return signal("overdue", overdue, t("Wymaga decyzji"), t("{0} · termin minął {1}.", statusDescription(overdue), formatSignalDate(overdue.scheduledFor!)));
 
   const todayAction = todayActions[0];
   if (todayAction) {
-    const stateLabel = todayAction.status === "testing" ? "Do sprawdzenia" : statusDescription(todayAction);
-    return signal("today", todayAction, "Na dziś", `${stateLabel}${todayAction.scheduledFor ? ` · termin: ${formatSignalDate(todayAction.scheduledFor)}.` : " · przypięte na dziś."}`);
+    const stateLabel = todayAction.status === "testing" ? t("Do sprawdzenia") : statusDescription(todayAction);
+    return signal("today", todayAction, t("Na dziś"), `${stateLabel}${todayAction.scheduledFor ? t(" · termin: {0}.", formatSignalDate(todayAction.scheduledFor)) : t(" · przypięte na dziś.")}`);
   }
 
   const next = [...actions].sort((a,b) => compareRecommendedActions(a,b,priorityGoalIds)).find((action) => action.isNext && ["ready", "in_progress"].includes(action.status) && (!action.scheduledFor || action.scheduledFor <= today));
   if (next) {
-    const timing = next.scheduledFor && next.scheduledFor > today ? ` · zaplanowane na ${formatSignalDate(next.scheduledFor)}.` : ".";
-    return signal("next", next, "Następny krok", `${statusDescription(next)}${timing}`);
+    const timing = next.scheduledFor && next.scheduledFor > today ? t(" · zaplanowane na {0}.", formatSignalDate(next.scheduledFor)) : ".";
+    return signal("next", next, t("Następny krok"), `${statusDescription(next)}${timing}`);
   }
 
   const available = actions.find((action) => ["ready", "in_progress"].includes(action.status) && !action.scheduledFor);
-  if (available) return signal("available", available, "Możesz zrobić teraz", `${statusDescription(available)} · bez wyznaczonego terminu.`);
+  if (available) return signal("available", available, t("Możesz zrobić teraz"), t("{0} · bez wyznaczonego terminu.", statusDescription(available)));
 
   const testing = actions.find((action) => action.status === "testing" && (!action.scheduledFor || action.scheduledFor <= today));
   if (testing) {
-    const timing = testing.scheduledFor ? ` · termin: ${formatSignalDate(testing.scheduledFor)}.` : ".";
-    return signal("testing", testing, "Do sprawdzenia", `${statusDescription(testing)}${timing}`);
+    const timing = testing.scheduledFor ? t(" · termin: {0}.", formatSignalDate(testing.scheduledFor)) : ".";
+    return signal("testing", testing, t("Do sprawdzenia"), `${statusDescription(testing)}${timing}`);
   }
 
   const undatedBlocked = blockedActions.find((action) => blockerTiming(action, today) === "undated");
-  if (undatedBlocked) return signal("blocked", undatedBlocked, "Ustal termin powrotu", undatedBlocked.blocker ?? "Ustal, kiedy wrócić do blokady.");
+  if (undatedBlocked) return signal("blocked", undatedBlocked, t("Ustal termin powrotu"), undatedBlocked.blocker ?? t("Ustal, kiedy wrócić do blokady."));
 
   const scheduled = actions.find((action) => action.status !== "blocked" && Boolean(action.scheduledFor && action.scheduledFor > today));
-  if (scheduled) return signal("scheduled", scheduled, `Najbliższy termin ${formatSignalDate(scheduled.scheduledFor!)}`, `${statusDescription(scheduled)} · zaplanowane na ${formatSignalDate(scheduled.scheduledFor!)}.`);
+  if (scheduled) return signal("scheduled", scheduled, t("Najbliższy termin {0}", formatSignalDate(scheduled.scheduledFor!)), t("{0} · zaplanowane na {1}.", statusDescription(scheduled), formatSignalDate(scheduled.scheduledFor!)));
 
   const futureBlocked = blockedActions.filter((action) => blockerTiming(action, today) === "future").sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!))[0];
-  if (futureBlocked) return signal("scheduled", futureBlocked, `Powrót ${formatSignalDate(futureBlocked.reviewOn!)}`, futureBlocked.blocker ?? "Blokada została odłożona.");
+  if (futureBlocked) return signal("scheduled", futureBlocked, t("Powrót {0}", formatSignalDate(futureBlocked.reviewOn!)), futureBlocked.blocker ?? t("Blokada została odłożona."));
 
   if (normalizeProjectPreset(project.preset) === "reading") {
     const emptyState = projectPresets.reading.emptyState;
@@ -132,14 +133,14 @@ export function projectSignal(state: AppState, projectId: string, now = new Date
       kind: "empty",
       title: emptyState.title,
       description: emptyState.description,
-      label: "Bez zaplanowanej pracy",
+      label: t("Bez zaplanowanej pracy"),
       counts
     };
   }
 
   const emptyState = projectPresets.standard.emptyState;
-  return signal("empty", undefined, currentGoals.length ? "Brak następnego kroku" : "Brak pierwszej grupy", currentGoals.length
-    ? `Masz ${currentGoals.length} ${currentGoals.length === 1 ? "bieżącą grupę działań" : "bieżące grupy działań"}, ale żadna nie ma otwartego Działania.`
+  return signal("empty", undefined, currentGoals.length ? t("Brak następnego kroku") : t("Brak pierwszej grupy"), currentGoals.length
+    ? t("Masz {0} {1}, ale żadna nie ma otwartego Działania.", currentGoals.length, currentGoals.length === 1 ? t("bieżącą grupę działań") : t("bieżące grupy działań"))
     : emptyState.description);
 }
 

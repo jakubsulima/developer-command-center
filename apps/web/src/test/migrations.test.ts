@@ -83,6 +83,7 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261120133947_study_project_preset.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261128085428_knowledge_project_search.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261128131639_knowledge_library_facets.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261201200531_add_ai_result_language.sql", import.meta.url), "utf8"));
     for (const [index, table] of preservedTables.entries()) {
       expect(await scalar(`select jsonb_agg(to_jsonb(item)-'group_type' order by (to_jsonb(item)-'group_type')::text) from public.${table} item`)).toEqual(snapshots[index]);
     }
@@ -1392,6 +1393,8 @@ describe("migracje Supabase", () => {
     await database.exec("set role authenticated");
     await database.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
     expect(await scalar<number>("select count(*)::int from public.ai_goal_reviews")).toBe(1);
+    expect(await scalar<string>("select language from public.ai_goal_reviews where id = $1", [reviewId])).toBe("pl");
+    expect(await scalar<number>("select count(*)::int from public.ai_goal_reviews where language = 'en'")).toBe(0);
     await database.query("select public.set_ai_goal_review_feedback($1,$2,'rec-1','helpful')", [workspace, reviewId]);
     await database.query("select public.set_ai_goal_review_feedback($1,$2,'rec-1','not_helpful')", [workspace, reviewId]);
     expect(await scalar<string>("select rating from public.ai_goal_review_feedback where review_id = $1", [reviewId])).toBe("not_helpful");

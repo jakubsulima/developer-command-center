@@ -1,3 +1,4 @@
+import { locale, t } from "../i18n/language";
 import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
@@ -13,7 +14,7 @@ import { horizontalTabIndex } from "../components/horizontalTabIndex";
 import { Badge, Button, Panel } from "../components/ui";
 import { blockedActions, deriveWeeklyReview } from "../domain/weeklyReview";
 import { formatWorkspaceDateRange, localDateForTimeZone } from "../domain/activity";
-import { polishPluralForm } from "../domain/labels";
+import { pluralForm } from "../domain/labels";
 import { usePersistentDraft } from "../hooks/usePersistentDraft";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import type { ReviewRecord, WeeklyReviewSnapshot } from "../domain/types";
@@ -23,26 +24,26 @@ import type { WeeklyActivityDetail, WeeklyActivityKind } from "../data/workspace
 import { buildWeeklyReviewMarkdown, weeklyReviewTrendPoints, type WeeklyTrendMetric } from "../domain/weeklyReviewTrends";
 import "./review-workspace.css";
 
-const reviewFormatter = new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeStyle: "short" });
+const reviewFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 const reviewTabs = [
-  { id: "summary", label: "Tydzień", icon: CalendarCheck },
+  { id: "summary", label: t("Tydzień"), icon: CalendarCheck },
   { id: "plan", label: "Plan", icon: CalendarDays },
-  { id: "history", label: "Historia", icon: RefreshCw }
+  { id: "history", label: t("Historia"), icon: RefreshCw }
 ] as const;
 type ReviewTab = typeof reviewTabs[number]["id"];
 type PlanningPeriod = "current" | "next";
 
 const activityMetrics = {
-  actions: { label: "Ukończone działania", icon: CheckCircle2 },
-  knowledge: { label: "Dodana wiedza", icon: BookMarked },
-  progress: { label: "Aktualizacje postępu", icon: ListChecks }
+  actions: { label: t("Ukończone działania"), icon: CheckCircle2 },
+  knowledge: { label: t("Dodana wiedza"), icon: BookMarked },
+  progress: { label: t("Aktualizacje postępu"), icon: ListChecks }
 } satisfies Record<WeeklyActivityKind, { label: string; icon: typeof CheckCircle2 }>;
 const activityKinds = Object.keys(activityMetrics) as WeeklyActivityKind[];
 const suggestionCategories: Partial<Record<string, string>> = {
-  blocked: "Blokady",
-  "next-actions": "Grupy bez następnego kroku",
-  overdue: "Zaległe działania",
-  inbox: "Skrzynka"
+  blocked: t("Blokady"),
+  "next-actions": t("Grupy bez następnego kroku"),
+  overdue: t("Zaległe działania"),
+  inbox: t("Skrzynka")
 };
 
 interface WeeklyReviewNoteDraft { note: string; pendingRevisionId?: string }
@@ -106,8 +107,8 @@ export function ReviewPage() {
     key,
     records: records.sort((left, right) => (right.revision ?? 1) - (left.revision ?? 1) || right.completedAt.localeCompare(left.completedAt)),
     label: records[0]?.periodStart && records[0]?.periodEndExclusive
-      ? `Tydzień ${formatWorkspaceDateRange(records[0].periodStart, records[0].periodEndExclusive)} · ${records[0].workspaceTimezone ?? "strefa nie zapisana"}`
-      : `Starszy zapis · ${reviewFormatter.format(new Date(records[0]!.completedAt))}`
+      ? t("Tydzień {0} · {1}", formatWorkspaceDateRange(records[0].periodStart, records[0].periodEndExclusive), records[0].workspaceTimezone ?? t("strefa nie zapisana"))
+      : t("Starszy zapis · {0}", reviewFormatter.format(new Date(records[0]!.completedAt)))
   })).sort((left, right) => (right.records[0]?.completedAt ?? "").localeCompare(left.records[0]?.completedAt ?? ""));
   const selectedHistoryWeek = historyReviewId === null ? historyWeeks[0]
     : historyWeeks.find((week) => week.records.some((review) => review.id === historyReviewId));
@@ -210,7 +211,7 @@ export function ReviewPage() {
     if (saving || !weekly.metricsAvailable || hasPendingPlanChanges) return;
     setError("");
     const note = draft.value.note.trim();
-    const summary = note ? `${weekly.generatedSummary}\n\nDecyzja na kolejny tydzień: ${note}` : weekly.generatedSummary;
+    const summary = note ? t("{0}\n\nDecyzja na kolejny tydzień: {1}", weekly.generatedSummary, note) : weekly.generatedSummary;
     const selectedGoalIds = selectedGoals.map((goal) => goal.id);
     const planActions = weeklyPlanActions(state, selectedGoalIds, planDraft.value.includeStandalone, nextWeek.dates);
     const snapshot: WeeklyReviewSnapshot = {
@@ -235,7 +236,7 @@ export function ReviewPage() {
     const pendingRevisionId = draft.value.pendingRevisionId ?? crypto.randomUUID();
     if (!draft.value.pendingRevisionId) draft.setValue({ ...draft.value, pendingRevisionId });
     if (!draft.flush()) {
-      setError("Nie udało się przygotować zapisu na tym urządzeniu. Spróbuj ponownie.");
+      setError(t("Nie udało się przygotować zapisu na tym urządzeniu. Spróbuj ponownie."));
       return;
     }
     setSaving(true);
@@ -251,15 +252,15 @@ export function ReviewPage() {
       snapshot
     }).catch(() => false);
     if (saved) draft.clear({ note: "" });
-    else setError("Nie udało się zapisać podsumowania. Twoja notatka pozostała zachowana.");
+    else setError(t("Nie udało się zapisać podsumowania. Twoja notatka pozostała zachowana."));
     setSaving(false);
   };
 
   return (
-    <AppShell addAction={{ label: "Dodaj", ariaLabel: "Dodaj" }}>
-      <PageHeading title="Podsumowanie tygodnia" />
+    <AppShell addAction={{ label: t("Dodaj"), ariaLabel: t("Dodaj") }}>
+      <PageHeading title={t("Podsumowanie tygodnia")} />
       <div className="weekly-review-workspace">
-        {!desktop ? <div className="weekly-review-tablist" role="tablist" aria-label="Widoki podsumowania tygodnia">
+        {!desktop ? <div className="weekly-review-tablist" role="tablist" aria-label={t("Widoki podsumowania tygodnia")}>
           {reviewTabs.map((tab, index) => {
             const Icon = tab.icon;
             return <button
@@ -281,19 +282,19 @@ export function ReviewPage() {
           {activeTab !== "summary" && <CurrentWeekPlanNotice read={planRead} />}
           <div id="weekly-review-panel-summary" className="weekly-review-tabpanel weekly-overview" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : "weekly-review-tab-summary"} hidden={activeTab !== "summary"} tabIndex={desktop ? undefined : 0}>
             <header className="weekly-overview-heading">
-              <h2>Ten tydzień w skrócie</h2>
+              <h2>{t("Ten tydzień w skrócie")}</h2>
               <p>{weekLabel}</p>
               <span className="weekly-overview-status" aria-live="polite">
-                {latestThisWeek ? <Badge tone="success"><Check aria-hidden="true" />Zapisano · rew. {latestThisWeek.revision ?? 1}</Badge> : <Badge tone="neutral">Do zapisania</Badge>}
+                {latestThisWeek ? <Badge tone="success"><Check aria-hidden="true" />{t("Zapisano · rew.")}{" "}{latestThisWeek.revision ?? 1}</Badge> : <Badge tone="neutral">{t("Do zapisania")}</Badge>}
               </span>
               <Button className="weekly-overview-jump" variant="ghost" onClick={() => closeHeadingRef.current?.focus()}>
-                Przejdź do zapisu<ArrowDown aria-hidden="true" />
+                {t("Przejdź do zapisu")}<ArrowDown aria-hidden="true" />
               </Button>
             </header>
             <div className="weekly-overview-layout">
               <Panel className="weekly-overview-results">
                 <WeeklyMetricsNotice available={weekly.metricsAvailable} />
-                <div className="weekly-overview-metrics" role="group" aria-label="Wyniki tego tygodnia">
+                <div className="weekly-overview-metrics" role="group" aria-label={t("Wyniki tego tygodnia")}>
                   {activityKinds.map((kind) => {
                     const { label, icon: Icon } = activityMetrics[kind];
                     const count = activityCounts[kind];
@@ -302,7 +303,7 @@ export function ReviewPage() {
                       id={`weekly-metric-${kind}`}
                       className="weekly-overview-metric"
                       type="button"
-                      aria-label={`${label}: ${weekly.metricsAvailable ? count : "brak aktualnych danych"}`}
+                      aria-label={`${label}: ${weekly.metricsAvailable ? count : t("brak aktualnych danych")}`}
                       aria-controls="weekly-activity-panel"
                       aria-expanded={activityKind === kind}
                       onClick={() => toggleActivityDetail(kind)}
@@ -320,48 +321,48 @@ export function ReviewPage() {
                       <Button variant="ghost" onClick={() => {
                         document.getElementById(`weekly-metric-${activityKind}`)?.focus();
                         setActivityKind(null);
-                      }}>Zamknij</Button>
+                      }}>{t("Zamknij")}</Button>
                     </div>
                     <div className="weekly-activity-filters">
-                      <label>Projekt
-                        <select aria-label="Filtruj szczegóły po Projekcie" value={activityProjectFilter} onChange={(event) => setActivityProjectFilter(event.target.value)}>
-                          <option value="">Wszystkie Projekty</option>
+                      <label>{t("Projekt")}
+                        <select aria-label={t("Filtruj szczegóły po Projekcie")} value={activityProjectFilter} onChange={(event) => setActivityProjectFilter(event.target.value)}>
+                          <option value="">{t("Wszystkie Projekty")}</option>
                           {state.areas.filter((area) => area.visibility === "active").map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
                         </select>
                       </label>
-                      <label>Grupa działań
-                        <select aria-label="Filtruj szczegóły po grupie" value={activityGoalFilter} onChange={(event) => setActivityGoalFilter(event.target.value)}>
-                          <option value="">Wszystkie grupy</option>
+                      <label>{t("Grupa działań")}
+                        <select aria-label={t("Filtruj szczegóły po grupie")} value={activityGoalFilter} onChange={(event) => setActivityGoalFilter(event.target.value)}>
+                          <option value="">{t("Wszystkie grupy")}</option>
                           {state.goals.filter((goal) => goal.visibility === "active").map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
                         </select>
                       </label>
                     </div>
-                    {activityPage.isPending && <p className="muted-copy" role="status">Wczytuję szczegóły tego tygodnia…</p>}
+                    {activityPage.isPending && <p className="muted-copy" role="status">{t("Wczytuję szczegóły tego tygodnia…")}</p>}
                     {activityPage.isError && <p className="inline-mutation-error" role="alert">
-                      Nie udało się pobrać szczegółów. <Button variant="ghost" onClick={() => void activityPage.refetch()}>Spróbuj ponownie</Button>
+                      {t("Nie udało się pobrać szczegółów.")}{" "}<Button variant="ghost" onClick={() => void activityPage.refetch()}>{t("Spróbuj ponownie")}</Button>
                     </p>}
-                    {activityPage.isSuccess && activityItems.length === 0 && <p className="muted-copy">Brak pasujących wpisów w tym okresie.</p>}
+                    {activityPage.isSuccess && activityItems.length === 0 && <p className="muted-copy">{t("Brak pasujących wpisów w tym okresie.")}</p>}
                     {activityItems.length > 0 && <ul className="weekly-activity-list">
                       {activityItems.map((item) => <li key={item.id}>
                         <Link to={activityRoute(item)}>
                           <span><strong>{item.title}</strong>{item.detail && <small>{item.detail}</small>}</span>
-                          <time dateTime={item.occurredAt}>{new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeZone: state.workspaceTimezone }).format(new Date(item.occurredAt))}</time>
+                          <time dateTime={item.occurredAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: state.workspaceTimezone }).format(new Date(item.occurredAt))}</time>
                         </Link>
                       </li>)}
                     </ul>}
-                    {activityPage.data ? <p className="weekly-activity-count">Wyświetlono {activityItems.length} z {activityPage.data.totalCount ?? activityItems.length} wpisów.</p> : null}
-                    {activityPage.hasNextPage ? <Button loading={activityPage.isFetchingNextPage} onClick={() => void activityPage.fetchNextPage()}>Pokaż kolejne</Button> : null}
+                    {activityPage.data ? <p className="weekly-activity-count">{t("Wyświetlono")}{" "}{activityItems.length} {t("z")}{" "}{activityPage.data.totalCount ?? activityItems.length} {t("wpisów.")}</p> : null}
+                    {activityPage.hasNextPage ? <Button loading={activityPage.isFetchingNextPage} onClick={() => void activityPage.fetchNextPage()}>{t("Pokaż kolejne")}</Button> : null}
                   </section> : null}
                 </div>
                 <section className="weekly-overview-section" aria-labelledby="weekly-attention-title">
-                  <h3 id="weekly-attention-title">Wymaga decyzji</h3>
+                  <h3 id="weekly-attention-title">{t("Wymaga decyzji")}</h3>
                   {primarySuggestion ? <Link className="weekly-overview-row weekly-overview-primary" to={primaryAction?.to ?? primarySuggestion.to}>
                     <Lightbulb aria-hidden="true" />
                     <span><strong>{primaryAction?.title ?? primarySuggestion.title}</strong><small>{primaryAction?.reason?.trim() || primarySuggestion.detail}</small></span>
                     <ChevronRight aria-hidden="true" />
-                  </Link> : <p className="muted-copy">Brak spraw wymagających decyzji.</p>}
+                  </Link> : <p className="muted-copy">{t("Brak spraw wymagających decyzji.")}</p>}
                   {(otherSuggestions.length > 0 || otherPrimaryItems.length > 0) && <details className="weekly-overview-details">
-                    <summary>Pozostałe sprawy<ChevronDown aria-hidden="true" /></summary>
+                    <summary>{t("Pozostałe sprawy")}<ChevronDown aria-hidden="true" /></summary>
                     <div className="weekly-overview-categories">
                       {otherPrimaryItems.length > 0 && primarySuggestion && <div className="weekly-overview-category">
                         <strong>{suggestionCategories[primarySuggestion.id] ?? primarySuggestion.title}</strong>
@@ -379,36 +380,36 @@ export function ReviewPage() {
                   </details>}
                 </section>
                 <section className="weekly-overview-section" aria-labelledby="weekly-execution-title">
-                  <h3 id="weekly-execution-title">Realizacja planu</h3>
+                  <h3 id="weekly-execution-title">{t("Realizacja planu")}</h3>
                   <CurrentWeekPlanNotice read={planRead} />
                   {!planForThisWeek ? !planRead.pending && !planRead.error && <div className="weekly-overview-plan-empty">
-                    <p className="muted-copy">Brak planu na ten tydzień.</p>
-                    <Link className="weekly-overview-text-link" to={tabHref("plan", "current")}>Otwórz Plan<ChevronRight aria-hidden="true" /></Link>
-                  </div> : executionPage.isPending ? <p className="muted-copy" role="status">Wczytuję wykonanie zapisanego Planu…</p>
+                    <p className="muted-copy">{t("Brak planu na ten tydzień.")}</p>
+                    <Link className="weekly-overview-text-link" to={tabHref("plan", "current")}>{t("Otwórz Plan")}<ChevronRight aria-hidden="true" /></Link>
+                  </div> : executionPage.isPending ? <p className="muted-copy" role="status">{t("Wczytuję wykonanie zapisanego Planu…")}</p>
                     : executionPage.isError ? <p className="muted-copy" role="alert">
-                      Nie udało się pobrać wykonania Planu. <Button variant="ghost" onClick={() => void executionPage.refetch()}>Spróbuj ponownie</Button>
+                      {t("Nie udało się pobrać wykonania Planu.")}{" "}<Button variant="ghost" onClick={() => void executionPage.refetch()}>{t("Spróbuj ponownie")}</Button>
                     </p> : !executionListComplete ? <>
-                      <p className="muted-copy">Do dokładnego porównania potrzebuję wczytać wszystkie ukończone Działania.</p>
-                      <Button variant="secondary" loading={executionPage.isFetchingNextPage} onClick={() => void executionPage.fetchNextPage()}>Wczytaj dalsze Działania</Button>
+                      <p className="muted-copy">{t("Do dokładnego porównania potrzebuję wczytać wszystkie ukończone Działania.")}</p>
+                      <Button variant="secondary" loading={executionPage.isFetchingNextPage} onClick={() => void executionPage.fetchNextPage()}>{t("Wczytaj dalsze Działania")}</Button>
                     </> : plannedActions.length ? <>
                     <p className="weekly-overview-comparison">
-                      <span><strong>{plannedCompleted} z {plannedActions.length}</strong> zaplanowanych działań ukończono</span>
-                      <span><strong>{additionalCompleted}</strong> ukończono poza planem</span>
+                      <span><strong>{plannedCompleted} {t("z")}{" "}{plannedActions.length}</strong> {t("zaplanowanych działań ukończono")}</span>
+                      <span><strong>{additionalCompleted}</strong> {t("ukończono poza planem")}</span>
                     </p>
                     {unfinishedActions.length > 0 && <details className="weekly-overview-details weekly-unfinished-plan">
-                      <summary>Nierozstrzygnięte kroki ({unfinishedActions.length})<ChevronDown aria-hidden="true" /></summary>
+                      <summary>{t("Nierozstrzygnięte kroki (")}{unfinishedActions.length})<ChevronDown aria-hidden="true" /></summary>
                       <ul>
                         {unfinishedActions.map((planned) => {
                           const current = state.actions.find((action) => action.id === planned.id);
                           const dateChanged = current && (current.scheduledFor ?? null) !== (planned.scheduledFor ?? null);
-                          const status = current?.status === "cancelled" ? "anulowano" : current?.status === "skipped" ? "pominięto" : current?.status === "blocked" ? "zablokowane" : dateChanged ? current.scheduledFor ? `termin zmieniono na ${current.scheduledFor}` : "usunięto termin" : "nieukończone";
+                          const status = current?.status === "cancelled" ? t("anulowano") : current?.status === "skipped" ? t("pominięto") : current?.status === "blocked" ? t("zablokowane") : dateChanged ? current.scheduledFor ? t("termin zmieniono na {0}", current.scheduledFor) : t("usunięto termin") : t("nieukończone");
                           return <li key={planned.id}>{current ? <Link to={`/actions/${planned.id}`}>{planned.title}</Link> : planned.title}<span>{status}</span></li>;
                         })}
                       </ul>
                     </details>}
-                  </> : <p className="muted-copy">Plan nie zawierał działań. Poza planem ukończono <strong>{additionalCompleted}</strong>.</p>}
+                  </> : <p className="muted-copy">{t("Plan nie zawierał działań. Poza planem ukończono")}{" "}<strong>{additionalCompleted}</strong>.</p>}
                   {plannedGoals.length > 0 && <details className="weekly-overview-details">
-                    <summary>Grupy działań z planu ({plannedGoals.length})<ChevronDown aria-hidden="true" /></summary>
+                    <summary>{t("Grupy działań z planu (")}{plannedGoals.length})<ChevronDown aria-hidden="true" /></summary>
                     <div className="weekly-overview-goals">
                       {plannedGoals.map((savedGoal) => {
                         const currentGoal = state.goals.find((goal) => goal.id === savedGoal.id);
@@ -418,9 +419,9 @@ export function ReviewPage() {
                         const changedCriteria = savedCriteria?.filter((before) => criteria.some((now) => now.id === before.id && now.completed !== before.completed)).length ?? 0;
                         const addedCriteria = savedCriteria ? criteria.filter((now) => !savedCriteria.some((before) => before.id === now.id)).length : 0;
                         return <article className="weekly-goal-result" key={savedGoal.id}>
-                          {currentGoal ? <Link to={`/goals/${savedGoal.id}`}><strong>{savedGoal.title}</strong><span>{currentGoal.outcome || savedGoal.outcome || "Grupa działań bez opisanego rezultatu"}</span></Link> : <><strong>{savedGoal.title}</strong><span>Grupa działań niedostępna w bieżącej przestrzeni.</span></>}
-                          <p>{executionListComplete ? `${completedForGoal} ${polishPluralForm(completedForGoal, "ukończone działanie", "ukończone działania", "ukończonych działań")} w tym tygodniu` : "Liczba ukończonych działań pojawi się po wczytaniu wyników."}</p>
-                          <details className="weekly-overview-details"><summary>Kryteria · stan bieżący<ChevronDown aria-hidden="true" /></summary>{savedCriteria === undefined ? <p>Brak historycznego zapisu kryteriów.</p> : !criteria.length && !savedCriteria.length ? <p>Nie zdefiniowano kryteriów.</p> : <><p>{changedCriteria} zmienionych · {addedCriteria} dodanych od zapisu Planu.</p><ul>{criteria.map((criterion) => <li key={criterion.id}>{criterion.completed ? "✓" : "○"} {criterion.title}{savedCriteria.find((before) => before.id === criterion.id)?.completed !== undefined && savedCriteria.find((before) => before.id === criterion.id)?.completed !== criterion.completed ? " · zmieniono" : ""}</li>)}</ul>{savedCriteria.filter((before) => !criteria.some((now) => now.id === before.id)).map((criterion) => <p key={criterion.id}>Usunięto kryterium: {criterion.title}</p>)}</>}</details>
+                          {currentGoal ? <Link to={`/goals/${savedGoal.id}`}><strong>{savedGoal.title}</strong><span>{currentGoal.outcome || savedGoal.outcome || t("Grupa działań bez opisanego rezultatu")}</span></Link> : <><strong>{savedGoal.title}</strong><span>{t("Grupa działań niedostępna w bieżącej przestrzeni.")}</span></>}
+                          <p>{executionListComplete ? t("{0} {1} w tym tygodniu", completedForGoal, pluralForm(completedForGoal, t("ukończone działanie"), t("ukończone działania"), t("ukończonych działań"))) : t("Liczba ukończonych działań pojawi się po wczytaniu wyników.")}</p>
+                          <details className="weekly-overview-details"><summary>{t("Kryteria · stan bieżący")}<ChevronDown aria-hidden="true" /></summary>{savedCriteria === undefined ? <p>{t("Brak historycznego zapisu kryteriów.")}</p> : !criteria.length && !savedCriteria.length ? <p>{t("Nie zdefiniowano kryteriów.")}</p> : <><p>{changedCriteria} {t("zmienionych ·")}{" "}{addedCriteria} {t("dodanych od zapisu Planu.")}</p><ul>{criteria.map((criterion) => <li key={criterion.id}>{criterion.completed ? "✓" : "○"} {criterion.title}{savedCriteria.find((before) => before.id === criterion.id)?.completed !== undefined && savedCriteria.find((before) => before.id === criterion.id)?.completed !== criterion.completed ? t(" · zmieniono") : ""}</li>)}</ul>{savedCriteria.filter((before) => !criteria.some((now) => now.id === before.id)).map((criterion) => <p key={criterion.id}>{t("Usunięto kryterium:")}{" "}{criterion.title}</p>)}</>}</details>
                         </article>;
                       })}
                     </div>
@@ -430,67 +431,67 @@ export function ReviewPage() {
 
               <div className="weekly-overview-side">
               <Panel className="weekly-overview-close" aria-labelledby="weekly-review-close-title">
-                <h3 id="weekly-review-close-title" ref={closeHeadingRef} tabIndex={-1}>Zamknięcie tygodnia</h3>
+                <h3 id="weekly-review-close-title" ref={closeHeadingRef} tabIndex={-1}>{t("Zamknięcie tygodnia")}</h3>
                 <div className="weekly-overview-note">
-                  <label className="field-label" htmlFor="review-note">Najważniejsza decyzja <span className="optional-label">opcjonalnie</span></label>
-                  <textarea id="review-note" rows={2} disabled={saving} placeholder="Np. W poniedziałek odblokuję budżet." value={draft.value.note} onChange={(event) => draft.setValue({ ...draft.value, note: event.target.value })} />
+                  <label className="field-label" htmlFor="review-note">{t("Najważniejsza decyzja")}{" "}<span className="optional-label">{t("opcjonalnie")}</span></label>
+                  <textarea id="review-note" rows={2} disabled={saving} placeholder={t("Np. W poniedziałek odblokuję budżet.")} value={draft.value.note} onChange={(event) => draft.setValue({ ...draft.value, note: event.target.value })} />
                   {draft.status !== "idle" || draft.dirty ? <div className="weekly-overview-draft">
                     <DraftStatus status={draft.status} errorMessage={draft.errorMessage} restored={draft.restored} compact />
-                    {draft.dirty && <Button variant="ghost" disabled={saving} onClick={draft.discard}>Wyczyść</Button>}
+                    {draft.dirty && <Button variant="ghost" disabled={saving} onClick={draft.discard}>{t("Wyczyść")}</Button>}
                   </div> : null}
                 </div>
                 <details className="weekly-overview-details weekly-overview-preview">
-                  <summary>Podgląd zapisu<ChevronDown aria-hidden="true" /></summary>
+                  <summary>{t("Podgląd zapisu")}<ChevronDown aria-hidden="true" /></summary>
                   <dl>
-                    <div><dt>Tydzień</dt><dd>{weekLabel}</dd></div>
-                    <div><dt>Podsumowanie systemowe</dt><dd>{weekly.metricsAvailable ? weekly.generatedSummary : "Brak aktualnych danych tygodnia."}</dd></div>
-                    <div><dt>Grupy działań na kolejny tydzień</dt><dd>{selectedGoals.length ? selectedGoals.map((goal) => goal.title).join(", ") : "Nie wybrano grup działań"}</dd></div>
-                    <div><dt>Twoja decyzja</dt><dd>{draft.value.note.trim() || "Brak dodatkowej notatki"}</dd></div>
+                    <div><dt>{t("Tydzień")}</dt><dd>{weekLabel}</dd></div>
+                    <div><dt>{t("Podsumowanie systemowe")}</dt><dd>{weekly.metricsAvailable ? weekly.generatedSummary : t("Brak aktualnych danych tygodnia.")}</dd></div>
+                    <div><dt>{t("Grupy działań na kolejny tydzień")}</dt><dd>{selectedGoals.length ? selectedGoals.map((goal) => goal.title).join(", ") : t("Nie wybrano grup działań")}</dd></div>
+                    <div><dt>{t("Twoja decyzja")}</dt><dd>{draft.value.note.trim() || t("Brak dodatkowej notatki")}</dd></div>
                   </dl>
-                  <p className="muted-copy">Treść analizy AI nie jest dopisywana do historii zamknięć.</p>
+                  <p className="muted-copy">{t("Treść analizy AI nie jest dopisywana do historii zamknięć.")}</p>
                 </details>
-                {hasPendingPlanChanges && <p className="muted-copy" role="status">Aby zapisać podsumowanie, zapisz lub cofnij zmiany terminów w Planie.</p>}
+                {hasPendingPlanChanges && <p className="muted-copy" role="status">{t("Aby zapisać podsumowanie, zapisz lub cofnij zmiany terminów w Planie.")}</p>}
                 {error && <p className="auth-message error" role="alert">{error}</p>}
                 <div className="weekly-overview-close-actions">
                   <Button variant="primary" loading={saving} disabled={!weekly.metricsAvailable || hasPendingPlanChanges} onClick={() => void complete()}>
-                    <Check aria-hidden="true" />{completedThisWeek ? "Zapisz nową rewizję" : "Zapisz podsumowanie"}
+                    <Check aria-hidden="true" />{completedThisWeek ? t("Zapisz nową rewizję") : t("Zapisz podsumowanie")}
                   </Button>
-                  {!desktop && <Link className="button button-secondary" to={tabHref("plan", "next")}><CalendarDays aria-hidden="true" />Zaplanuj kolejny tydzień</Link>}
+                  {!desktop && <Link className="button button-secondary" to={tabHref("plan", "next")}><CalendarDays aria-hidden="true" />{t("Zaplanuj kolejny tydzień")}</Link>}
                 </div>
               </Panel>
               {desktop && <Panel className="weekly-overview-section" aria-labelledby="weekly-overview-next-plan">
-                <h3 id="weekly-overview-next-plan">Plan na kolejny tydzień</h3>
+                <h3 id="weekly-overview-next-plan">{t("Plan na kolejny tydzień")}</h3>
                 <p className="muted-copy">{nextWeekLabel}</p>
-                {selectedGoals.length ? <ul className="weekly-overview-priorities" aria-label="Priorytety planu">
+                {selectedGoals.length ? <ul className="weekly-overview-priorities" aria-label={t("Priorytety planu")}>
                   {selectedGoals.map((goal) => <li key={goal.id}>{goal.title}</li>)}
-                </ul> : <p className="muted-copy">Nie wybrano priorytetów.</p>}
-                <Link className="button button-secondary" to={tabHref("plan", "next")} aria-label={`Edytuj plan na ${nextWeekLabel}`}><CalendarDays aria-hidden="true" />Edytuj plan</Link>
+                </ul> : <p className="muted-copy">{t("Nie wybrano priorytetów.")}</p>}
+                <Link className="button button-secondary" to={tabHref("plan", "next")} aria-label={t("Edytuj plan na {0}", nextWeekLabel)}><CalendarDays aria-hidden="true" />{t("Edytuj plan")}</Link>
               </Panel>}
               </div>
             </div>
             {desktop && <Panel className={`weekly-overview-section weekly-overview-history${reviewHistory.length ? "" : " is-empty"}`} aria-labelledby="weekly-overview-history-title">
-              <h3 id="weekly-overview-history-title">Historia tygodni</h3>
+              <h3 id="weekly-overview-history-title">{t("Historia tygodni")}</h3>
               {reviewHistory.length ? <ul>
                 {reviewHistory.slice(0, 3).map((review) => <li key={review.id}>
                   <Link state={location.state} to={tabHref("history", undefined, review.id)}>
-                    {review.periodStart && review.periodEndExclusive ? `${formatWorkspaceDateRange(review.periodStart, review.periodEndExclusive)} · rew. ${review.revision ?? 1}` : reviewFormatter.format(new Date(review.completedAt))}
+                    {review.periodStart && review.periodEndExclusive ? t("{0} · rew. {1}", formatWorkspaceDateRange(review.periodStart, review.periodEndExclusive), review.revision ?? 1) : reviewFormatter.format(new Date(review.completedAt))}
                   </Link>
                 </li>)}
-              </ul> : !reviewsPage.isError && <p className="muted-copy">{reviewsPage.isPending ? "Ładowanie historii…" : "Brak zapisanych podsumowań."}</p>}
-              {reviewHistory.length > 3 || reviewsPage.hasNextPage ? <Link className="weekly-overview-text-link" to={tabHref("history")}>Pełna historia<ChevronRight aria-hidden="true" /></Link> : null}
-              {reviewsPage.isError && <p className="inline-mutation-error" role="alert">Nie udało się pobrać historii. <Button variant="ghost" onClick={() => void reviewsPage.refetch()}>Spróbuj ponownie</Button></p>}
+              </ul> : !reviewsPage.isError && <p className="muted-copy">{reviewsPage.isPending ? t("Ładowanie historii…") : t("Brak zapisanych podsumowań.")}</p>}
+              {reviewHistory.length > 3 || reviewsPage.hasNextPage ? <Link className="weekly-overview-text-link" to={tabHref("history")}>{t("Pełna historia")}<ChevronRight aria-hidden="true" /></Link> : null}
+              {reviewsPage.isError && <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać historii.")}{" "}<Button variant="ghost" onClick={() => void reviewsPage.refetch()}>{t("Spróbuj ponownie")}</Button></p>}
             </Panel>}
             <details className="weekly-overview-details weekly-overview-state">
-              <summary>Stan przestrzeni na teraz<ChevronDown aria-hidden="true" /></summary>
-              <div className="review-state-list"><p><strong>{activeGoalCount}</strong><span>{polishPluralForm(activeGoalCount, "aktywna grupa", "aktywne grupy", "aktywnych grup")}</span></p><p><strong>{blockedCount}</strong><span>{polishPluralForm(blockedCount, "blokada", "blokady", "blokad")}</span></p><p><strong>{inboxCount}</strong><span>{polishPluralForm(inboxCount, "element w Skrzynce", "elementy w Skrzynce", "elementów w Skrzynce")}</span></p></div>
+              <summary>{t("Stan przestrzeni na teraz")}<ChevronDown aria-hidden="true" /></summary>
+              <div className="review-state-list"><p><strong>{activeGoalCount}</strong><span>{pluralForm(activeGoalCount, t("aktywna grupa"), t("aktywne grupy"), t("aktywnych grup"))}</span></p><p><strong>{blockedCount}</strong><span>{pluralForm(blockedCount, "blokada", "blokady", "blokad")}</span></p><p><strong>{inboxCount}</strong><span>{pluralForm(inboxCount, t("element w Skrzynce"), t("elementy w Skrzynce"), t("elementów w Skrzynce"))}</span></p></div>
             </details>
           </div>
 
           <div id="weekly-review-panel-plan" className="weekly-review-tabpanel" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : "weekly-review-tab-plan"} hidden={activeTab !== "plan"} tabIndex={desktop ? undefined : 0}>
-            {desktop && <Link className="weekly-plan-text-link" to={tabHref("summary")}>Wróć do podsumowania</Link>}
-            <div className="weekly-plan-week-picker" role="group" aria-label="Tydzień planu">
-              <button type="button" aria-pressed={planningPeriod === "current"} onClick={() => navigate(tabHref("plan", "current"), { state: location.state })}>Ten tydzień</button>
-              <button type="button" aria-pressed={planningPeriod === "next"} onClick={() => navigate(tabHref("plan", "next"), { state: location.state })}>Następny</button>
+            {desktop && <Link className="weekly-plan-text-link" to={tabHref("summary")}>{t("Wróć do podsumowania")}</Link>}
+            <div className="weekly-plan-week-picker" role="group" aria-label={t("Tydzień planu")}>
+              <button type="button" aria-pressed={planningPeriod === "current"} onClick={() => navigate(tabHref("plan", "current"), { state: location.state })}>{t("Ten tydzień")}</button>
+              <button type="button" aria-pressed={planningPeriod === "next"} onClick={() => navigate(tabHref("plan", "next"), { state: location.state })}>{t("Następny")}</button>
             </div>
             <div hidden={planningPeriod !== "current"}>
               <WeeklyPlanPanel key={`${state.workspaceTimezone}/${currentWeek.startDate}`} state={state} week={currentWeek} period="current" plannedActionIds={plannedActions.map((action) => action.id)} today={today} value={currentPlanDraft.value} onChange={currentPlanDraft.setValue} updateAction={updateAction} setActionStatus={setActionStatus} createAction={createAction} />
@@ -499,59 +500,59 @@ export function ReviewPage() {
               <WeeklyPlanPanel key={`${state.workspaceTimezone}/${nextWeek.startDate}`} state={state} week={nextWeek} today={today} value={planDraft.value} onChange={planDraft.setValue} updateAction={updateAction} setActionStatus={setActionStatus} createAction={createAction} />
             </div>
             {!desktop && <Link className="weekly-plan-text-link" to={tabHref("summary")}>
-              Przejdź do zamknięcia tygodnia<ChevronRight aria-hidden="true" />
+              {t("Przejdź do zamknięcia tygodnia")}<ChevronRight aria-hidden="true" />
             </Link>}
           </div>
 
           <div id="weekly-review-panel-history" className="weekly-review-tabpanel weekly-history-grid" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : "weekly-review-tab-history"} hidden={activeTab !== "history"} tabIndex={desktop ? undefined : 0}>
-            {desktop && <Link className="weekly-plan-text-link weekly-history-return" to={tabHref("summary")}>Wróć do podsumowania</Link>}
+            {desktop && <Link className="weekly-plan-text-link weekly-history-return" to={tabHref("summary")}>{t("Wróć do podsumowania")}</Link>}
             <Panel>
-              <h2>Historia tygodni</h2>
-              {reviewsPage.isPending ? <p className="muted-copy">Ładowanie historii…</p> : missingRevision ? <div className="review-history-empty">
-                {!isError && <p role="status">{hasNextPage ? "Wczytywanie wskazanej rewizji…" : "Nie znaleziono wskazanej rewizji."}</p>}
-                <Link className="button button-secondary" to={tabHref("history")}>Pokaż historię tygodni</Link>
+              <h2>{t("Historia tygodni")}</h2>
+              {reviewsPage.isPending ? <p className="muted-copy">{t("Ładowanie historii…")}</p> : missingRevision ? <div className="review-history-empty">
+                {!isError && <p role="status">{hasNextPage ? t("Wczytywanie wskazanej rewizji…") : t("Nie znaleziono wskazanej rewizji.")}</p>}
+                <Link className="button button-secondary" to={tabHref("history")}>{t("Pokaż historię tygodni")}</Link>
               </div> : historyWeeks.length ? <>
                 <div className="review-history-selectors">
-                  <label>Tydzień<select aria-label="Wybierz tydzień historii" value={selectedHistoryWeek?.key ?? ""} onChange={(event) => {
+                  <label>{t("Tydzień")}<select aria-label={t("Wybierz tydzień historii")} value={selectedHistoryWeek?.key ?? ""} onChange={(event) => {
                     const nextWeek = historyWeeks.find((candidate) => candidate.key === event.target.value);
                     if (nextWeek?.records[0]) selectHistoryReview(nextWeek.records[0].id);
                   }}>{historyWeeks.map((week) => <option key={week.key} value={week.key}>{week.label}</option>)}</select></label>
-                  {selectedHistoryWeek ? <label>Rewizja<select aria-label="Wybierz rewizję podsumowania" value={selectedHistoryReview?.id ?? ""} onChange={(event) => selectHistoryReview(event.target.value)}>{selectedHistoryWeek.records.map((review) => <option key={review.id} value={review.id}>Rewizja {review.revision ?? 1} · {reviewFormatter.format(new Date(review.completedAt))}</option>)}</select></label> : null}
+                  {selectedHistoryWeek ? <label>{t("Rewizja")}<select aria-label={t("Wybierz rewizję podsumowania")} value={selectedHistoryReview?.id ?? ""} onChange={(event) => selectHistoryReview(event.target.value)}>{selectedHistoryWeek.records.map((review) => <option key={review.id} value={review.id}>{t("Rewizja")}{" "}{review.revision ?? 1} · {reviewFormatter.format(new Date(review.completedAt))}</option>)}</select></label> : null}
                 </div>
                 {selectedHistoryReview ? <div className="review-history-item" aria-live="polite">
-                  <strong>{selectedHistoryReview.periodStart && selectedHistoryReview.periodEndExclusive ? `Tydzień ${formatWorkspaceDateRange(selectedHistoryReview.periodStart, selectedHistoryReview.periodEndExclusive)} · ${selectedHistoryReview.workspaceTimezone ?? "strefa nie zapisana"} · rewizja ${selectedHistoryReview.revision ?? 1}` : "Okres historyczny nie zapisany"}</strong>
-                  <small>Zapisano {reviewFormatter.format(new Date(selectedHistoryReview.completedAt))}</small>
-                  <p>{selectedHistoryReview.summary || "Bez dodatkowej decyzji."}</p>
+                  <strong>{selectedHistoryReview.periodStart && selectedHistoryReview.periodEndExclusive ? t("Tydzień {0} · {1} · rewizja {2}", formatWorkspaceDateRange(selectedHistoryReview.periodStart, selectedHistoryReview.periodEndExclusive), selectedHistoryReview.workspaceTimezone ?? t("strefa nie zapisana"), selectedHistoryReview.revision ?? 1) : t("Okres historyczny nie zapisany")}</strong>
+                  <small>{t("Zapisano")}{" "}{reviewFormatter.format(new Date(selectedHistoryReview.completedAt))}</small>
+                  <p>{selectedHistoryReview.summary || t("Bez dodatkowej decyzji.")}</p>
                   {selectedHistoryReview.snapshot ? <>
-                    <div className="review-history-snapshot"><strong>Stan zapisany w tej rewizji</strong><span>{selectedHistoryReview.snapshot.metrics.completedActions} ukończonych Działań · {selectedHistoryReview.snapshot.metrics.knowledgeAdded} elementów Wiedzy · {selectedHistoryReview.snapshot.metrics.progressUpdates} aktualizacji postępu</span></div>
-                    {selectedHistoryReview.snapshot.note ? <p><strong>Decyzja:</strong> {selectedHistoryReview.snapshot.note}</p> : null}
-                    {selectedHistoryReview.snapshot.plan.selectedGoals.length ? <small>Kierunek: {selectedHistoryReview.snapshot.plan.selectedGoals.map((goal) => goal.title).join(", ")}</small> : null}
-                    {selectedHistoryReview.snapshot.plan.actions.length ? <details className="review-history-plan"><summary>Zapisany Plan ({selectedHistoryReview.snapshot.plan.actions.length})</summary><ul>{selectedHistoryReview.snapshot.plan.actions.map((action) => <li key={action.id}>{action.title}{action.scheduledFor ? ` · ${action.scheduledFor}` : " · bez terminu"}</li>)}</ul></details> : <p className="muted-copy">Ta rewizja nie zawiera kroków Planu.</p>}
-                    <details className="review-export-options"><summary>Eksportuj tę rewizję do Markdown</summary>
-                      <label><input type="checkbox" checked={exportIncludePlan} onChange={(event) => setExportIncludePlan(event.target.checked)} />Dołącz zapisany Plan</label>
-                      <label><input type="checkbox" checked={exportIncludeDecision} onChange={(event) => setExportIncludeDecision(event.target.checked)} />Dołącz prywatną decyzję</label>
-                      <p>Analiza AI nie jest częścią migawki i nie trafi do tego eksportu.</p>
-                      <Button variant="secondary" onClick={() => downloadWeeklyReview(selectedHistoryReview)}>Pobierz Markdown</Button>
+                    <div className="review-history-snapshot"><strong>{t("Stan zapisany w tej rewizji")}</strong><span>{selectedHistoryReview.snapshot.metrics.completedActions} {t("ukończonych Działań ·")}{" "}{selectedHistoryReview.snapshot.metrics.knowledgeAdded} {t("elementów Wiedzy ·")}{" "}{selectedHistoryReview.snapshot.metrics.progressUpdates} {t("aktualizacji postępu")}</span></div>
+                    {selectedHistoryReview.snapshot.note ? <p><strong>{t("Decyzja:")}</strong> {selectedHistoryReview.snapshot.note}</p> : null}
+                    {selectedHistoryReview.snapshot.plan.selectedGoals.length ? <small>{t("Kierunek:")}{" "}{selectedHistoryReview.snapshot.plan.selectedGoals.map((goal) => goal.title).join(", ")}</small> : null}
+                    {selectedHistoryReview.snapshot.plan.actions.length ? <details className="review-history-plan"><summary>{t("Zapisany Plan (")}{selectedHistoryReview.snapshot.plan.actions.length})</summary><ul>{selectedHistoryReview.snapshot.plan.actions.map((action) => <li key={action.id}>{action.title}{action.scheduledFor ? ` · ${action.scheduledFor}` : t(" · bez terminu")}</li>)}</ul></details> : <p className="muted-copy">{t("Ta rewizja nie zawiera kroków Planu.")}</p>}
+                    <details className="review-export-options"><summary>{t("Eksportuj tę rewizję do Markdown")}</summary>
+                      <label><input type="checkbox" checked={exportIncludePlan} onChange={(event) => setExportIncludePlan(event.target.checked)} />{t("Dołącz zapisany Plan")}</label>
+                      <label><input type="checkbox" checked={exportIncludeDecision} onChange={(event) => setExportIncludeDecision(event.target.checked)} />{t("Dołącz prywatną decyzję")}</label>
+                      <p>{t("Analiza AI nie jest częścią migawki i nie trafi do tego eksportu.")}</p>
+                      <Button variant="secondary" onClick={() => downloadWeeklyReview(selectedHistoryReview)}>{t("Pobierz Markdown")}</Button>
                     </details>
-                  </> : <p className="muted-copy">Starszy format zapisu nie zawiera migawki. Zachowano tylko dostępną treść podsumowania.</p>}
+                  </> : <p className="muted-copy">{t("Starszy format zapisu nie zawiera migawki. Zachowano tylko dostępną treść podsumowania.")}</p>}
                 </div> : null}
                 <section className="weekly-review-trends" aria-labelledby="weekly-review-trends-title">
-                  <div className="weekly-review-trends-heading"><div><span className="section-kicker">Tylko zapisane migawki</span><h3 id="weekly-review-trends-title">Trendy tygodniowe</h3></div></div>
-                  <div className="weekly-review-trend-filters"><label>Zakres<select aria-label="Zakres trendów tygodniowych" value={trendWeeks} onChange={(event) => setTrendWeeks(Number(event.target.value) as 4 | 8 | 12)}><option value={4}>4 tygodnie</option><option value={8}>8 tygodni</option><option value={12}>12 tygodni</option></select></label><label>Metryka<select aria-label="Metryka trendu" value={trendMetric} onChange={(event) => setTrendMetric(event.target.value as WeeklyTrendMetric)}><option value="completedActions">Ukończone Działania</option><option value="knowledgeAdded">Dodana Wiedza</option><option value="progressUpdates">Aktualizacje postępu</option></select></label></div>
-                  <div className="weekly-review-trend-chart" role="img" aria-label={`Wykres: ${trendMetric === "completedActions" ? "ukończone Działania" : trendMetric === "knowledgeAdded" ? "dodana Wiedza" : "aktualizacje postępu"} na tydzień`}>
+                  <div className="weekly-review-trends-heading"><div><span className="section-kicker">{t("Tylko zapisane migawki")}</span><h3 id="weekly-review-trends-title">{t("Trendy tygodniowe")}</h3></div></div>
+                  <div className="weekly-review-trend-filters"><label>{t("Zakres")}<select aria-label={t("Zakres trendów tygodniowych")} value={trendWeeks} onChange={(event) => setTrendWeeks(Number(event.target.value) as 4 | 8 | 12)}><option value={4}>{t("4 tygodnie")}</option><option value={8}>{t("8 tygodni")}</option><option value={12}>{t("12 tygodni")}</option></select></label><label>{t("Metryka")}<select aria-label={t("Metryka trendu")} value={trendMetric} onChange={(event) => setTrendMetric(event.target.value as WeeklyTrendMetric)}><option value="completedActions">{t("Ukończone Działania")}</option><option value="knowledgeAdded">{t("Dodana Wiedza")}</option><option value="progressUpdates">{t("Aktualizacje postępu")}</option></select></label></div>
+                  <div className="weekly-review-trend-chart" role="img" aria-label={t("Wykres: {0} na tydzień", trendMetric === "completedActions" ? t("ukończone Działania") : trendMetric === "knowledgeAdded" ? t("dodana Wiedza") : t("aktualizacje postępu"))}>
                     {historyTrend.map((point) => {
                       const value = point.metrics?.[trendMetric];
                       const max = Math.max(1, ...historyTrend.map((entry) => entry.metrics?.[trendMetric] ?? 0));
                       return <div className={`weekly-review-trend-row${point.missing ? " is-missing" : ""}${point.partial ? " is-partial" : ""}`} key={point.startDate}><span>{point.startDate.slice(5)}</span><span className="weekly-review-trend-track"><span style={{ width: value === undefined ? "0%" : `${Math.max(value ? 4 : 0, (value / max) * 100)}%` }} /></span><strong>{value ?? "—"}</strong></div>;
                     })}
                   </div>
-                  <div className="weekly-review-trend-table-wrap"><table className="weekly-review-trend-table"><thead><tr><th scope="col">Tydzień</th><th scope="col">Działania</th><th scope="col">Wiedza</th><th scope="col">Postęp</th><th scope="col">Stan</th></tr></thead><tbody>{historyTrend.map((point) => <tr key={point.startDate}><th scope="row">{formatWorkspaceDateRange(point.startDate, point.endDateExclusive)}</th><td>{point.metrics?.completedActions ?? "—"}</td><td>{point.metrics?.knowledgeAdded ?? "—"}</td><td>{point.metrics?.progressUpdates ?? "—"}</td><td>{point.differentTimeZone ? `Inna strefa${point.timeZone ? ` (${point.timeZone})` : ""}` : point.missing ? point.partial ? "W toku · brak migawki" : "Brak zapisu" : point.partial ? `W toku · rewizja ${point.revision ?? 1}` : `Pełny · rewizja ${point.revision ?? 1}`}</td></tr>)}</tbody></table></div>
-                  {reviewsPage.hasNextPage ? <div className="weekly-review-trend-more"><p>Wczytano pierwszą stronę zapisów. Użyj przycisku poniżej, aby uzupełnić starsze tygodnie.</p></div> : null}
-                  <p className="muted-copy">Brak zapisu i inna strefa są oznaczone oddzielnie. Liczniki opisują aktywność, nie wartość ani skuteczność pracy.</p>
+                  <div className="weekly-review-trend-table-wrap"><table className="weekly-review-trend-table"><thead><tr><th scope="col">{t("Tydzień")}</th><th scope="col">{t("Działania")}</th><th scope="col">{t("Wiedza")}</th><th scope="col">{t("Postęp")}</th><th scope="col">{t("Stan")}</th></tr></thead><tbody>{historyTrend.map((point) => <tr key={point.startDate}><th scope="row">{formatWorkspaceDateRange(point.startDate, point.endDateExclusive)}</th><td>{point.metrics?.completedActions ?? "—"}</td><td>{point.metrics?.knowledgeAdded ?? "—"}</td><td>{point.metrics?.progressUpdates ?? "—"}</td><td>{point.differentTimeZone ? t("Inna strefa{0}", point.timeZone ? ` (${point.timeZone})` : "") : point.missing ? point.partial ? t("W toku · brak migawki") : t("Brak zapisu") : point.partial ? t("W toku · rewizja {0}", point.revision ?? 1) : t("Pełny · rewizja {0}", point.revision ?? 1)}</td></tr>)}</tbody></table></div>
+                  {reviewsPage.hasNextPage ? <div className="weekly-review-trend-more"><p>{t("Wczytano pierwszą stronę zapisów. Użyj przycisku poniżej, aby uzupełnić starsze tygodnie.")}</p></div> : null}
+                  <p className="muted-copy">{t("Brak zapisu i inna strefa są oznaczone oddzielnie. Liczniki opisują aktywność, nie wartość ani skuteczność pracy.")}</p>
                 </section>
-              </> : <div className="review-history-empty"><p className="muted-copy">Pierwsze zapisane podsumowanie pojawi się tutaj.</p>{!desktop && <Link className="button button-secondary" to={tabHref("summary")}>Wróć do Tygodnia</Link>}</div>}
-              {reviewsPage.isError ? <div className="inline-mutation-error" role="alert">Nie udało się pobrać {reviewHistory.length ? "dalszej historii" : "historii tygodni"}. <Button variant="ghost" onClick={() => void (reviewsPage.isFetchNextPageError ? fetchNextPage() : reviewsPage.refetch())}>Spróbuj ponownie</Button></div> : null}
-              {reviewsPage.hasNextPage && !missingRevision ? <Button loading={reviewsPage.isFetchingNextPage} onClick={() => void reviewsPage.fetchNextPage()}>{reviewHistory.length ? "Załaduj starsze zapisy" : "Wczytaj wcześniejsze tygodnie"}</Button> : null}
+              </> : <div className="review-history-empty"><p className="muted-copy">{t("Pierwsze zapisane podsumowanie pojawi się tutaj.")}</p>{!desktop && <Link className="button button-secondary" to={tabHref("summary")}>{t("Wróć do Tygodnia")}</Link>}</div>}
+              {reviewsPage.isError ? <div className="inline-mutation-error" role="alert">{t("Nie udało się pobrać")}{" "}{reviewHistory.length ? t("dalszej historii") : t("historii tygodni")}. <Button variant="ghost" onClick={() => void (reviewsPage.isFetchNextPageError ? fetchNextPage() : reviewsPage.refetch())}>{t("Spróbuj ponownie")}</Button></div> : null}
+              {reviewsPage.hasNextPage && !missingRevision ? <Button loading={reviewsPage.isFetchingNextPage} onClick={() => void reviewsPage.fetchNextPage()}>{reviewHistory.length ? t("Załaduj starsze zapisy") : t("Wczytaj wcześniejsze tygodnie")}</Button> : null}
             </Panel>
           </div>
         </div>

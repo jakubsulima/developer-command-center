@@ -15,6 +15,8 @@ describe("AI Inbox Edge Function building blocks", () => {
     const initial = await hashInboxTriageContext(context);
     const later = await hashInboxTriageContext({ ...context, sourceSnapshotAt: "2026-08-27T11:00:00Z" });
     const changed = await hashInboxTriageContext({ ...context, inbox: { ...context.inbox, content: "Nowa notatka" } });
+    expect((await hashInboxTriageContext(context, "pl")).hash).toBe(initial.hash);
+    expect((await hashInboxTriageContext(context, "en")).hash).not.toBe(initial.hash);
     expect(later.hash).toBe(initial.hash);
     expect(changed.hash).not.toBe(initial.hash);
   });

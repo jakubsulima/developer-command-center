@@ -1,8 +1,9 @@
+import { t } from "../i18n/language";
 import { actionGroupType } from "./actionGroups";
 import { selectWeeklyMetrics } from "./weeklyMetrics";
 import type { AppState } from "./types";
 import { isVisibleWorkspaceAction, workspaceWeekBounds } from "./activity";
-import { polishCount } from "./labels";
+import { formatCount } from "./labels";
 
 export interface WeeklyReviewSuggestion {
   id: string;
@@ -76,52 +77,52 @@ export function deriveWeeklyReview(state: AppState, now = new Date(), source: "d
   const suggestions: WeeklyReviewSuggestion[] = [];
   if (blocked.length) suggestions.push({
     id: "blocked",
-    title: `Odblokuj ${blocked.length === 1 ? "jedno Działanie" : polishCount(blocked.length, "Działanie", "Działania", "Działań")}`,
-    detail: "Najpierw podejmij decyzję albo nazwij osobę, od której zależy dalszy ruch.",
+    title: t("Odblokuj {0}", blocked.length === 1 ? t("jedno Działanie") : formatCount(blocked.length, t("Działanie"), t("Działania"), t("Działań"))),
+    detail: t("Najpierw podejmij decyzję albo nazwij osobę, od której zależy dalszy ruch."),
     to: actionQueueRoute("blocked", singleBlocked?.id),
-    primaryAction: singleBlocked ? { title: `Odblokuj: ${singleBlocked.title}`, to: `/actions/${singleBlocked.id}`, reason: singleBlocked.blocker } : undefined,
+    primaryAction: singleBlocked ? { title: t("Odblokuj: {0}", singleBlocked.title), to: `/actions/${singleBlocked.id}`, reason: singleBlocked.blocker } : undefined,
     count: blocked.length
   });
   if (goalsWithoutNextAction.length) suggestions.push({
     id: "next-actions",
-    title: `Ustal następny krok dla ${goalsWithoutNextAction.length === 1 ? "jednej grupy" : polishCount(goalsWithoutNextAction.length, "grupy", "grup działań", "grup działań")}`,
-    detail: "Wybierz zadanie nadrzędne z pełnej listy i dodaj do niego konkretny następny krok.",
+    title: t("Ustal następny krok dla {0}", goalsWithoutNextAction.length === 1 ? t("jednej grupy") : formatCount(goalsWithoutNextAction.length, "grupy", t("grup działań"), t("grup działań"))),
+    detail: t("Wybierz zadanie nadrzędne z pełnej listy i dodaj do niego konkretny następny krok."),
     to: `/goals/${goalsWithoutNextAction[0]!.id}`,
     count: goalsWithoutNextAction.length,
     items: goalsWithoutNextAction.map((goal) => ({ id: goal.id, title: goal.title, to: `/goals/${goal.id}` }))
   });
   if (overdue.length) suggestions.push({
     id: "overdue",
-    title: `Zdecyduj o ${overdue.length === 1 ? "jednym zaległym Działaniu" : polishCount(overdue.length, "zaległym Działaniu", "zaległych Działaniach", "zaległych Działaniach")}`,
-    detail: "Przełóż, ukończ lub anuluj je, zamiast przenosić cały ciężar na kolejny tydzień.",
+    title: t("Zdecyduj o {0}", overdue.length === 1 ? t("jednym zaległym Działaniu") : formatCount(overdue.length, t("zaległym Działaniu"), t("zaległych Działaniach"), t("zaległych Działaniach"))),
+    detail: t("Przełóż, ukończ lub anuluj je, zamiast przenosić cały ciężar na kolejny tydzień."),
     to: actionQueueRoute("overdue", singleOverdue?.id),
-    primaryAction: singleOverdue ? { title: `Zdecyduj o zaległym działaniu: ${singleOverdue.title}`, to: `/actions/${singleOverdue.id}` } : undefined,
+    primaryAction: singleOverdue ? { title: t("Zdecyduj o zaległym działaniu: {0}", singleOverdue.title), to: `/actions/${singleOverdue.id}` } : undefined,
     count: overdue.length
   });
   if (unprocessedInbox.length) suggestions.push({
     id: "inbox",
-    title: `Przejrzyj ${polishCount(unprocessedInbox.length, "element kolejki Wiedzy", "elementy kolejki Wiedzy", "elementów kolejki Wiedzy")}`,
-    detail: "Zacznij od tych, które mogą zmienić plan lub blokują następny krok.",
+    title: t("Przejrzyj {0}", formatCount(unprocessedInbox.length, t("element kolejki Wiedzy"), t("elementy kolejki Wiedzy"), t("elementów kolejki Wiedzy"))),
+    detail: t("Zacznij od tych, które mogą zmienić plan lub blokują następny krok."),
     to: "/knowledge?section=inbox",
     count: unprocessedInbox.length
   });
   if (!suggestions.length) suggestions.push({
     id: "continue",
-    title: "Utrzymaj obecny kierunek",
-    detail: "Nie widać pilnych wyjątków. Wybierz jedno najważniejsze Działanie na początek tygodnia.",
+    title: t("Utrzymaj obecny kierunek"),
+    detail: t("Nie widać pilnych wyjątków. Wybierz jedno najważniejsze Działanie na początek tygodnia."),
     to: "/"
   });
 
   const delivery = completedActions
-    ? `Ukończono ${polishCount(completedActions, "Działanie", "Działania", "Działań")}`
-    : "Nie odnotowano ukończonych Działań";
+    ? t("Ukończono {0}", formatCount(completedActions, t("Działanie"), t("Działania"), t("Działań")))
+    : t("Nie odnotowano ukończonych Działań");
   const context = knowledgeAdded || progressUpdates
-    ? `Dodano ${polishCount(knowledgeAdded, "element Wiedzy", "elementy Wiedzy", "elementów Wiedzy")} i ${polishCount(progressUpdates, "aktualizację postępu", "aktualizacje postępu", "aktualizacji postępu")}.`
-    : "Nie dodano nowej Wiedzy ani aktualizacji postępu.";
+    ? t("Dodano {0} i {1}.", formatCount(knowledgeAdded, t("element Wiedzy"), t("elementy Wiedzy"), t("elementów Wiedzy")), formatCount(progressUpdates, t("aktualizację postępu"), t("aktualizacje postępu"), t("aktualizacji postępu")))
+    : t("Nie dodano nowej Wiedzy ani aktualizacji postępu.");
   const attentionCount = blocked.length + overdue.length + goalsWithoutNextAction.length + unprocessedInbox.length;
   const attention = attentionCount
-    ? `Wymaga uwagi: ${polishCount(attentionCount, "sygnał", "sygnały", "sygnałów")} w ${suggestions.length === 1 ? "jednej kategorii" : `${suggestions.length} kategoriach`}. Kategorie mogą dotyczyć tego samego Działania.`
-    : "Nie ma pilnych sygnałów wymagających decyzji.";
+    ? t("Wymaga uwagi: {0} w {1}. Kategorie mogą dotyczyć tego samego Działania.", formatCount(attentionCount, t("sygnał"), t("sygnały"), t("sygnałów")), suggestions.length === 1 ? t("jednej kategorii") : t("{0} kategoriach", suggestions.length))
+    : t("Nie ma pilnych sygnałów wymagających decyzji.");
 
   return {
     start,

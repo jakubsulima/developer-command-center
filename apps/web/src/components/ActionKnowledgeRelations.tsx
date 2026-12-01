@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { requestAppQuickAdd } from "./appQuickAddRequest";
 import { useMemo, useState } from "react";
 import { Link2, Plus, X } from "lucide-react";
@@ -13,10 +14,10 @@ import { NavigationLink } from "./ContextNavigation";
 import { navigationCardId, type NavigationBreadcrumb } from "../domain/navigation";
 
 const groups: Array<{ meaning: KnowledgeRelationMeaning; label: string }> = [
-  { meaning: "material", label: "Materiały" },
-  { meaning: "result", label: "Rezultaty" },
-  { meaning: "decision", label: "Decyzje" },
-  { meaning: "reference", label: "Pozostałe" }
+  { meaning: "material", label: t("Materiały") },
+  { meaning: "result", label: t("Rezultaty") },
+  { meaning: "decision", label: t("Decyzje") },
+  { meaning: "reference", label: t("Pozostałe") }
 ];
 
 function allowedMeanings(kind: KnowledgeKind): KnowledgeRelationMeaning[] {
@@ -43,7 +44,7 @@ export function ActionKnowledgeRelations({ action, navigation, variant = "compac
   const connect = () => mutation.run(`action-relations:${action.id}`, async () => { if (!selectedId) return; await linkKnowledge(selectedId, { actionId: action.id }, meaning); setSelectedId(""); });
 
 
-  const renderLink = (link: typeof links[number]) => { const item = state.knowledge.find((candidate) => candidate.id === link.knowledgeItemId); return <span className="action-relation-chip" key={link.id} data-navigation-card-id={item ? navigationCardId("knowledge", item.id) : undefined} tabIndex={item ? -1 : undefined}>{item ? navigation ? <NavigationLink to={routeForEntity({ type: "knowledge", id: item.id })} breadcrumbs={navigation.breadcrumbs} returnTo={navigation.returnTo} returnLabel={navigation.returnLabel} sourceCardId={navigationCardId("knowledge", item.id)}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></NavigationLink> : <Link to={routeForEntity({ type: "knowledge", id: item.id })}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></Link> : <span>Niedostępna Wiedza</span>}<Button variant="ghost" aria-label={`Odłącz ${item?.title ?? "Wiedzę"} od Działania`} onClick={() => void mutation.run(`action-relations:${action.id}`, () => unlinkKnowledge(link.id))}><X /></Button></span>; };
+  const renderLink = (link: typeof links[number]) => { const item = state.knowledge.find((candidate) => candidate.id === link.knowledgeItemId); return <span className="action-relation-chip" key={link.id} data-navigation-card-id={item ? navigationCardId("knowledge", item.id) : undefined} tabIndex={item ? -1 : undefined}>{item ? navigation ? <NavigationLink to={routeForEntity({ type: "knowledge", id: item.id })} breadcrumbs={navigation.breadcrumbs} returnTo={navigation.returnTo} returnLabel={navigation.returnLabel} sourceCardId={navigationCardId("knowledge", item.id)}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></NavigationLink> : <Link to={routeForEntity({ type: "knowledge", id: item.id })}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></Link> : <span>{t("Niedostępna Wiedza")}</span>}<Button variant="ghost" aria-label={t("Odłącz {0} od Działania", item?.title ?? t("Wiedzę"))} onClick={() => void mutation.run(`action-relations:${action.id}`, () => unlinkKnowledge(link.id))}><X /></Button></span>; };
   const renderGroup = (group: typeof groups[number]) => {
     const groupLinks = links.filter((link) => link.meaning === group.meaning);
     const showAll = expandedGroups[group.meaning] ?? groupLinks.some((link) => navigationCardId("knowledge", link.knowledgeItemId) === restoreCardId);
@@ -51,29 +52,29 @@ export function ActionKnowledgeRelations({ action, navigation, variant = "compac
     return <div className="action-relation-group" key={group.meaning}>
       <strong>{group.label}</strong><div className="action-relation-items">
         {visibleLinks.map(renderLink)}
-        {groupLinks.length > 3 ? <Button variant="ghost" aria-expanded={showAll} onClick={() => setExpandedGroups((current) => ({ ...current, [group.meaning]: !showAll }))}>{showAll ? "Pokaż mniej" : `Pokaż wszystkie (${groupLinks.length})`}</Button> : null}
+        {groupLinks.length > 3 ? <Button variant="ghost" aria-expanded={showAll} onClick={() => setExpandedGroups((current) => ({ ...current, [group.meaning]: !showAll }))}>{showAll ? t("Pokaż mniej") : t("Pokaż wszystkie ({0})", groupLinks.length)}</Button> : null}
       </div>
     </div>;
   };
   if (variant === "detail") return <section className="action-relations-detail" aria-labelledby={`action-relations-${action.id}`}>
-    <h2 id={`action-relations-${action.id}`} aria-label="Wiedza Działania">Wiedza</h2>
+    <h2 id={`action-relations-${action.id}`} aria-label={t("Wiedza Działania")}>{t("Wiedza")}</h2>
     <div className="action-knowledge-tools">
-      {onAddResult ? <Button variant="ghost" onClick={onAddResult}><Plus aria-hidden="true" />Dodaj rezultat</Button> : null}
+      {onAddResult ? <Button variant="ghost" onClick={onAddResult}><Plus aria-hidden="true" />{t("Dodaj rezultat")}</Button> : null}
       <details className="detail-connect-disclosure">
-        <summary><Link2 aria-hidden="true" />Połącz wiedzę</summary>
-        <div className="action-relation-connect action-relation-connect-detail"><select aria-label={`Podepnij Wiedzę do Działania: ${action.title}`} value={selectedId} onChange={(event) => { const next = state.knowledge.find((item) => item.id === event.target.value); setSelectedId(event.target.value); setMeaning(next ? knowledgeDefaultRelationMeaning(next.type) : "reference"); }}><option value="">Podepnij istniejącą Wiedzę…</option>{available.map((item) => <option key={item.id} value={item.id}>{knowledgeKindLabels[item.type]} · {item.title}</option>)}</select>{selectedId ? <select aria-label="Rola relacji Wiedzy" value={meaning} onChange={(event) => setMeaning(event.target.value as KnowledgeRelationMeaning)}>{roleOptions.map((option) => <option key={option} value={option}>{knowledgeRelationMeaningLabels[option]}</option>)}</select> : null}<Button disabled={!selectedId} loading={mutation.isBusy(`action-relations:${action.id}`)} onClick={() => void connect()}>Połącz</Button></div>
-        <Button variant="ghost" onClick={openCreate}><Plus aria-hidden="true" />Dodaj materiał</Button>
+        <summary><Link2 aria-hidden="true" />{t("Połącz wiedzę")}</summary>
+        <div className="action-relation-connect action-relation-connect-detail"><select aria-label={t("Podepnij Wiedzę do Działania: {0}", action.title)} value={selectedId} onChange={(event) => { const next = state.knowledge.find((item) => item.id === event.target.value); setSelectedId(event.target.value); setMeaning(next ? knowledgeDefaultRelationMeaning(next.type) : "reference"); }}><option value="">{t("Podepnij istniejącą Wiedzę…")}</option>{available.map((item) => <option key={item.id} value={item.id}>{knowledgeKindLabels[item.type]} · {item.title}</option>)}</select>{selectedId ? <select aria-label={t("Rola relacji Wiedzy")} value={meaning} onChange={(event) => setMeaning(event.target.value as KnowledgeRelationMeaning)}>{roleOptions.map((option) => <option key={option} value={option}>{knowledgeRelationMeaningLabels[option]}</option>)}</select> : null}<Button disabled={!selectedId} loading={mutation.isBusy(`action-relations:${action.id}`)} onClick={() => void connect()}>{t("Połącz")}</Button></div>
+        <Button variant="ghost" onClick={openCreate}><Plus aria-hidden="true" />{t("Dodaj materiał")}</Button>
       </details>
     </div>
-    {mutation.error(`action-relations:${action.id}`) ? <p className="inline-mutation-error" role="alert">{mutation.error(`action-relations:${action.id}`)} <button type="button" onClick={() => void mutation.retry(`action-relations:${action.id}`)?.()}>Spróbuj ponownie</button></p> : null}
+    {mutation.error(`action-relations:${action.id}`) ? <p className="inline-mutation-error" role="alert">{mutation.error(`action-relations:${action.id}`)} <button type="button" onClick={() => void mutation.retry(`action-relations:${action.id}`)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
     {groups.filter((group) => links.some((link) => link.meaning === group.meaning)).map(renderGroup)}
   </section>;
   return <Panel className="action-relations-panel" aria-labelledby={`action-relations-${action.id}`}>
-    <div className="action-relations-heading"><h3 id={`action-relations-${action.id}`}><Link2 />Wiedza Działania</h3><Button variant="ghost" className={`action-relations-toggle${links.length ? "" : " action-relations-toggle-empty"}`} aria-label={links.length ? `Wiedza · ${links.length}` : "Dodaj materiał"} aria-expanded={expanded} aria-controls={`action-relations-content-${action.id}`} onClick={() => setExpanded((current) => !current)}>{links.length ? `Wiedza · ${links.length}` : "Dodaj materiał"}</Button></div>
+    <div className="action-relations-heading"><h3 id={`action-relations-${action.id}`}><Link2 />{t("Wiedza Działania")}</h3><Button variant="ghost" className={`action-relations-toggle${links.length ? "" : " action-relations-toggle-empty"}`} aria-label={links.length ? t("Wiedza · {0}", links.length) : t("Dodaj materiał")} aria-expanded={expanded} aria-controls={`action-relations-content-${action.id}`} onClick={() => setExpanded((current) => !current)}>{links.length ? t("Wiedza · {0}", links.length) : t("Dodaj materiał")}</Button></div>
     {expanded ? <div id={`action-relations-content-${action.id}`}>
-      <div className="action-relations-expanded-heading"><span className="muted-copy">Powiązania i źródła Działania</span><Button variant="ghost" onClick={openCreate}><Plus />Nowa</Button></div>
-      {links.length ? groups.map((group) => { const groupLinks = links.filter((link) => link.meaning === group.meaning); if (!groupLinks.length) return null; return <div className="action-relation-group" key={group.meaning}><strong>{group.label}</strong>{groupLinks.map(renderLink)}</div>; }) : <p className="muted-copy action-relations-empty">Brak powiązanej Wiedzy.</p>}
-      <div className="action-relation-connect"><select aria-label={`Podepnij Wiedzę do Działania: ${action.title}`} value={selectedId} onChange={(event) => { const next = state.knowledge.find((item) => item.id === event.target.value); setSelectedId(event.target.value); setMeaning(next ? knowledgeDefaultRelationMeaning(next.type) : "reference"); }}><option value="">Podepnij istniejącą…</option>{available.map((item) => <option key={item.id} value={item.id}>{knowledgeKindLabels[item.type]} · {item.title}</option>)}</select>{selectedId ? <select aria-label="Rola relacji Wiedzy" value={meaning} onChange={(event) => setMeaning(event.target.value as KnowledgeRelationMeaning)}>{roleOptions.map((option) => <option key={option} value={option}>{knowledgeRelationMeaningLabels[option]}</option>)}</select> : null}<Button disabled={!selectedId} loading={mutation.isBusy(`action-relations:${action.id}`)} onClick={() => void connect()}>Połącz</Button></div>
+      <div className="action-relations-expanded-heading"><span className="muted-copy">{t("Powiązania i źródła Działania")}</span><Button variant="ghost" onClick={openCreate}><Plus />{t("Nowa")}</Button></div>
+      {links.length ? groups.map((group) => { const groupLinks = links.filter((link) => link.meaning === group.meaning); if (!groupLinks.length) return null; return <div className="action-relation-group" key={group.meaning}><strong>{group.label}</strong>{groupLinks.map(renderLink)}</div>; }) : <p className="muted-copy action-relations-empty">{t("Brak powiązanej Wiedzy.")}</p>}
+      <div className="action-relation-connect"><select aria-label={t("Podepnij Wiedzę do Działania: {0}", action.title)} value={selectedId} onChange={(event) => { const next = state.knowledge.find((item) => item.id === event.target.value); setSelectedId(event.target.value); setMeaning(next ? knowledgeDefaultRelationMeaning(next.type) : "reference"); }}><option value="">{t("Podepnij istniejącą…")}</option>{available.map((item) => <option key={item.id} value={item.id}>{knowledgeKindLabels[item.type]} · {item.title}</option>)}</select>{selectedId ? <select aria-label={t("Rola relacji Wiedzy")} value={meaning} onChange={(event) => setMeaning(event.target.value as KnowledgeRelationMeaning)}>{roleOptions.map((option) => <option key={option} value={option}>{knowledgeRelationMeaningLabels[option]}</option>)}</select> : null}<Button disabled={!selectedId} loading={mutation.isBusy(`action-relations:${action.id}`)} onClick={() => void connect()}>{t("Połącz")}</Button></div>
     </div> : null}
 
   </Panel>;

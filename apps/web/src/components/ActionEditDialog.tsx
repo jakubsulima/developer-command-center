@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useStore } from "../app/useStore";
@@ -81,39 +82,39 @@ export function ActionEditDialog({ action, open, busy, error, onClose, onSave }:
       onClose();
     }
   };
-  return <Modal open closeDisabled={busy} className="action-form-dialog" title="Edytuj Działanie" onClose={close} initialFocus="input"><form className="action-edit-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+  return <Modal open closeDisabled={busy} className="action-form-dialog" title={t("Edytuj Działanie")} onClose={close} initialFocus="input"><form className="action-edit-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
     <div className="action-form-body" data-modal-scroll-body>
-    <label className="field-label" htmlFor={`edit-action-name-${action.id}`}>Nazwa</label><input id={`edit-action-name-${action.id}`} value={draft.value.title} disabled={busy} onChange={(event) => { setTouchedTitle(true); draft.setValue((current) => ({ ...current, title: event.target.value })); }} aria-invalid={titleInvalid || undefined} aria-describedby={titleInvalid ? "edit-action-title-error" : undefined} required />
-    {titleInvalid && <p className="inline-mutation-error" id="edit-action-title-error" role="alert">Podaj nazwę Działania.</p>}
-    <label className="field-label" htmlFor={`edit-action-detail-${action.id}`}>Opis</label><textarea id={`edit-action-detail-${action.id}`} value={draft.value.detail} disabled={busy} onChange={(event) => draft.setValue((current) => ({ ...current, detail: event.target.value }))} />
-    <label className="field-label" htmlFor={`edit-action-date-${action.id}`}>Termin</label><input id={`edit-action-date-${action.id}`} type="date" value={draft.value.scheduledFor} disabled={busy} onChange={(event) => draft.setValue((current) => ({ ...current, scheduledFor: event.target.value }))} />
-    <span className="field-label">Checklista</span><div className="checklist-editor">{draft.value.checklist.map((entry) => <div key={entry.id}><input aria-label="Nazwa punktu checklisty" value={entry.title} disabled={busy} onChange={(event) => draft.setValue((current) => ({ ...current, checklist: current.checklist.map((candidate) => candidate.id === entry.id ? { ...candidate, title: event.target.value } : candidate) }))} /><Button type="button" variant="ghost" disabled={busy} aria-label={`Usuń punkt: ${entry.title || "bez nazwy"}`} onClick={() => draft.setValue((current) => ({ ...current, checklist: current.checklist.filter((candidate) => candidate.id !== entry.id) }))}>×</Button></div>)}</div>
-    <Button type="button" variant="ghost" disabled={busy} onClick={() => draft.setValue((current) => ({ ...current, checklist: [...current.checklist, { id: crypto.randomUUID(), title: "", completed: false }] }))}><Plus />Dodaj punkt</Button>
-    <label className="field-label" htmlFor="edit-action-project">Projekt</label>
+    <label className="field-label" htmlFor={`edit-action-name-${action.id}`}>{t("Nazwa")}</label><input id={`edit-action-name-${action.id}`} value={draft.value.title} disabled={busy} onChange={(event) => { setTouchedTitle(true); draft.setValue((current) => ({ ...current, title: event.target.value })); }} aria-invalid={titleInvalid || undefined} aria-describedby={titleInvalid ? "edit-action-title-error" : undefined} required />
+    {titleInvalid && <p className="inline-mutation-error" id="edit-action-title-error" role="alert">{t("Podaj nazwę Działania.")}</p>}
+    <label className="field-label" htmlFor={`edit-action-detail-${action.id}`}>{t("Opis")}</label><textarea id={`edit-action-detail-${action.id}`} value={draft.value.detail} disabled={busy} onChange={(event) => draft.setValue((current) => ({ ...current, detail: event.target.value }))} />
+    <label className="field-label" htmlFor={`edit-action-date-${action.id}`}>{t("Termin")}</label><input id={`edit-action-date-${action.id}`} type="date" value={draft.value.scheduledFor} disabled={busy} onChange={(event) => draft.setValue((current) => ({ ...current, scheduledFor: event.target.value }))} />
+    <span className="field-label">{t("Checklista")}</span><div className="checklist-editor">{draft.value.checklist.map((entry) => <div key={entry.id}><input aria-label={t("Nazwa punktu checklisty")} value={entry.title} disabled={busy} onChange={(event) => draft.setValue((current) => ({ ...current, checklist: current.checklist.map((candidate) => candidate.id === entry.id ? { ...candidate, title: event.target.value } : candidate) }))} /><Button type="button" variant="ghost" disabled={busy} aria-label={t("Usuń punkt: {0}", entry.title || t("bez nazwy"))} onClick={() => draft.setValue((current) => ({ ...current, checklist: current.checklist.filter((candidate) => candidate.id !== entry.id) }))}>×</Button></div>)}</div>
+    <Button type="button" variant="ghost" disabled={busy} onClick={() => draft.setValue((current) => ({ ...current, checklist: [...current.checklist, { id: crypto.randomUUID(), title: "", completed: false }] }))}><Plus />{t("Dodaj punkt")}</Button>
+    <label className="field-label" htmlFor="edit-action-project">{t("Projekt")}</label>
     <select id="edit-action-project" disabled={busy} value={areaId} onChange={(event) => {
       const nextAreaId = event.target.value;
       draft.setValue((current) => ({ ...current, areaId: nextAreaId, goalId: "" }));
     }}>
-      <option value="">Bez Projektu</option>
-      {projectMissing ? <option value={areaId}>Projekt niedostępny</option> : null}
+      <option value="">{t("Bez Projektu")}</option>
+      {projectMissing ? <option value={areaId}>{t("Projekt niedostępny")}</option> : null}
       {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
     </select>
-    <label className="field-label" htmlFor="edit-action-group">Grupa działań</label>
+    <label className="field-label" htmlFor="edit-action-group">{t("Grupa działań")}</label>
     <select id="edit-action-group" disabled={busy} value={goalId} onChange={(event) => {
       const nextGoalId = event.target.value;
       draft.setValue((current) => ({ ...current, goalId: nextGoalId }));
     }}>
-      <option value="">Bez grupy</option>
-      {groupMissing ? <option value={goalId}>Grupa niedostępna</option> : null}
+      <option value="">{t("Bez grupy")}</option>
+      {groupMissing ? <option value={goalId}>{t("Grupa niedostępna")}</option> : null}
       {groups.map((group) => <option key={group.id} value={group.id}>{group.title}</option>)}
     </select>
-    <p className="action-edit-context-notice">Wybierz Projekt, aby zobaczyć jego grupy. Przypisanie do grupy zachowuje jej Projekt.</p>
-    {invalidContext ? <p className="action-edit-context-notice" role="status">Wybierz dostępny Projekt i grupę lub usuń przypisanie.</p> : null}
-    {removesNext ? <p className="action-edit-context-notice" role="status">Zmiana grupy usunie oznaczenie „Następne” z tego Działania.</p> : null}
+    <p className="action-edit-context-notice">{t("Wybierz Projekt, aby zobaczyć jego grupy. Przypisanie do grupy zachowuje jej Projekt.")}</p>
+    {invalidContext ? <p className="action-edit-context-notice" role="status">{t("Wybierz dostępny Projekt i grupę lub usuń przypisanie.")}</p> : null}
+    {removesNext ? <p className="action-edit-context-notice" role="status">{t("Zmiana grupy usunie oznaczenie „Następne” z tego Działania.")}</p> : null}
     <DraftStatus status={draft.status} errorMessage={draft.errorMessage} onRetry={() => void draft.retry()} onCopy={() => void navigator.clipboard?.writeText(`${draft.value.title}\n${draft.value.detail}`)} />
-    {draft.dirty ? <Button type="button" variant="ghost" disabled={busy} onClick={draft.discard}>Odrzuć szkic</Button> : null}
+    {draft.dirty ? <Button type="button" variant="ghost" disabled={busy} onClick={draft.discard}>{t("Odrzuć szkic")}</Button> : null}
     {error ? <p className="auth-message error" role="alert">{error}</p> : null}
     </div>
-    <div className="modal-actions"><Button type="button" disabled={busy} onClick={close}>Anuluj</Button><Button type="submit" variant="primary" loading={busy} disabled={!draft.value.title.trim() || invalidContext}>Zapisz zmiany</Button></div>
+    <div className="modal-actions"><Button type="button" disabled={busy} onClick={close}>{t("Anuluj")}</Button><Button type="submit" variant="primary" loading={busy} disabled={!draft.value.title.trim() || invalidContext}>{t("Zapisz zmiany")}</Button></div>
   </form></Modal>;
 }

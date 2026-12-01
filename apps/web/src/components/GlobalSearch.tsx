@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Archive, Flag, FolderKanban, Inbox, ListChecks, Search, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -6,9 +7,15 @@ import { GLOBAL_SEARCH_STORAGE_KEY } from "../auth/private-browser-state";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
-type SearchGroup = "Projekty" | "Grupy działań" | "Działania" | "Wiedza" | "Skrzynka";
+const searchGroups = {
+  project: { label: t("Projekty"), icon: FolderKanban },
+  goal: { label: t("Grupy działań"), icon: Flag },
+  action: { label: t("Działania"), icon: ListChecks },
+  knowledge: { label: t("Wiedza"), icon: Archive },
+  inbox: { label: t("Skrzynka"), icon: Inbox },
+};
 
-interface SearchResult { id: string; title: string; detail: string; to: string; group: SearchGroup; icon: typeof Flag }
+interface SearchResult { id: string; title: string; detail: string; to: string; group: string; icon: typeof Flag }
 
 type SearchState = { query: string; search: ReturnType<typeof useStore>["search"] } & (
   | { status: "loading" | "error" }
@@ -47,8 +54,8 @@ export function GlobalSearch({ id = "global-search", onNavigate, visible = true,
           title: item.title,
           detail: item.detail ?? "",
           to: item.route,
-          group: item.type === "project" ? "Projekty" : item.type === "goal" ? "Grupy działań" : item.type === "action" ? "Działania" : item.type === "knowledge" ? "Wiedza" : "Skrzynka",
-          icon: item.type === "project" ? FolderKanban : item.type === "goal" ? Flag : item.type === "action" ? ListChecks : item.type === "knowledge" ? Archive : Inbox
+          group: searchGroups[item.type].label,
+          icon: searchGroups[item.type].icon
         })) });
         retryLocked.current = false;
       }).catch(() => {
@@ -71,11 +78,11 @@ export function GlobalSearch({ id = "global-search", onNavigate, visible = true,
   return <div ref={rootRef} className="global-search" onBlur={(event) => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }}>
-    <div className="search-wrap"><Search /><Input id={id} autoFocus={autoFocus} disabled={disabled} aria-disabled={disabled || undefined} role="combobox" aria-label="Szukaj w projektach, grupach, działaniach, bibliotece i skrzynce" aria-expanded={expanded} aria-controls={results.length ? resultsId : undefined} aria-describedby={expanded && !results.length ? `${id}-status` : undefined} aria-activedescendant={expanded && results[active] ? `${id}-${results[active].id}` : undefined} autoComplete="off" placeholder="Szukaj…" value={query} onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActive((value) => results.length ? Math.min(results.length - 1, value + 1) : 0); } if (event.key === "ArrowUp") { event.preventDefault(); setActive((value) => Math.max(0, value - 1)); } if (event.key === "Enter" && results[active]) { event.preventDefault(); choose(results[active]); } if (event.key === "Escape" && expanded) { event.preventDefault(); event.stopPropagation(); setOpen(false); } }} />{query ? <button type="button" aria-label="Wyczyść wyszukiwanie" disabled={disabled} onClick={() => setQuery("")}><X /></button> : null}</div>
+    <div className="search-wrap"><Search /><Input id={id} autoFocus={autoFocus} disabled={disabled} aria-disabled={disabled || undefined} role="combobox" aria-label={t("Szukaj w projektach, grupach, działaniach, bibliotece i skrzynce")} aria-expanded={expanded} aria-controls={results.length ? resultsId : undefined} aria-describedby={expanded && !results.length ? `${id}-status` : undefined} aria-activedescendant={expanded && results[active] ? `${id}-${results[active].id}` : undefined} autoComplete="off" placeholder={t("Szukaj…")} value={query} onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActive((value) => results.length ? Math.min(results.length - 1, value + 1) : 0); } if (event.key === "ArrowUp") { event.preventDefault(); setActive((value) => Math.max(0, value - 1)); } if (event.key === "Enter" && results[active]) { event.preventDefault(); choose(results[active]); } if (event.key === "Escape" && expanded) { event.preventDefault(); event.stopPropagation(); setOpen(false); } }} />{query ? <button type="button" aria-label={t("Wyczyść wyszukiwanie")} disabled={disabled} onClick={() => setQuery("")}><X /></button> : null}</div>
     {expanded && <div className="search-results">
       {results.length ? <>
-        <div className="search-results-summary" role="status"><span>Wyniki</span><strong>{results.length}</strong></div>
-        <div id={resultsId} className="search-result-list" role="listbox" aria-label="Wyniki wyszukiwania">
+        <div className="search-results-summary" role="status"><span>{t("Wyniki")}</span><strong>{results.length}</strong></div>
+        <div id={resultsId} className="search-result-list" role="listbox" aria-label={t("Wyniki wyszukiwania")}>
           {results.map(({ icon: Icon, ...result }) => {
             const index = resultIndex++;
             return <button type="button" tabIndex={-1} id={`${id}-${result.id}`} key={result.id} role="option" aria-label={`${result.title} — ${result.group}`} aria-selected={index === active} onMouseEnter={() => setActive(index)} onClick={() => choose({ ...result, icon: Icon })}><span className="search-result-icon"><Icon /></span><span className="search-result-copy"><strong>{result.title}</strong><small>{result.group}{result.detail ? ` · ${result.detail}` : ""}</small></span></button>;
@@ -84,8 +91,8 @@ export function GlobalSearch({ id = "global-search", onNavigate, visible = true,
       </> : <div className="search-empty">
         <Search />
         <div id={`${id}-status`} role="status" aria-live="polite">
-          <strong>{status === "short" ? "Wpisz co najmniej 2 znaki" : status === "loading" ? "Szukanie…" : status === "error" ? "Nie udało się wyszukać. Spróbuj ponownie." : "Brak wyników"}</strong>
-          {status === "success" && <p>Spróbuj krótszej frazy.</p>}
+          <strong>{status === "short" ? t("Wpisz co najmniej 2 znaki") : status === "loading" ? t("Szukanie…") : status === "error" ? t("Nie udało się wyszukać. Spróbuj ponownie.") : t("Brak wyników")}</strong>
+          {status === "success" && <p>{t("Spróbuj krótszej frazy.")}</p>}
         </div>
         {status === "error" && <Button type="button" onClick={() => {
           if (retryLocked.current) return;
@@ -94,7 +101,7 @@ export function GlobalSearch({ id = "global-search", onNavigate, visible = true,
           setState({ query: normalized, search, status: "loading" });
           setAttempt((value) => value + 1);
           document.getElementById(id)?.focus();
-        }}>Ponów</Button>}
+        }}>{t("Ponów")}</Button>}
       </div>}
     </div>}
   </div>;

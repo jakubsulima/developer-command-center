@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 export interface SyncState {
   status: "idle" | "syncing" | "error";
   pendingCount: number;
@@ -63,7 +64,7 @@ export class WorkspaceMutationCoordinator<State> {
     this.emit();
   }
 
-  public recordError(key: string, error: unknown, fallback = "Nie udało się zapisać zmiany.") {
+  public recordError(key: string, error: unknown, fallback = t("Nie udało się zapisać zmiany.")) {
     this.errors[key] = error instanceof Error ? error.message : fallback;
     this.emit();
   }
@@ -135,7 +136,7 @@ export class WorkspaceMutationCoordinator<State> {
       const rolledBack = application.rollback(this.options.getState());
       const reconciled = await mutation.reconcile?.().catch(() => undefined);
       this.options.setState(this.withOverlays(reconciled ?? rolledBack));
-      this.errors[mutation.key] = caught instanceof Error ? caught.message : "Nie udało się zapisać zmiany.";
+      this.errors[mutation.key] = caught instanceof Error ? caught.message : t("Nie udało się zapisać zmiany.");
       this.emit();
       throw caught;
     }

@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import type { AppStore } from "../app/store-context";
 import type { GoalAction } from "../domain/types";
 import type { ActionFeedbackValue } from "./action-feedback-context";
@@ -24,7 +25,7 @@ export async function completeActionWithUndo({
   let undoInFlight: Promise<void> | undefined;
   notifyActionStatus({
     status: "completed",
-    message: "Działanie ukończone.",
+    message: t("Działanie ukończone."),
     undo: async () => {
       if (undoCommitted) return;
       if (undoInFlight) return undoInFlight;
@@ -46,6 +47,6 @@ export async function completeActionWithUndo({
         throw error;
       }
     },
-    ...(onAddResult && !hasResult ? { action: { label: "Dodaj rezultat", onClick: onAddResult } } : {}),
+    ...(onAddResult && !hasResult ? { action: { label: t("Dodaj rezultat"), onClick: onAddResult } } : {}),
   });
 }

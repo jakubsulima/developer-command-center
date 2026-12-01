@@ -2,10 +2,16 @@
 self.addEventListener("push", (event) => {
   let destination = "/capture";
   try { if (event.data?.json()?.destination === "/") destination = "/"; } catch { /* Generic message. */ }
-  event.waitUntil(self.registration.showNotification("Command", {
-    body: destination === "/capture" ? "Masz coś do zapisania? Zajmie chwilę." : "Wybierz jeden krok na dziś.",
-    tag: "command-return", renotify: false, data: { destination }
-  }));
+  event.waitUntil((async () => {
+    const language = await caches.match("/__command_language__", { cacheName: "command-preferences" })
+      .then((response) => response?.text()).catch(() => "pl");
+    const body = language === "en"
+      ? (destination === "/capture" ? "Have something to capture? It only takes a moment." : "Choose one step for today.")
+      : (destination === "/capture" ? "Masz coś do zapisania? Zajmie chwilę." : "Wybierz jeden krok na dziś.");
+    await self.registration.showNotification("Command", {
+      body, tag: "command-return", renotify: false, data: { destination }
+    });
+  })());
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

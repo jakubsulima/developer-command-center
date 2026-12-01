@@ -1,3 +1,4 @@
+import { locale } from "../i18n/language";
 import type { AppState, KnowledgeItem, ProgressEntry } from "./types";
 
 export interface WorkspaceWeekBounds {
@@ -102,11 +103,11 @@ export function selectWorkspaceActivity(state: AppState, now = new Date()): Work
 
 export function formatWorkspaceDateRange(startDate: string, endDateExclusive: string) {
   const endDate = shiftDate(endDateExclusive, -1);
-  const formatter = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "short", timeZone: "UTC" });
+  const formatter = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
   return `${formatter.format(new Date(`${startDate}T12:00:00Z`))}–${formatter.format(new Date(`${endDate}T12:00:00Z`))}`;
 }
 
 export function formatInclusiveDateRange(startDate: string, endDateInclusive: string) {
-  const formatter = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "short", timeZone: "UTC" });
+  const formatter = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
   return `${formatter.format(new Date(`${startDate}T12:00:00Z`))}–${formatter.format(new Date(`${endDateInclusive}T12:00:00Z`))}`;
 }

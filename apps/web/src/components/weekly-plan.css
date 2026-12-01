@@ -178,6 +178,9 @@
 .weekly-plan-action a { color: var(--foreground); font-size: 14px; font-weight: 600; }
 .weekly-plan-action small,
 .weekly-plan-overdue-list small { color: var(--muted-foreground); font-size: 12px; line-height: 1.45; }
+.weekly-plan-actions > * + * { margin-top: 16px; }
+.weekly-plan-undated { padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.weekly-plan-undated > summary { align-content: center; min-height: 44px; cursor: pointer; font-weight: 600; }
 .weekly-plan-empty-actions { display: grid; gap: var(--space-2); font-size: 13px; }
 .weekly-plan-empty-actions span { color: var(--muted-foreground); }
 

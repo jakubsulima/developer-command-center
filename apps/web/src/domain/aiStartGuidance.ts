@@ -1,50 +1,51 @@
+import { t } from "../i18n/language";
 import type { AIGoalReview, AIGoalReviewRecommendation, AIGoalStatus, AIReviewHorizon } from "./aiGoalReview";
 import type { Goal, GoalAction } from "./types";
 
 export const aiReviewHorizonLabels: Record<AIReviewHorizon, string> = {
   now: "teraz",
-  this_week: "w tym tygodniu",
-  later: "później"
+  this_week: t("w tym tygodniu"),
+  later: t("później")
 };
 
 export const aiGoalStatusLabels: Record<AIGoalStatus, string> = {
-  on_track: "na dobrej drodze",
-  attention: "wymaga uwagi",
-  stuck: "zablokowany",
-  insufficient_data: "ocena niepewna"
+  on_track: t("na dobrej drodze"),
+  attention: t("wymaga uwagi"),
+  stuck: t("zablokowany"),
+  insufficient_data: t("ocena niepewna")
 };
 
 export function aiGoalReviewErrorCopy(code?: string) {
-  if (code === "AI_NOT_CONFIGURED") return "Przegląd AI nie jest jeszcze skonfigurowany. Podsumowanie systemowe pozostaje dostępne.";
-  if (code === "AI_RATE_LIMITED") return "Limit analiz został osiągnięty. Spróbuj ponownie później.";
-  if (code === "AI_GENERATION_IN_PROGRESS") return "Analiza jest już przygotowywana. Za chwilę sprawdź jej status ponownie.";
-  if (code === "AI_BUDGET_EXCEEDED") return "Wyczerpano budżet AI dla tej przestrzeni pracy. Poprzedni wynik pozostaje dostępny.";
-  if (code === "NO_ACTIVE_GOALS") return "Dodaj aktywną grupę, aby uruchomić analizę.";
-  if (code === "CONTEXT_TOO_LARGE") return "Zakres jest zbyt duży do pojedynczej analizy. Żadna grupa nie została pominięty po cichu.";
-  return "Nie udało się odświeżyć analizy. Poprzedni wynik i podsumowanie systemowe nadal są dostępne.";
+  if (code === "AI_NOT_CONFIGURED") return t("Przegląd AI nie jest jeszcze skonfigurowany. Podsumowanie systemowe pozostaje dostępne.");
+  if (code === "AI_RATE_LIMITED") return t("Limit analiz został osiągnięty. Spróbuj ponownie później.");
+  if (code === "AI_GENERATION_IN_PROGRESS") return t("Analiza jest już przygotowywana. Za chwilę sprawdź jej status ponownie.");
+  if (code === "AI_BUDGET_EXCEEDED") return t("Wyczerpano budżet AI dla tej przestrzeni pracy. Poprzedni wynik pozostaje dostępny.");
+  if (code === "NO_ACTIVE_GOALS") return t("Dodaj aktywną grupę, aby uruchomić analizę.");
+  if (code === "CONTEXT_TOO_LARGE") return t("Zakres jest zbyt duży do pojedynczej analizy. Żadna grupa nie została pominięty po cichu.");
+  return t("Nie udało się odświeżyć analizy. Poprzedni wynik i podsumowanie systemowe nadal są dostępne.");
 }
 
 export function aiGoalReviewFreshnessCopy(freshness: import("./aiGoalReview").AIGoalReviewFreshness) {
   switch (freshness) {
-    case "none": return "Brak zapisanej analizy.";
-    case "current": return "Dane odpowiadają tej analizie.";
-    case "source_changed": return "Dane grup działań zmieniły się od tej analizy.";
-    case "expired": return "Minął maksymalny czas ponownego użycia wyniku.";
-    case "configuration_changed": return "Zakres lub konfiguracja analizy zmieniły się od jej utworzenia.";
-    case "unknown": return "Nie udało się potwierdzić aktualności tej analizy.";
+    case "none": return t("Brak zapisanej analizy.");
+    case "current": return t("Dane odpowiadają tej analizie.");
+    case "source_changed": return t("Dane grup działań zmieniły się od tej analizy.");
+    case "expired": return t("Minął maksymalny czas ponownego użycia wyniku.");
+    case "configuration_changed": return t("Zakres lub konfiguracja analizy zmieniły się od jej utworzenia.");
+    case "unknown": return t("Nie udało się potwierdzić aktualności tej analizy.");
   }
 }
 
 export function aiSignalLabel(key: string) {
-  if (key.includes(":missing-next-action")) return "brak następnego Działania";
-  if (key.includes(":missing-criteria")) return "brak kryteriów sukcesu";
-  if (key.includes(":blocked:")) return `${key.split(":").at(-1)} blokady`;
-  if (key.includes(":overdue-actions:")) return `${key.split(":").at(-1)} zaległe Działania`;
-  if (key.endsWith(":overdue-goal")) return "przekroczony termin grupy";
-  if (key.endsWith(":due-soon")) return "bliski termin";
-  if (key.includes(":inactive:")) return `brak aktywności od ${key.split(":").at(-1)} dni`;
-  if (key.includes(":too-many-open-actions:")) return `${key.split(":").at(-1)} otwartych Działań`;
-  return "sygnał z danych przestrzeni pracy";
+  if (key.includes(":missing-next-action")) return t("brak następnego Działania");
+  if (key.includes(":missing-criteria")) return t("brak kryteriów sukcesu");
+  if (key.includes(":blocked:")) return t("{0} blokady", key.split(":").at(-1));
+  if (key.includes(":overdue-actions:")) return t("{0} zaległe Działania", key.split(":").at(-1));
+  if (key.endsWith(":overdue-goal")) return t("przekroczony termin grupy");
+  if (key.endsWith(":due-soon")) return t("bliski termin");
+  if (key.includes(":inactive:")) return t("brak aktywności od {0} dni", key.split(":").at(-1));
+  if (key.includes(":too-many-open-actions:")) return t("{0} otwartych Działań", key.split(":").at(-1));
+  return t("sygnał z danych przestrzeni pracy");
 }
 
 export function selectPrimaryAIRecommendation(recommendations: AIGoalReviewRecommendation[]) {

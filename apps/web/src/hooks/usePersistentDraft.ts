@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { useStore } from "../app/useStore";
 import { useAuth } from "../auth/useAuth";
@@ -88,7 +89,7 @@ function readDraft<T>(key: string | undefined, fallbackKeys: Array<string | unde
           } catch {
             // Keep the original editor if the copy failed. Returning an empty
             // form here could overwrite the only surviving draft on autosave.
-            return { ...(result ?? { value: migrated, restored: true, sources: [{ key: candidate, raw }] }), error: "Nie udało się rozdzielić szkiców. Zachowano odczytany formularz; ponów otwarcie po przywróceniu zapisu na urządzeniu." };
+            return { ...(result ?? { value: migrated, restored: true, sources: [{ key: candidate, raw }] }), error: t("Nie udało się rozdzielić szkiców. Zachowano odczytany formularz; ponów otwarcie po przywróceniu zapisu na urządzeniu.") };
           }
           continue;
         }
@@ -97,9 +98,9 @@ function readDraft<T>(key: string | undefined, fallbackKeys: Array<string | unde
         else result.alternatives!.push({ key: candidate, value: migrated });
       } catch { invalid = true; }
     }
-    return result ?? { value: initialValue, restored: false, error: invalid ? "Uszkodzony szkic został pominięty." : undefined };
+    return result ?? { value: initialValue, restored: false, error: invalid ? t("Uszkodzony szkic został pominięty.") : undefined };
   } catch {
-    return { value: initialValue, restored: false, error: "Nie udało się odczytać szkicu z tego urządzenia." };
+    return { value: initialValue, restored: false, error: t("Nie udało się odczytać szkicu z tego urządzenia.") };
   }
 }
 
@@ -200,7 +201,7 @@ export function usePersistentDraft<T>(kind: string, initialValue: T, delay = 450
         setErrorMessage(undefined);
         setStatus("saved");
       } catch (caught) {
-        setErrorMessage(caught instanceof Error ? caught.message : "Nie udało się zapisać szkicu.");
+        setErrorMessage(caught instanceof Error ? caught.message : t("Nie udało się zapisać szkicu."));
         setStatus("error");
       }
     }, delay);
@@ -217,7 +218,7 @@ export function usePersistentDraft<T>(kind: string, initialValue: T, delay = 450
       setStatus("saved");
       return true;
     } catch (caught) {
-      setErrorMessage(caught instanceof Error ? caught.message : "Nie udało się zapisać szkicu.");
+      setErrorMessage(caught instanceof Error ? caught.message : t("Nie udało się zapisać szkicu."));
       setStatus("error");
       return false;
     }
@@ -267,7 +268,7 @@ export function usePersistentDraft<T>(kind: string, initialValue: T, delay = 450
       if (kind.startsWith("creation:")) window.dispatchEvent(new CustomEvent("creation:draft", { detail: { key, origin: instanceRef.current, value: resetValue, cleared: true } }));
       return true;
     } catch (caught) {
-      setErrorMessage(caught instanceof Error ? caught.message : "Nie udało się odrzucić szkicu.");
+      setErrorMessage(caught instanceof Error ? caught.message : t("Nie udało się odrzucić szkicu."));
       setStatus("error");
       return false;
     }
@@ -283,7 +284,7 @@ export function usePersistentDraft<T>(kind: string, initialValue: T, delay = 450
       sourcesRef.current = raw ? [{ key: source.key, raw }] : [];
       setValue(source.value);
       return persistNow();
-    } catch { setErrorMessage("Nie udało się zachować obu szkiców. Skopiuj treść przed odzyskaniem."); setStatus("error"); return false; }
+    } catch { setErrorMessage(t("Nie udało się zachować obu szkiców. Skopiuj treść przed odzyskaniem.")); setStatus("error"); return false; }
   };
   const preserveAlternative = useCallback((alternative: T) => {
     if (!key || !ready) return false;
@@ -292,7 +293,7 @@ export function usePersistentDraft<T>(kind: string, initialValue: T, delay = 450
       localStorage.setItem(recoveryKey, JSON.stringify({ version: 2, savedAt: new Date().toISOString(), value: alternative }));
       setAlternatives((current) => [...current, { key: recoveryKey, value: alternative }]);
       return true;
-    } catch { setErrorMessage("Nie udało się zachować obu szkiców. Treść pozostała w poprzednim formularzu."); setStatus("error"); return false; }
+    } catch { setErrorMessage(t("Nie udało się zachować obu szkiców. Treść pozostała w poprzednim formularzu.")); setStatus("error"); return false; }
   }, [key, ready]);
   return { value, setValue, status, dirty, restored, errorMessage, alternatives, recover, preserveAlternative, baseVersion: baseVersionRef.current, flush: persistNow, retry: persistNow, clear, discard: () => clear(), storageKey: key };
 }

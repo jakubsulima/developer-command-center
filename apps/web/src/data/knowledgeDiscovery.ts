@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import type { AppState, KnowledgeItem } from "../domain/types";
 import { knowledgeUrlKey } from "../domain/http-url";
 import { createKnowledgeFilter } from "../domain/knowledgeFilters";
@@ -11,6 +12,6 @@ export async function findKnowledgeSuggestions(state: AppState, mode: "demo" | "
   }
   const { getSupabase } = await import("../lib/supabase");
   const { data, error } = await getSupabase().rpc("get_knowledge_suggestions", { target_workspace_id: state.workspaceId, target_source_url: options.url ?? null, target_project_id: options.projectId ?? null, excluded_item_ids: options.excludedIds ?? [] });
-  if (error || !Array.isArray(data)) throw new Error("Nie udało się sprawdzić istniejącej Wiedzy. Możesz kontynuować zapis.");
+  if (error || !Array.isArray(data)) throw new Error(t("Nie udało się sprawdzić istniejącej Wiedzy. Możesz kontynuować zapis."));
   return data as KnowledgeItem[];
 }

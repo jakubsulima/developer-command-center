@@ -1,3 +1,4 @@
+import { language, t } from "../i18n/language";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Link, useLocation, useNavigate, type LinkProps } from "react-router-dom";
 import {
@@ -34,18 +35,18 @@ export function ContextNavigation({ current, fallbackBreadcrumbs, fallbackReturn
   const returnLabel = navigation?.returnLabel ?? nestedParent?.label ?? fallbackReturnLabel;
   const showReturn = showBack === "outside-trail" ? !visible.some((breadcrumb) => breadcrumb.to === returnTo) : showBack;
 
-  const goBack = () => navigate(returnTo, navigation ? { state: { navigationRestore: { sourceCardId: navigation.sourceCardId, scrollY: navigation.scrollY }, breadcrumbs: navigation.breadcrumbs } } : undefined);
+  const goBack = () => navigate(returnTo, navigation ? { state: { language, navigationRestore: { sourceCardId: navigation.sourceCardId, scrollY: navigation.scrollY }, breadcrumbs: navigation.breadcrumbs } } : undefined);
 
-  return <nav className={`context-navigation${showReturn ? " context-navigation-with-back" : ""}`} aria-label="Ścieżka kontekstu">
+  return <nav className={`context-navigation${showReturn ? " context-navigation-with-back" : ""}`} aria-label={t("Ścieżka kontekstu")}>
     {showReturn ? <button className="back-link context-navigation-back" type="button" onClick={goBack} aria-label={returnLabel}><ArrowLeft /><span>{returnLabel}</span></button> : null}
     <ol className="context-breadcrumbs">
-      {firstVisible > 0 ? <li><span className="context-breadcrumb-ellipsis" aria-label="Pominięte poziomy">…</span></li> : null}
+      {firstVisible > 0 ? <li><span className="context-breadcrumb-ellipsis" aria-label={t("Pominięte poziomy")}>…</span></li> : null}
       {visible.map((breadcrumb, index) => {
         const trailIndex = firstVisible + index;
         const isCurrent = breadcrumb.to === current.to && breadcrumb.label === current.label;
         return <li key={`${breadcrumb.label}-${trailIndex}`}>
           {trailIndex > 0 ? <ChevronRight aria-hidden="true" /> : null}
-          {isCurrent || !breadcrumb.to ? <span aria-current={isCurrent ? "page" : undefined}>{breadcrumb.label}</span> : <Link to={breadcrumb.to} state={{ breadcrumbs: trail.slice(0, trailIndex + 1), navigationRestore: navigation ? { sourceCardId: navigation.sourceCardId, scrollY: navigation.scrollY } : undefined }}>{breadcrumb.label}</Link>}
+          {isCurrent || !breadcrumb.to ? <span aria-current={isCurrent ? "page" : undefined}>{breadcrumb.label}</span> : <Link to={breadcrumb.to} state={{ language, breadcrumbs: trail.slice(0, trailIndex + 1), navigationRestore: navigation ? { sourceCardId: navigation.sourceCardId, scrollY: navigation.scrollY } : undefined }}>{breadcrumb.label}</Link>}
         </li>;
       })}
     </ol>
@@ -58,7 +59,7 @@ function navigationStateForChild({ breadcrumbs, returnTo, returnLabel, sourceCar
   returnLabel: string;
   sourceCardId?: string;
 }): NavigationState {
-  return { breadcrumbs, returnTo, returnLabel, sourceCardId, scrollY: typeof window === "undefined" ? undefined : window.scrollY };
+  return { breadcrumbs, returnTo, returnLabel, sourceCardId, language, scrollY: typeof window === "undefined" ? undefined : window.scrollY };
 }
 
 export function NavigationLink({ to, breadcrumbs, returnTo, returnLabel, sourceCardId, children, onClick, ...props }: Omit<LinkProps, "to"> & {

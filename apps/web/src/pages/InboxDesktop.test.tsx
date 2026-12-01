@@ -235,14 +235,34 @@ it("bezpiecznie zmienia widoki, pokazuje historię i przywraca jej wpis", async 
   expect(await within(panel()).findByLabelText("Treść notatki")).toHaveValue("Szkic przed filtrowaniem");
 });
 
+it("pozwala odrzucić wpis klawiaturą z menu w widoku mobilnym", async () => {
+  desktop = false;
+  const user = userEvent.setup();
+  start();
+  const trigger = within(row("a")).getByRole("button", { name: "Więcej opcji wpisu" });
+  trigger.focus();
+  await user.keyboard("{ArrowDown}");
+  const menu = screen.getByRole("menu", { name: "Więcej opcji wpisu" });
+  expect(within(menu).getByRole("menuitem", { name: "Odłóż do jutra" })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(menu).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(mocks.status).toHaveBeenCalledWith("a", "discarded");
+  expect(row("a")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("tab", { name: "Odrzucone" }));
+  expect(within(row("a")).getByRole("link", { name: "Pierwsza myśl" })).toBeVisible();
+});
+
 it("ponawia odłożenie wpisu bez zamykania szkicu innego wpisu", async () => {
   let finishStatus!: () => void;
   mocks.status.mockRejectedValueOnce(new Error("Brak połączenia"))
     .mockImplementationOnce(() => new Promise<void>((resolve) => { finishStatus = resolve; }));
   const user = userEvent.setup();
   start();
-  await user.click(within(row("a")).getByLabelText("Więcej opcji wpisu"));
-  await user.click(within(row("a")).getByRole("button", { name: "Odłóż do jutra" }));
+  await user.click(within(row("a")).getByRole("button", { name: "Więcej opcji wpisu" }));
+  await user.click(screen.getByRole("menuitem", { name: "Odłóż do jutra" }));
   await within(row("a")).findByRole("alert");
   const content = await openNote(user, "b");
   await user.clear(content); await user.type(content, "Opracowanie drugiego wpisu");

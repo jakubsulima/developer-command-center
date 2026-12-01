@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { GroupedProjectActions } from "../components/GroupedProjectActions";
 import { ProjectActionFilterPicker } from "../components/ProjectActionFilterPicker";
 import { WorkspaceListRow } from "../components/WorkspaceListRow";
@@ -16,7 +17,7 @@ import { DraftStatus } from "../components/DraftStatus";
 import { horizontalTabIndex } from "../components/horizontalTabIndex";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Archive, ArrowRight, Beaker, BookMarked, BookOpen, CalendarDays, ChevronRight, Circle, CircleCheck, CircleX, Clock3, FileText, Flag, FolderKanban, History, ListChecks, LoaderCircle, MoreHorizontal, Pencil, ShieldAlert, SkipForward, Trash2 } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { Modal } from "../components/Modal";
@@ -26,20 +27,19 @@ import { compactTabsVariants } from "../components/ui-variants";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { useActionFeedback } from "../components/action-feedback-context";
 import { ContextNavigation } from "../components/ContextNavigation";
-import { breadcrumbsForPage, locationAddress, navigationCardId, type NavigationBreadcrumb } from "../domain/navigation";
+import { breadcrumbsForPage, locationAddress, type NavigationBreadcrumb } from "../domain/navigation";
 import { projectProjection, projectSignal } from "../domain/projectModule";
 import { isProjectPreset, normalizeProjectPreset, projectPresets } from "../domain/projectPresets";
 import type { KnowledgeItem, ProjectPreset, ReadingStatus } from "../domain/types";
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { isActionInTodayProjection, localDateForTimeZone } from "../domain/activity";
-import { isActionVisibleInList } from "../domain/actionsList";
 import { resolveCompactRoutineTitle } from "../domain/actionPresentation";
 import { useProjectKnowledgeItems } from "../hooks/useProjectKnowledgeItems";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
+import { actionGroupType, actionGroupTypeLabels } from "../domain/actionGroups";
 import { isWaitingAction } from "../domain/blockerReview";
-import { ProjectOverviewActions, ProjectOverviewContext } from "../components/ProjectOverview";
-import { useDesktopLayout } from "../hooks/useDesktopLayout";
-import { useProjectLayout } from "../hooks/useProjectLayout";
+import { ProjectOverviewContext } from "../components/ProjectOverview";
+import { useLaptopLayout } from "../hooks/useDesktopLayout";
 import { usePersistentDraft } from "../hooks/usePersistentDraft";
 import type { AppShellAddAction } from "../components/AppShell";
 import "../components/project-workspace.css";
@@ -59,19 +59,19 @@ function isProjectEditValue(value: unknown): value is ProjectEditValue {
 }
 
 const projectActionFilterLabels: Record<ProjectActionFilter, string> = {
-  open: "Otwarte",
+  open: t("Otwarte"),
   ready: actionStatusLabels.ready,
   in_progress: actionStatusLabels.in_progress,
   testing: actionStatusLabels.testing,
   blocked: actionStatusLabels.blocked,
-  waiting: "Oczekujące",
+  waiting: t("Oczekujące"),
   completed: actionStatusLabels.completed,
   skipped: actionStatusLabels.skipped,
   cancelled: actionStatusLabels.cancelled,
-  today: "Na dziś lub przypięte",
-  overdue: "Zaległe",
-  unscheduled: "Bez terminu",
-  history: "Historia"
+  today: t("Na dziś lub przypięte"),
+  overdue: t("Zaległe"),
+  unscheduled: t("Bez terminu"),
+  history: t("Historia")
 };
 
 function isProjectActionFilter(value: string | null): value is ProjectActionFilter {
@@ -87,9 +87,7 @@ function readSavedActionFilter(key: string | undefined): ProjectActionFilter {
 }
 
 export function ProjectDetailPage() {
-  const desktop = useDesktopLayout();
-  const [workspaceRef, hasWorkspaceRoom] = useProjectLayout();
-  const wideWorkspace = desktop && hasWorkspaceRoom;
+  const showAllSections = useLaptopLayout();
   const { projectId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -143,16 +141,8 @@ export function ProjectDetailPage() {
     setSearchParams(next, { replace: true, state: location.state });
   };
   const setView = (next: ProjectView) => updateProjectParam("view", next, defaultView);
-  const viewHref = (view: ProjectView, options?: { history?: boolean }) => {
-    const next = new URLSearchParams(searchParams);
-    if (view === defaultView) next.delete("view"); else next.set("view", view);
-    if (view === "goals") {
-      if (options?.history) next.set("goals", "history"); else next.delete("goals");
-    }
-    if (view === "actions" && options?.history) next.set("actions", "history");
-    return { pathname: location.pathname, search: next.toString() };
-  };
   const orderedViews = projectPresets[preset].sectionOrder;
+  const listSections = orderedViews.filter((section) => section !== "overview");
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const nextIndex = horizontalTabIndex(event.key, index, orderedViews.length);
     if (nextIndex === undefined) return;
@@ -202,16 +192,17 @@ export function ProjectDetailPage() {
     if (actionFilter === "unscheduled") return openActions.includes(action) && !action.scheduledFor;
     return openActions.includes(action);
   });
-  const overviewActions = wideWorkspace && project?.visibility === "active"
-    ? displayedActions.filter((action) => isActionVisibleInList(state, action))
-    : displayedActions;
-  const highlightedActionId = wideWorkspace && signal?.actionId && overviewActions.some((action) => action.id === signal.actionId) ? signal.actionId : undefined;
   const signalAction = signal?.actionId ? actions.find((action) => action.id === signal.actionId) : undefined;
-  if (!project) return <AppShell><EmptyState icon={<FolderKanban />} title="Nie znaleziono Projektu" detail="Ten Projekt nie istnieje albo nie jest już dostępny." action={<Button onClick={() => navigate("/projects")}>Wróć do Projektów</Button>} /></AppShell>;
+  const featuredAction = showAllSections && signalAction && displayedActions.includes(signalAction) ? signalAction : undefined;
+  const listedActions = showAllSections
+    ? displayedActions.filter((action) => action !== featuredAction)
+      .sort((a, b) => Number(b.isNext) - Number(a.isNext) || (a.scheduledFor ?? "9999").localeCompare(b.scheduledFor ?? "9999") || a.position - b.position)
+    : displayedActions;
+  if (!project) return <AppShell><EmptyState icon={<FolderKanban />} title={t("Nie znaleziono Projektu")} detail={t("Ten Projekt nie istnieje albo nie jest już dostępny.")} action={<Button onClick={() => navigate("/projects")}>{t("Wróć do Projektów")}</Button>} /></AppShell>;
   const projectQuery = searchParams.toString();
   const projectUrl = `/projects/${encodeURIComponent(project.id)}${projectQuery ? `?${projectQuery}` : ""}`;
-  const projectBreadcrumbs: NavigationBreadcrumb[] = breadcrumbsForPage(location.state, [{ label: "Projekty", to: "/projects" }], { label: project.name, to: projectUrl });
-  const projectNavigation = { breadcrumbs: projectBreadcrumbs, returnTo: locationAddress(location), returnLabel: `Projekt: ${project.name}` };
+  const projectBreadcrumbs: NavigationBreadcrumb[] = breadcrumbsForPage(location.state, [{ label: t("Projekty"), to: "/projects" }], { label: project.name, to: projectUrl });
+  const projectNavigation = { breadcrumbs: projectBreadcrumbs, returnTo: locationAddress(location), returnLabel: t("Projekt: {0}", project.name) };
   const availableBooks = [...new Map([...(existingBooksQuery.data?.items ?? []), ...state.knowledge]
     .filter((item) => item.resourceFormat === "book" && !item.archivedAt && !item.trashedAt && !knowledge.some((linked) => linked.id === item.id))
     .map((item) => [item.id, item])).values()];
@@ -221,25 +212,28 @@ export function ProjectDetailPage() {
     setSaving(true);
     setError("");
     try { await operation(); onSuccess(); setDialog(undefined); }
-    catch (caught) { setError(caught instanceof Error ? caught.message : "Nie udało się zapisać zmian."); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : t("Nie udało się zapisać zmian.")); }
     finally { setSaving(false); }
   };
 
   const linkExistingBook = (item: KnowledgeItem) => void run(() => linkKnowledge(item.id, { areaId: project.id }, "material"), () => undefined);
   const closeStatusEditor = () => setStatusTarget(undefined);
-  const renderAction = (action: typeof actions[number], { desktopOverview = false, featured = false, description }: {
-    desktopOverview?: boolean;
+  const renderAction = (action: typeof actions[number], { featured = false, description }: {
     featured?: boolean;
     description?: string;
   } = {}) => {
     const statusKey = `project-action-status:${action.id}`;
     const error = mutation.error(statusKey);
     const group = action.goalId ? goals.find((goal) => goal.id === action.goalId) : undefined;
-    const cardId = desktopOverview ? `overview-${navigationCardId("action", action.id)}` : featured ? "project-now-card" : undefined;
-    const indicator = featured ? (desktopOverview ? "Najbliższy ruch" : undefined) : action.isNext ? "Następne" : undefined;
+    const cardId = featured && !showAllSections ? "project-now-card" : undefined;
+    const indicator = featured ? (showAllSections ? t("Najbliższy ruch") : undefined) : action.isNext ? t("Następne") : undefined;
+    const hasBlocker = action.status === "blocked" && Boolean(action.blocker);
+    const rowDescription = showAllSections
+      ? action.detail || (featured && !hasBlocker ? signal?.description : undefined)
+      : hasBlocker ? undefined : description;
     return <ActionListRow key={action.id} action={action} cardId={cardId} navigation={projectNavigation}
       className={featured ? "project-overview-featured-action" : undefined}
-      linkLabel={desktopOverview ? undefined : `Otwórz Działanie: ${action.title}`}
+      linkLabel={showAllSections ? undefined : t("Otwórz Działanie: {0}", action.title)}
       timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} showUnscheduled={false}
       busy={project.visibility !== "active" || mutation.isBusy(statusKey)} onOpenStatus={() => setStatusTarget({ action, menu: true })}
       onToggleComplete={() => {
@@ -249,18 +243,18 @@ export function ProjectDetailPage() {
           void mutation.run(statusKey, () => completeActionWithUndo({ action, setActionStatus, undoActionCompletion, notifyActionStatus }));
         }
       }}
-      context={group && !description ? { label: `Grupa: ${group.title}`, to: `/goals/${encodeURIComponent(group.id)}` } : undefined}
+      context={group && (showAllSections || !description) ? { label: t("Grupa: {0}", group.title), to: `/goals/${encodeURIComponent(group.id)}` } : undefined}
       indicator={indicator ? <span className="action-next-badge">{indicator}</span> : null}
       tools={featured ? <ChevronRight aria-hidden="true" /> : undefined}
-      description={action.status === "blocked" && action.blocker ? undefined : description}>
-      {error ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void mutation.retry(statusKey)?.()}>Spróbuj ponownie</button></p> : null}
+      description={rowDescription}>
+      {error ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void mutation.retry(statusKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
     </ActionListRow>;
   };
   const changeActionStatus = async (action: typeof actions[number], status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => {
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
     return mutation.run(`project-action-status:${action.id}`, async () => {
       await setActionStatus(action.id, status, blocker, action.version, reviewOn);
-      notifyActionStatus({ status, message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
+      notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
     });
   };
   const openProjectEditor = () => {
@@ -279,194 +273,193 @@ export function ProjectDetailPage() {
       next.delete("readingStatus");
       setSearchParams(next, { replace: true, state: location.state });
     }
-    notifySuccess("Zapisano zmiany w Projekcie.");
+    notifySuccess(t("Zapisano zmiany w Projekcie."));
   });
   const closeProjectMenu = (target: HTMLElement) => target.closest("details")?.removeAttribute("open");
-  const studyWorkspace = preset === "study" && view === "knowledge" && wideWorkspace;
-  const visibleSections = studyWorkspace ? ["knowledge", "goals"] : view === "overview" ? [] : [view];
+  const openActionForm = () => requestAppQuickAdd({ mode: "action", areaId: project.id, draftKey: `project-${project.id}-actions` });
   const openGroupForm = () => requestAppQuickAdd({ mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` });
   const selectedProjectCategories = (state.projectCategories ?? []).filter((category) => project.categoryIds?.includes(category.id));
   const addAction: AppShellAddAction = {
-    label: "Dodaj",
-    ariaLabel: `Dodaj w Projekcie ${project.name}`,
+    label: t("Dodaj"),
+    ariaLabel: t("Dodaj w Projekcie {0}", project.name),
     menu: [
-      ...(preset === "reading" ? [{ label: "Książka", icon: <BookMarked />, request: { mode: "library" as const, libraryKind: "resource" as const, isBook: true, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }] : []),
-      { label: "Działanie", icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
-      { label: "Grupa działań", icon: <Flag />, request: { mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` } },
-      ...([ ["Notatka", "note"], ["Materiał", "resource"], ["Decyzja", "decision"] ] as const).map(([label, libraryKind]) => ({ label, icon: <FileText />, request: { mode: "library" as const, libraryKind, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }))
+      ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: { mode: "library" as const, libraryKind: "resource" as const, isBook: true, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }] : []),
+      { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
+      { label: t("Grupa działań"), icon: <Flag />, request: { mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` } },
+      ...([ [t("Notatka"), "note"], [t("Materiał"), "resource"], [t("Decyzja"), "decision"] ] as const).map(([label, libraryKind]) => ({ label, icon: <FileText />, request: { mode: "library" as const, libraryKind, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }))
     ]
   };
   const historyActionFilterOption = { value: "history" as const, label: projectActionFilterLabels.history, count: historicalActions.length, icon: <History /> };
-  const projectViewLink = (view: ProjectView, label: string, history?: boolean) =>
-    <Link className="button button-ghost" to={viewHref(view, { history })} state={location.state}>{label}</Link>;
+  const primarySection = view === "overview" ? "actions" : view;
+  const sectionClass = showAllSections ? "project-overview-card-section" : undefined;
+  const sectionHeadingClass = showAllSections ? "project-list-heading" : "sr-only";
+  const renderSection = {
+    knowledge: () => <section key="knowledge" className={sectionClass} aria-labelledby="project-knowledge-title">
+      <div className="project-detail-section-header">
+        <h2 id="project-knowledge-title" className={sectionHeadingClass}>{preset === "reading" ? t("Książki i Wiedza") : t("Wiedza")}</h2>
+        {preset === "reading" ? <div className="project-list-toolbar reading-project-toolbar">
+          <select aria-label={t("Status czytania")} value={readingStatusFilter ?? "all"} onChange={(event) => updateProjectParam("readingStatus", event.target.value, "all")}>
+            <option value="all">{t("Wszystkie książki i materiały")}</option>
+            {Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          {project.visibility === "active" && <Button variant="ghost" onClick={() => setDialog("existing-book")}><BookOpen aria-hidden="true" />{t("Połącz książkę")}</Button>}
+        </div> : null}
+      </div>
+      {projectKnowledgeQuery.isError ? <p className="inline-mutation-error" role="alert">{t("Nie udało się wczytać Wiedzy Projektu.")}{" "}<button type="button" onClick={() => void projectKnowledgeQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
+      {showAllSections && projectKnowledgeQuery.isPending && !displayedKnowledge.length ? <p className="project-list-empty" role="status">{t("Ładowanie Wiedzy Projektu…")}</p> : null}
+      {displayedKnowledge.length ? <ul className="workspace-list" role="list">{displayedKnowledge.map((item) => {
+        const book = item.resourceFormat === "book";
+        const details = book ? [item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ") || item.detail : item.detail;
+        return <WorkspaceListRow key={item.id} id={item.id} type="knowledge" title={item.title} navigation={projectNavigation} linkLabel={t("Otwórz Wiedzę: {0}", item.title)}
+          leading={book ? <BookMarked aria-hidden="true" /> : <FileText aria-hidden="true" />}
+          description={[book ? t("Książka") : knowledgeKindLabels[item.type], details].filter(Boolean).join(" · ")} />;
+      })}</ul> : !projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError ? <p className="project-list-empty">{preset === "study" ? projectPresets.study.emptyState.title : readingStatusFilter ? t("Brak: {0}", readingStatusLabels[readingStatusFilter]) : preset === "reading" ? t("Czytelnia jest pusta") : t("Brak Wiedzy")}</p> : null}
+    </section>,
+    goals: () => <section key="goals" className={sectionClass} aria-labelledby="project-goals-title">
+      <div className="project-detail-section-header">
+        <h2 id="project-goals-title" className={sectionHeadingClass}>{t("Grupy działań")}</h2>
+        {goalFilter === "history" || historicalGoals.length ? <div className="project-list-toolbar">
+          <select aria-label={t("Widok grup działań")} value={goalFilter} onChange={(event) => setGoalFilter(event.target.value === "history" ? "history" : "current")}>
+            <option value="current">{t("Bieżące grupy")}</option>
+            <option value="history">{t("Historia grup działań")}</option>
+          </select>
+        </div> : null}
+      </div>
+      {displayedGoals.length ? <ul className="workspace-list" role="list">{displayedGoals.map((goal) => {
+        const details = [showAllSections ? actionGroupTypeLabels[actionGroupType(goal)] : undefined, goal.status === "active" ? undefined : goalStatusLabels[goal.status], goal.outcome].filter(Boolean).join(" · ");
+        return <WorkspaceListRow key={goal.id} id={goal.id} type="goal" title={goal.title} navigation={projectNavigation} linkLabel={t("Otwórz grupę: {0}", goal.title)}
+          leading={<Flag aria-hidden="true" />} description={details} />;
+      })}</ul> : <div className="project-group-empty">
+        <p className="project-list-empty">{goalFilter === "history" ? t("Historia grup działań jest pusta") : t("Brak bieżących grup")}</p>
+        {goalFilter === "current" && project.visibility === "active" && <Button onClick={openGroupForm}>{t("Utwórz grupę działań")}</Button>}
+      </div>}
+    </section>,
+    actions: () => <section key="actions" className={showAllSections ? `${sectionClass} project-overview-actions` : "project-actions-section"} aria-labelledby="project-actions-title">
+      <div className="project-detail-section-header">
+        <h2 id="project-actions-title" className={sectionHeadingClass}>{t("Działania")}</h2>
+        <div className="project-list-toolbar project-action-filter-bar">
+          <ProjectActionFilterPicker value={actionFilter} label={projectActionFilterLabels[actionFilter]} active={actionFilter !== "open"} onChange={setActionFilter} groups={[
+            { label: "Status", options: statusActionFilterOptions },
+            { label: t("Termin"), options: scheduleActionFilterOptions },
+            { options: [historyActionFilterOption] }
+          ]} />
+        </div>
+      </div>
+      {displayedActions.length && project.visibility === "active" ? <ActionStatusHoldHint /> : null}
+      {featuredAction ? <ul className="workspace-list" role="list">{renderAction(featuredAction, { featured: true })}</ul> : null}
+      {listedActions.length ? <GroupedProjectActions actions={listedActions} className="workspace-list" listAs="ul" renderAction={(action) => renderAction(action)} /> : null}
+      {!displayedActions.length ? <>
+        <p className="project-list-empty">{actionFilter === "history" ? t("Historia Działań jest pusta") : actionFilter === "open" ? t("Brak otwartych Działań") : t("Brak Działań dla wybranego filtra")}</p>
+        {showAllSections && actionFilter === "open" && project.visibility === "active" && currentGoals.length > 0 ? <Button onClick={openActionForm}>{t("Dodaj Działanie")}</Button> : null}
+      </> : null}
+    </section>
+  };
   return <AppShell addAction={project.visibility === "active" ? addAction : undefined}>
     <PageHeading
       className="project-detail-toolbar"
-      context={<ContextNavigation current={{ label: project.name, to: projectUrl }} fallbackBreadcrumbs={[{ label: "Projekty", to: "/projects" }]} fallbackReturnTo="/projects" fallbackReturnLabel="Wszystkie Projekty" showBack="outside-trail" includeCurrent />}
+      context={<ContextNavigation current={{ label: project.name, to: projectUrl }} fallbackBreadcrumbs={[{ label: t("Projekty"), to: "/projects" }]} fallbackReturnTo="/projects" fallbackReturnLabel={t("Wszystkie Projekty")} showBack="outside-trail" includeCurrent />}
       action={project.visibility === "active" && <details className="project-more-menu project-management-menu">
-          <summary aria-label={`Opcje Projektu: ${project.name}`} aria-haspopup="menu" title="Opcje Projektu"><MoreHorizontal aria-hidden="true" /></summary>
-          <div role="menu" aria-label={`Zarządzaj Projektem: ${project.name}`}>
+          <summary aria-label={t("Opcje Projektu: {0}", project.name)} aria-haspopup="menu" title={t("Opcje Projektu")}><MoreHorizontal aria-hidden="true" /></summary>
+          <div role="menu" aria-label={t("Zarządzaj Projektem: {0}", project.name)}>
             <Button role="menuitem" onClick={(event) => {
               event.currentTarget.closest("details")?.querySelector("summary")?.focus({ preventScroll: true });
               closeProjectMenu(event.currentTarget);
               openProjectEditor();
-            }}><Pencil aria-hidden="true" />Edytuj Projekt</Button>
+            }}><Pencil aria-hidden="true" />{t("Edytuj Projekt")}</Button>
             <AIContextExport target={{ type: "project", id: project.id }} />
             <div className="project-menu-separator" />
-            <Button role="menuitem" variant="ghost" onClick={(event) => { closeProjectMenu(event.currentTarget); setDialog("archive"); }}><Archive aria-hidden="true" />Archiwizuj Projekt</Button>
-            <Button role="menuitem" variant="ghost" className="project-menu-danger" onClick={(event) => { closeProjectMenu(event.currentTarget); setDialog("trash"); }}><Trash2 aria-hidden="true" />Przenieś do Kosza</Button>
+            <Button role="menuitem" variant="ghost" onClick={(event) => { closeProjectMenu(event.currentTarget); setDialog("archive"); }}><Archive aria-hidden="true" />{t("Archiwizuj Projekt")}</Button>
+            <Button role="menuitem" variant="ghost" className="project-menu-danger" onClick={(event) => { closeProjectMenu(event.currentTarget); setDialog("trash"); }}><Trash2 aria-hidden="true" />{t("Przenieś do Kosza")}</Button>
           </div>
         </details>}
     />
-    {view === "overview" ? <CurrentWeekPlanNotice read={planRead} /> : null}
+    {showAllSections || view === "overview" ? <CurrentWeekPlanNotice read={planRead} /> : null}
     <header className="project-detail-head persistent-project-head">
       <div>
         <div className="project-title-row"><h1>{project.name}</h1></div>
         {selectedProjectCategories.length ? <div className="project-title-categories">{selectedProjectCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}</div> : null}
         {project.description ? <p>{project.description}</p> : null}
+        {showAllSections && project.visibility !== "active" ? <p>{project.visibility === "archived" ? t("Projekt w Archiwum") : t("Projekt w Koszu")}</p> : null}
       </div>
     </header>
-    <div ref={workspaceRef} className="project-workspace-container">
-    {!wideWorkspace ? <div className={`project-tabs ${compactTabsVariants()}`} role="tablist" aria-label="Zawartość Projektu">
-      {orderedViews.map((value, index) => <button
-        key={value}
-        type="button"
-        id={`${tabId}-tab-${value}`}
-        role="tab"
-        aria-selected={view === value}
-        aria-controls={`${tabId}-panel-${value}`}
-        tabIndex={view === value ? 0 : -1}
-        aria-label={value === "goals" ? "Grupy działań" : undefined}
-        onClick={() => setView(value)}
-        onKeyDown={(event) => handleTabKeyDown(event, index)}
-      >
-        {value === "overview" ? "Przegląd" : value === "goals" ? <><span className="project-tab-full-label">Grupy działań</span><span className="project-tab-short-label" aria-hidden="true">Grupy</span></> : value === "actions" ? "Działania" : "Wiedza"}
-      </button>)}
-    </div> : view !== "overview" ? <div className="project-overview-return">{projectViewLink("overview", "Wróć do przeglądu Projektu")}</div> : null}
-
-    <div
-      id={wideWorkspace ? undefined : `${tabId}-panel-${view}`}
-      role={wideWorkspace ? undefined : "tabpanel"}
-      aria-labelledby={wideWorkspace ? undefined : `${tabId}-tab-${view}`}
-      tabIndex={wideWorkspace ? undefined : 0}
-    >
-    {view === "overview" ? <div className="project-overview-workspace">
-      <div className="project-overview-main">
-        {!highlightedActionId ? <section className="project-overview-priority" aria-labelledby="project-overview-title">
-          <div className="project-overview-section-heading">
-            <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>Co jest teraz najważniejsze</h2>
-          </div>
-          {signalAction && signal ? <>
-            {!wideWorkspace && project.visibility === "active" ? <ActionStatusHoldHint /> : null}
-            <ul className="workspace-list" role="list">{renderAction(signalAction, { featured: true, description: signal.description })}</ul>
-          </> :
-            <div className="project-overview-next-copy" data-navigation-card-id="project-now-card" tabIndex={-1}>
-              <div>
-                <h3>{signal?.title ?? (project.visibility === "archived" ? "Projekt w Archiwum" : "Projekt w Koszu")}</h3>
-                <p>{signal?.description ?? "Jego Działania pozostają zachowane w tym kontekście."}</p>
-              </div>
-              {!signal ? <Button variant="secondary" onClick={() => setView("actions")}>Pokaż Działania</Button>
-                : currentGoals.length ? <Button variant="primary" onClick={() => requestAppQuickAdd({ mode: "action", areaId: project.id, draftKey: `project-${project.id}-actions` })}>Dodaj Działanie</Button>
-                  : <Button variant="primary" onClick={preset === "reading" ? () => setView("knowledge") : openGroupForm}>{preset === "reading" ? "Otwórz Wiedzę" : "Utwórz grupę działań"}</Button>}
-            </div>}
-          {!wideWorkspace && project.visibility === "active" ?
-            <Button className="project-overview-compact-actions" variant="ghost" onClick={() => setView("actions")}>
-              <span>Działania</span><small>Otwarte ({openActions.length})</small><ArrowRight aria-hidden="true" />
-            </Button> : null}
-        </section> : null}
-        {wideWorkspace ? <ProjectOverviewActions actions={overviewActions} highlightedActionId={highlightedActionId} filter={actionFilter} filters={[...statusActionFilterOptions, ...scheduleActionFilterOptions, historyActionFilterOption]} onFilter={(value) => setActionFilter(value as ProjectActionFilter)} renderAction={(action) => renderAction(action, { desktopOverview: true, featured: action.id === highlightedActionId })}
-          canChangeStatus={project.visibility === "active"} links={<>{projectViewLink("actions", "Lista działań")}{projectViewLink("actions", "Historia działań", true)}</>} /> : null}
-      </div>
-      {wideWorkspace || project.visibility === "active" ? <ProjectOverviewContext reading={preset === "reading"} goals={currentGoals} knowledge={knowledge} navigation={projectNavigation} knowledgeLoading={projectKnowledgeQuery.isPending} knowledgeError={projectKnowledgeQuery.isError} onRetryKnowledge={() => void projectKnowledgeQuery.refetch()} onShowGoals={() => setView("goals")} onShowKnowledge={() => setView("knowledge")} desktop={wideWorkspace}
-        goalLinks={wideWorkspace ? <>{projectViewLink("goals", "Wszystkie grupy")}{projectViewLink("goals", "Historia grup", true)}</> : undefined}
-        knowledgeLinks={wideWorkspace ? <>{projectViewLink("knowledge", "Cała wiedza")}{preset === "reading" && project.visibility === "active" ? <Button variant="ghost" onClick={() => setDialog("existing-book")}><BookOpen aria-hidden="true" />Połącz książkę</Button> : null}</> : undefined} /> : null}
-    </div> : null}
-
-    <div className={`project-sections${studyWorkspace ? " project-study-sections" : ""}`}>
-      {visibleSections.includes("knowledge") ? <section aria-labelledby="project-knowledge-title">
-        <h2 id="project-knowledge-title" className={wideWorkspace ? "project-list-heading" : "sr-only"}>{preset === "reading" ? "Książki i Wiedza" : "Wiedza"}</h2>
-        {preset === "reading" ? <div className="project-list-toolbar reading-project-toolbar">
-          <select aria-label="Status czytania" value={readingStatusFilter ?? "all"} onChange={(event) => updateProjectParam("readingStatus", event.target.value, "all")}>
-            <option value="all">Wszystkie książki i materiały</option>
-            {Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          {project.visibility === "active" && <Button variant="ghost" onClick={() => setDialog("existing-book")}><BookOpen aria-hidden="true" />Połącz książkę</Button>}
-        </div> : null}
-        {projectKnowledgeQuery.isError ? <p className="inline-mutation-error" role="alert">Nie udało się wczytać Wiedzy Projektu. <button type="button" onClick={() => void projectKnowledgeQuery.refetch()}>Spróbuj ponownie</button></p> : null}
-        {displayedKnowledge.length ? <ul className="workspace-list" role="list">{displayedKnowledge.map((item) => {
-          const book = item.resourceFormat === "book";
-          const details = book ? [item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ") || item.detail : item.detail;
-          return <WorkspaceListRow key={item.id} id={item.id} type="knowledge" title={item.title} navigation={projectNavigation} linkLabel={`Otwórz Wiedzę: ${item.title}`}
-            leading={book ? <BookMarked aria-hidden="true" /> : <FileText aria-hidden="true" />}
-            description={[book ? "Książka" : knowledgeKindLabels[item.type], details].filter(Boolean).join(" · ")} />;
-        })}</ul> : !projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError ? <p className="project-list-empty">{preset === "study" ? projectPresets.study.emptyState.title : readingStatusFilter ? `Brak: ${readingStatusLabels[readingStatusFilter]}` : preset === "reading" ? "Czytelnia jest pusta" : "Brak Wiedzy"}</p> : null}
-      </section> : null}
-
-      {visibleSections.includes("goals") ? <section aria-labelledby="project-goals-title">
-        <h2 id="project-goals-title" className={wideWorkspace ? "project-list-heading" : "sr-only"}>Grupy działań</h2>
-        {goalFilter === "history" || historicalGoals.length ? <div className="project-list-toolbar">
-          <select aria-label="Widok grup działań" value={goalFilter} onChange={(event) => setGoalFilter(event.target.value === "history" ? "history" : "current")}>
-            <option value="current">Bieżące grupy</option>
-            <option value="history">Historia grup działań</option>
-          </select>
-        </div> : null}
-        {displayedGoals.length ? <ul className="workspace-list" role="list">{displayedGoals.map((goal) => {
-          const details = [goal.status === "active" ? undefined : goalStatusLabels[goal.status], goal.outcome].filter(Boolean).join(" · ");
-          return <WorkspaceListRow key={goal.id} id={goal.id} type="goal" title={goal.title} navigation={projectNavigation} linkLabel={`Otwórz grupę: ${goal.title}`}
-            leading={<Flag aria-hidden="true" />} description={details} />;
-        })}</ul> : <div className="project-group-empty">
-          <p className="project-list-empty">{goalFilter === "history" ? "Historia grup działań jest pusta" : "Brak bieżących grup"}</p>
-          {goalFilter === "current" && project.visibility === "active" && <Button onClick={openGroupForm}>Utwórz grupę działań</Button>}
-        </div>}
-      </section> : null}
-
-      {visibleSections.includes("actions") ? <section className="project-actions-section" aria-labelledby="project-actions-title">
-        <h2 id="project-actions-title" className={wideWorkspace ? "project-list-heading" : "sr-only"}>Działania</h2>
-        <div className="project-list-toolbar project-action-filter-bar">
-          <ProjectActionFilterPicker value={actionFilter} label={projectActionFilterLabels[actionFilter]} active={actionFilter !== "open"} onChange={setActionFilter} groups={[
-            { label: "Status", options: statusActionFilterOptions },
-            { label: "Termin", options: scheduleActionFilterOptions },
-            { options: [historyActionFilterOption] }
-          ]} />
+    <div className="project-workspace-container">
+      {showAllSections ? <div className="project-sections project-detail-sections">
+        {renderSection[primarySection]()}
+        <div className="project-detail-context">
+          {listSections.filter((section) => section !== primarySection).map((section) => renderSection[section]())}
         </div>
-        {displayedActions.length && project.visibility === "active" ? <ActionStatusHoldHint /> : null}
-        {displayedActions.length ? <GroupedProjectActions actions={displayedActions} className="workspace-list" listAs="ul" renderAction={(action) => renderAction(action)} /> : <p className="project-list-empty">{actionFilter === "history" ? "Historia Działań jest pusta" : actionFilter === "open" ? "Brak otwartych Działań" : "Brak Działań dla wybranego filtra"}</p>}
-      </section> : null}
-
+      </div> : <>
+        <div className={`project-tabs ${compactTabsVariants()}`} role="tablist" aria-label={t("Zawartość Projektu")}>
+          {orderedViews.map((value, index) => <button
+            key={value}
+            type="button"
+            id={`${tabId}-tab-${value}`}
+            role="tab"
+            aria-selected={view === value}
+            aria-controls={`${tabId}-panel-${value}`}
+            tabIndex={view === value ? 0 : -1}
+            aria-label={value === "goals" ? t("Grupy działań") : undefined}
+            onClick={() => setView(value)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
+          >
+            {value === "overview" ? t("Przegląd") : value === "goals" ? <><span className="project-tab-full-label">{t("Grupy działań")}</span><span className="project-tab-short-label" aria-hidden="true">{t("Grupy")}</span></> : value === "actions" ? t("Działania") : t("Wiedza")}
+          </button>)}
+        </div>
+        <div id={`${tabId}-panel-${view}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${view}`} tabIndex={0}>
+          {view === "overview" ? <div className="project-overview-workspace">
+            <section className="project-overview-priority" aria-labelledby="project-overview-title">
+              <div className="project-overview-section-heading">
+                <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>{t("Co jest teraz najważniejsze")}</h2>
+              </div>
+              {signalAction && signal ? <>
+                {project.visibility === "active" ? <ActionStatusHoldHint /> : null}
+                <ul className="workspace-list" role="list">{renderAction(signalAction, { featured: true, description: signal.description })}</ul>
+              </> : <div className="project-overview-next-copy" data-navigation-card-id="project-now-card" tabIndex={-1}>
+                <div>
+                  <h3>{signal?.title ?? (project.visibility === "archived" ? t("Projekt w Archiwum") : t("Projekt w Koszu"))}</h3>
+                  <p>{signal?.description ?? t("Jego Działania pozostają zachowane w tym kontekście.")}</p>
+                </div>
+                {!signal ? <Button variant="secondary" onClick={() => setView("actions")}>{t("Pokaż Działania")}</Button>
+                  : currentGoals.length ? <Button variant="primary" onClick={openActionForm}>{t("Dodaj Działanie")}</Button>
+                    : <Button variant="primary" onClick={preset === "reading" ? () => setView("knowledge") : openGroupForm}>{preset === "reading" ? t("Otwórz Wiedzę") : t("Utwórz grupę działań")}</Button>}
+              </div>}
+              {project.visibility === "active" ? <Button className="project-overview-compact-actions" variant="ghost" onClick={() => setView("actions")}>
+                <span>{t("Działania")}</span><small>{t("Otwarte (")}{openActions.length})</small><ArrowRight aria-hidden="true" />
+              </Button> : null}
+            </section>
+            {project.visibility === "active" ? <ProjectOverviewContext reading={preset === "reading"} goals={currentGoals} knowledge={knowledge}
+              navigation={projectNavigation} knowledgeLoading={projectKnowledgeQuery.isPending} knowledgeError={projectKnowledgeQuery.isError}
+              onRetryKnowledge={() => void projectKnowledgeQuery.refetch()} onShowGoals={() => setView("goals")} onShowKnowledge={() => setView("knowledge")} /> : null}
+          </div> : <div className="project-sections">{renderSection[view]()}</div>}
+        </div>
+        {orderedViews.filter((value) => value !== view).map((value) => <div key={value}
+          id={`${tabId}-panel-${value}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${value}`} hidden />)}
+      </>}
     </div>
-    </div>
-    {wideWorkspace ? null : orderedViews.filter((value) => value !== view).map((value) => <div
-      key={value}
-      id={`${tabId}-panel-${value}`}
-      role="tabpanel"
-      aria-labelledby={`${tabId}-tab-${value}`}
-      hidden
-    />)}
-    </div>
-    <Modal open={dialog === "existing-book"} title="Połącz książkę z Biblioteki" onClose={() => setDialog(undefined)}><p className="modal-intro">Książka pozostaje tym samym elementem Wiedzy; Projekt dostaje wspólne powiązanie.</p>{existingBooksQuery.isError ? <p className="auth-message error" role="alert">Nie udało się wczytać książek. <button type="button" onClick={() => void existingBooksQuery.refetch()}>Spróbuj ponownie</button></p> : null}{availableBooks.length ? <div className="project-entity-list">{availableBooks.map((item) => <Panel className="entity-card" key={item.id}><BookMarked /><span><strong>{item.title}</strong><small>{[item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ")}</small></span><Button loading={saving} onClick={() => linkExistingBook(item)}>Połącz</Button></Panel>)}</div> : existingBooksQuery.isError ? null : <EmptyState icon={<BookOpen />} title="Brak dostępnych książek" detail="Dodaj książkę do Biblioteki albo zmień istniejący Materiał na książkę." />}{existingBooksQuery.hasNextPage ? <div className="list-pagination"><Button loading={existingBooksQuery.isFetchingNextPage} onClick={() => void existingBooksQuery.fetchNextPage()}>Załaduj starsze</Button></div> : null}{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button onClick={() => setDialog(undefined)}>Zamknij</Button></div></Modal>
+    <Modal open={dialog === "existing-book"} title={t("Połącz książkę z Biblioteki")} onClose={() => setDialog(undefined)}><p className="modal-intro">{t("Książka pozostaje tym samym elementem Wiedzy; Projekt dostaje wspólne powiązanie.")}</p>{existingBooksQuery.isError ? <p className="auth-message error" role="alert">{t("Nie udało się wczytać książek.")}{" "}<button type="button" onClick={() => void existingBooksQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}{availableBooks.length ? <div className="project-entity-list">{availableBooks.map((item) => <Panel className="entity-card" key={item.id}><BookMarked /><span><strong>{item.title}</strong><small>{[item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ")}</small></span><Button loading={saving} onClick={() => linkExistingBook(item)}>{t("Połącz")}</Button></Panel>)}</div> : existingBooksQuery.isError ? null : <EmptyState icon={<BookOpen />} title={t("Brak dostępnych książek")} detail={t("Dodaj książkę do Biblioteki albo zmień istniejący Materiał na książkę.")} />}{existingBooksQuery.hasNextPage ? <div className="list-pagination"><Button loading={existingBooksQuery.isFetchingNextPage} onClick={() => void existingBooksQuery.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button onClick={() => setDialog(undefined)}>{t("Zamknij")}</Button></div></Modal>
         {(() => { const action = actions.find((candidate) => candidate.id === statusTarget?.action.id); const key = action ? `project-action-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} busy={Boolean(key && mutation.isBusy(key))} error={key ? mutation.error(key) : undefined} compact onClose={closeStatusEditor} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
 
-    <Modal open={dialog === "edit"} closeDisabled={saving} title="Edytuj Projekt" onClose={closeProjectEditor}>
+    <Modal open={dialog === "edit"} closeDisabled={saving} title={t("Edytuj Projekt")} onClose={closeProjectEditor}>
       <form onSubmit={(event) => { event.preventDefault(); saveProject(); }}>
-        <label className="field-label" htmlFor="edit-project-name">Nazwa</label>
+        <label className="field-label" htmlFor="edit-project-name">{t("Nazwa")}</label>
         <input id="edit-project-name" value={projectForm.name} disabled={saving} onChange={(event) => setProjectForm((current) => ({ ...current, name: event.target.value }))} required />
-        <label className="field-label" htmlFor="edit-project-description">Kontekst</label>
+        <label className="field-label" htmlFor="edit-project-description">{t("Kontekst")}</label>
         <textarea id="edit-project-description" rows={3} value={projectForm.description} disabled={saving} onChange={(event) => setProjectForm((current) => ({ ...current, description: event.target.value }))} />
         <ProjectPresetPicker value={projectForm.preset} categories={state.projectCategories ?? []} categoryIds={projectForm.categoryIds} onChange={(preset) => setProjectForm((current) => ({ ...current, preset }))} disabled={saving} />
         <ProjectCategoryPicker value={projectForm.categoryIds} onChange={(categoryIds) => setProjectForm((current) => ({ ...current, categoryIds }))} />
         <DraftStatus status={projectDraft.status} errorMessage={projectDraft.errorMessage} restored={projectDraft.restored} onRetry={() => void projectDraft.retry()} />
-        {projectDraft.dirty ? <Button type="button" variant="ghost" disabled={saving} onClick={() => projectDraft.clear(initialProjectForm)}>Odrzuć szkic</Button> : null}
+        {projectDraft.dirty ? <Button type="button" variant="ghost" disabled={saving} onClick={() => projectDraft.clear(initialProjectForm)}>{t("Odrzuć szkic")}</Button> : null}
         {error ? <p className="auth-message error" role="alert">{error}</p> : null}
         <div className="modal-actions">
-          <Button type="button" disabled={saving} onClick={closeProjectEditor}>Anuluj</Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!projectForm.name.trim()}>Zapisz Projekt</Button>
+          <Button type="button" disabled={saving} onClick={closeProjectEditor}>{t("Anuluj")}</Button>
+          <Button type="submit" variant="primary" loading={saving} disabled={!projectForm.name.trim()}>{t("Zapisz Projekt")}</Button>
         </div>
       </form>
     </Modal>
-    <Modal open={dialog === "archive"} title="Archiwizować Projekt?" onClose={() => setDialog(undefined)}><p>Projekt <strong>{project.name}</strong> zniknie z bieżących Projektów. Jego zawartość pozostanie zachowana.</p>{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button disabled={saving} onClick={() => setDialog(undefined)}>Anuluj</Button><Button loading={saving} onClick={() => void run(() => setAreaVisibility(project.id, "archived"), () => {
-      notifyUndo({ event: "archived", message: "Projekt został zarchiwizowany.", undo: () => setAreaVisibility(project.id, "active") });
+    <Modal open={dialog === "archive"} title={t("Archiwizować Projekt?")} onClose={() => setDialog(undefined)}><p>{t("Projekt")}{" "}<strong>{project.name}</strong> {t("zniknie z bieżących Projektów. Jego zawartość pozostanie zachowana.")}</p>{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button disabled={saving} onClick={() => setDialog(undefined)}>{t("Anuluj")}</Button><Button loading={saving} onClick={() => void run(() => setAreaVisibility(project.id, "archived"), () => {
+      notifyUndo({ event: "archived", message: t("Projekt został zarchiwizowany."), undo: () => setAreaVisibility(project.id, "active") });
       navigate("/projects");
-    })}><Archive />Archiwizuj Projekt</Button></div></Modal>
-    <Modal open={dialog === "trash"} title="Przenieść Projekt do Kosza?" onClose={() => setDialog(undefined)}><p>Projekt <strong>{project.name}</strong> zniknie z bieżących Projektów. Będzie można go później przywrócić z Kosza.</p>{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button disabled={saving} onClick={() => setDialog(undefined)}>Anuluj</Button><Button variant="danger" loading={saving} onClick={() => void run(() => setAreaVisibility(project.id, "trashed"), () => navigate("/projects"))}><Trash2 />Przenieś do Kosza</Button></div></Modal>
+    })}><Archive />{t("Archiwizuj Projekt")}</Button></div></Modal>
+    <Modal open={dialog === "trash"} title={t("Przenieść Projekt do Kosza?")} onClose={() => setDialog(undefined)}><p>{t("Projekt")}{" "}<strong>{project.name}</strong> {t("zniknie z bieżących Projektów. Będzie można go później przywrócić z Kosza.")}</p>{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button disabled={saving} onClick={() => setDialog(undefined)}>{t("Anuluj")}</Button><Button variant="danger" loading={saving} onClick={() => void run(() => setAreaVisibility(project.id, "trashed"), () => navigate("/projects"))}><Trash2 />{t("Przenieś do Kosza")}</Button></div></Modal>
   </AppShell>;
 }

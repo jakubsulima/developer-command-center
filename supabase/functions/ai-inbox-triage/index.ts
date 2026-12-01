@@ -6,6 +6,7 @@ import { buildInboxTriageSystemPrompt, INBOX_TRIAGE_PROMPT_VERSION } from "../_s
 import { inboxTriageJsonSchema, parseProviderJson, validateAndFinalizeInboxTriage } from "../_shared/ai/inbox-triage-schema.ts";
 import { configureAIProvider } from "../_shared/ai/config.ts";
 import { AIBudgetError, AIUsageMeter, budgetNanoUsd, finishAIRun, maxReservationNanoUsd, reserveAIRun } from "../_shared/ai/budget.ts";
+import { parseOutputLanguage } from "../_shared/ai/language.ts";
 import { AIProviderError } from "../_shared/ai/provider.ts";
 
 const SCHEMA_VERSION = 1;
@@ -24,8 +25,8 @@ function keys(name: string, directName: string) {
 function parseRequest(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_request");
   const root = value as Record<string, unknown>;
-  if (Object.keys(root).some((key) => !["workspaceId", "inboxItemId", "forceRefresh"].includes(key)) || typeof root.workspaceId !== "string" || typeof root.inboxItemId !== "string" || (root.forceRefresh !== undefined && typeof root.forceRefresh !== "boolean")) throw new Error("invalid_request");
-  return { workspaceId: root.workspaceId, inboxItemId: root.inboxItemId, forceRefresh: root.forceRefresh === true };
+  if (Object.keys(root).some((key) => !["workspaceId", "inboxItemId", "forceRefresh", "language"].includes(key)) || typeof root.workspaceId !== "string" || typeof root.inboxItemId !== "string" || (root.forceRefresh !== undefined && typeof root.forceRefresh !== "boolean")) throw new Error("invalid_request");
+  return { workspaceId: root.workspaceId, inboxItemId: root.inboxItemId, forceRefresh: root.forceRefresh === true, language: parseOutputLanguage(root.language) };
 }
 function responsePayload(row: Record<string, unknown>, cached: boolean) {
   return { proposalId: row.id, inboxItemId: row.inbox_item_id, status: "ready", cached, generatedAt: row.created_at, provider: row.provider, model: row.model, proposal: row.proposal_json };
@@ -51,7 +52,7 @@ Deno.serve(async (request: Request) => {
     if (contextError || !contextData) return errorResponse("WORKSPACE_NOT_AVAILABLE", "Workspace nie jest dostępny.", 404);
     const context = decodeInboxTriageContext(contextData);
     if (context.inbox.id !== body.inboxItemId || context.inbox.status !== "unprocessed") return errorResponse("INBOX_ITEM_NOT_AVAILABLE", "Element Skrzynki nie jest już dostępny do analizy.", 409);
-    const { serialized, hash } = await hashInboxTriageContext(context);
+    const { serialized, hash } = await hashInboxTriageContext(context, body.language);
     if (serialized.length > numberEnv("AI_MAX_INPUT_CHARS", 40_000, 5_000, 200_000)) return errorResponse("CONTEXT_TOO_LARGE", "Zakres danych jest zbyt duży do bezpiecznej analizy.", 413);
     const config = configureAIProvider(CAPABILITY, (name) => env(name)); const provider = config.provider; const promptVersion = numberEnv("AI_INBOX_TRIAGE_PROMPT_VERSION", INBOX_TRIAGE_PROMPT_VERSION, 1, 1000); const now = new Date();
     const retentionDays = numberEnv("AI_INBOX_TRIAGE_RETENTION_DAYS", 90, 7, 730);
@@ -63,7 +64,7 @@ Deno.serve(async (request: Request) => {
       const { data: cached } = await admin.from("ai_inbox_triage_proposals").select("*").eq("workspace_id", body.workspaceId).eq("inbox_item_id", body.inboxItemId).eq("context_hash", hash).eq("prompt_version", promptVersion).eq("schema_version", SCHEMA_VERSION).eq("provider", provider.name).eq("model", provider.model).gt("cache_expires_at", now.toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (cached) return jsonResponse(responsePayload(cached, true));
     }
-    const providerRequest = { system: buildInboxTriageSystemPrompt(), input: context, jsonSchema: inboxTriageJsonSchema, schemaName: "inbox_triage", maxOutputTokens: numberEnv("AI_INBOX_TRIAGE_MAX_OUTPUT_TOKENS", 700, 300, 3000), timeoutMs: numberEnv("AI_INBOX_TRIAGE_TIMEOUT_MS", 25_000, 3_000, 60_000) };
+    const providerRequest = { system: buildInboxTriageSystemPrompt(body.language), input: context, jsonSchema: inboxTriageJsonSchema, schemaName: "inbox_triage", maxOutputTokens: numberEnv("AI_INBOX_TRIAGE_MAX_OUTPUT_TOKENS", 700, 300, 3000), timeoutMs: numberEnv("AI_INBOX_TRIAGE_TIMEOUT_MS", 25_000, 3_000, 60_000) };
     const reservedNanoUsd = maxReservationNanoUsd(config, providerRequest);
     runId = await reserveAIRun(admin, {
       workspaceId: body.workspaceId, userId: authData.user.id, capability: CAPABILITY, config,
@@ -81,11 +82,11 @@ Deno.serve(async (request: Request) => {
     let proposal;
     try { proposal = validateAndFinalizeInboxTriage(parseProviderJson(providerResult.content), context); } catch {
       if (meter.attempts >= 2) throw new Error("invalid_model_output");
-      const repaired = await meter.complete({ ...providerRequest, system: `${providerRequest.system} Poprzedni wynik był niepoprawny. Zwróć poprawny JSON bez komentarza.` });
+      const repaired = await meter.complete({ ...providerRequest, system: `${providerRequest.system} ${body.language === "en" ? "The previous response failed validation. Return valid JSON without commentary." : "Poprzedni wynik był niepoprawny. Zwróć poprawny JSON bez komentarza."}` });
       providerResult = repaired; proposal = validateAndFinalizeInboxTriage(parseProviderJson(repaired.content), context);
     }
     const cacheHours = numberEnv("AI_INBOX_TRIAGE_CACHE_HOURS", 24, 1, 168);
-    const { data: saved, error: saveError } = await admin.from("ai_inbox_triage_proposals").insert({ workspace_id: body.workspaceId, created_by: authData.user.id, run_id: runId, inbox_item_id: body.inboxItemId, source_snapshot_at: context.sourceSnapshotAt, context_hash: hash, prompt_version: promptVersion, schema_version: SCHEMA_VERSION, provider: provider.name, model: provider.model, proposal_json: proposal, created_at: new Date().toISOString(), cache_expires_at: new Date(Date.now() + cacheHours * 3_600_000).toISOString() }).select("*").single();
+    const { data: saved, error: saveError } = await admin.from("ai_inbox_triage_proposals").insert({ workspace_id: body.workspaceId, language: body.language, created_by: authData.user.id, run_id: runId, inbox_item_id: body.inboxItemId, source_snapshot_at: context.sourceSnapshotAt, context_hash: hash, prompt_version: promptVersion, schema_version: SCHEMA_VERSION, provider: provider.name, model: provider.model, proposal_json: proposal, created_at: new Date().toISOString(), cache_expires_at: new Date(Date.now() + cacheHours * 3_600_000).toISOString() }).select("*").single();
     if (saveError || !saved) throw new Error("proposal_write_failed");
     await finishAIRun(admin, { runId, status: "succeeded", meter, latencyMs: Date.now() - started });
     runId = undefined;

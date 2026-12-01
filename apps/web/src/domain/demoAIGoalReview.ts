@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { actionGroupType } from "./actionGroups";
 import type { AppState, Goal } from "./types";
 import type { AIGoalReview, AIGoalReviewRecommendation, AIGoalStatus } from "./aiGoalReview";
@@ -33,7 +34,7 @@ function assessmentStatus(signals: string[]): AIGoalStatus {
 export function createDemoAIGoalReview(state: AppState, now = new Date()): AIGoalReview {
   const windowDays = state.aiReviewSettings?.windowDays ?? 28;
   const activeGoals = state.goals.filter((goal) => goal.status === "active" && goal.visibility === "active");
-  if (!activeGoals.length) throw Object.assign(new Error("Nie ma aktywnych grup do analizy."), { code: "NO_ACTIVE_GOALS" });
+  if (!activeGoals.length) throw Object.assign(new Error(t("Nie ma aktywnych grup do analizy.")), { code: "NO_ACTIVE_GOALS" });
   const analyzed = activeGoals.slice(0, 50);
   const omitted = activeGoals.slice(50);
   const signalMap = new Map(analyzed.map((goal) => [goal.id, goalSignals(state, goal, now)]));
@@ -43,16 +44,16 @@ export function createDemoAIGoalReview(state: AppState, now = new Date()): AIGoa
     const signals = signalMap.get(goal.id) ?? [];
     const blocked = state.actions.filter((action) => action.goalId === goal.id && action.status === "blocked");
     const missingNext = signals.includes(`goal:${goal.id}:missing-next-action`);
-    if (blocked.length) recommendations.push({ id: `demo-blocked-${goal.id}`, title: `Odblokuj: ${goal.title}`, reason: `${blocked.length} ${blocked.length === 1 ? "Działanie jest zablokowane" : "Działania są zablokowane"}.`, suggestedNextStep: `Rozstrzygnij blokadę: ${blocked[0]?.blocker ?? "nazwij potrzebną decyzję"}.`, horizon: "now", confidence: "high", goalIds: [goal.id], actionIds: blocked.map((action) => action.id), signalKeys: signals.filter((signal) => signal.includes(":blocked:")) });
-    else if (missingNext) recommendations.push({ id: `demo-next-${goal.id}`, title: `Ustal następny krok: ${goal.title}`, reason: "Grupa działań nie ma oznaczonego następnego Działania.", suggestedNextStep: "Dodaj jeden konkretny krok możliwy do rozpoczęcia bez dodatkowego planowania.", horizon: "now", confidence: "high", goalIds: [goal.id], actionIds: [], signalKeys: [`goal:${goal.id}:missing-next-action`], draftAction: { goalId: goal.id, title: `Ustal następny krok dla: ${goal.title}`, detail: "Przygotowane przez AI — sprawdź treść przed zapisaniem." } });
-    else if (signals.length) recommendations.push({ id: `demo-attention-${goal.id}`, title: `Sprawdź: ${goal.title}`, reason: "Deterministyczne sygnały wskazują, że plan wymaga aktualizacji.", suggestedNextStep: "Otwórz grupę działań i sprawdź terminy, zakres oraz otwarte działania.", horizon: "this_week", confidence: "medium", goalIds: [goal.id], actionIds: [], signalKeys: signals });
+    if (blocked.length) recommendations.push({ id: `demo-blocked-${goal.id}`, title: t("Odblokuj: {0}", goal.title), reason: `${blocked.length} ${blocked.length === 1 ? t("Działanie jest zablokowane") : t("Działania są zablokowane")}.`, suggestedNextStep: t("Rozstrzygnij blokadę: {0}.", blocked[0]?.blocker ?? t("nazwij potrzebną decyzję")), horizon: "now", confidence: "high", goalIds: [goal.id], actionIds: blocked.map((action) => action.id), signalKeys: signals.filter((signal) => signal.includes(":blocked:")) });
+    else if (missingNext) recommendations.push({ id: `demo-next-${goal.id}`, title: t("Ustal następny krok: {0}", goal.title), reason: t("Grupa działań nie ma oznaczonego następnego Działania."), suggestedNextStep: t("Dodaj jeden konkretny krok możliwy do rozpoczęcia bez dodatkowego planowania."), horizon: "now", confidence: "high", goalIds: [goal.id], actionIds: [], signalKeys: [`goal:${goal.id}:missing-next-action`], draftAction: { goalId: goal.id, title: t("Ustal następny krok dla: {0}", goal.title), detail: t("Przygotowane przez AI — sprawdź treść przed zapisaniem.") } });
+    else if (signals.length) recommendations.push({ id: `demo-attention-${goal.id}`, title: t("Sprawdź: {0}", goal.title), reason: t("Deterministyczne sygnały wskazują, że plan wymaga aktualizacji."), suggestedNextStep: t("Otwórz grupę działań i sprawdź terminy, zakres oraz otwarte działania."), horizon: "this_week", confidence: "medium", goalIds: [goal.id], actionIds: [], signalKeys: signals });
   }
-  if (!recommendations.length) recommendations.push({ id: "demo-continue", title: "Utrzymaj obecny kierunek", reason: "Nie wykryto pilnych blokad ani brakujących następnych kroków.", suggestedNextStep: "Wybierz najważniejsze Działanie na początek tygodnia.", horizon: "this_week", confidence: "medium", goalIds: analyzed.slice(0, 1).map((goal) => goal.id), actionIds: [], signalKeys: [] });
+  if (!recommendations.length) recommendations.push({ id: "demo-continue", title: t("Utrzymaj obecny kierunek"), reason: t("Nie wykryto pilnych blokad ani brakujących następnych kroków."), suggestedNextStep: t("Wybierz najważniejsze Działanie na początek tygodnia."), horizon: "this_week", confidence: "medium", goalIds: analyzed.slice(0, 1).map((goal) => goal.id), actionIds: [], signalKeys: [] });
   const visibleRecommendations = recommendations.slice(0, 3);
   const assessments = analyzed.map((goal) => {
     const signals = signalMap.get(goal.id) ?? [];
     const status = assessmentStatus(signals);
-    return { goalId: goal.id, status, rationale: actionGroupType(goal) === "category" && status === "on_track" ? "Kategoria porządkuje Działania; nie wymaga rezultatu, kryteriów ani wyznaczonego następnego kroku." : status === "on_track" ? "Grupa działań ma dostępny następny krok i nie ma pilnych sygnałów." : status === "stuck" ? "Grupa działań ma blokadę albo przekroczony termin." : "Grupa działań wymaga doprecyzowania planu lub terminu.", nextStep: visibleRecommendations.find((item) => item.goalIds.includes(goal.id))?.suggestedNextStep ?? null, signalKeys: signals };
+    return { goalId: goal.id, status, rationale: actionGroupType(goal) === "category" && status === "on_track" ? t("Kategoria porządkuje Działania; nie wymaga rezultatu, kryteriów ani wyznaczonego następnego kroku.") : status === "on_track" ? t("Grupa działań ma dostępny następny krok i nie ma pilnych sygnałów.") : status === "stuck" ? t("Grupa działań ma blokadę albo przekroczony termin.") : t("Grupa działań wymaga doprecyzowania planu lub terminu."), nextStep: visibleRecommendations.find((item) => item.goalIds.includes(goal.id))?.suggestedNextStep ?? null, signalKeys: signals };
   });
   const overallStatus: AIGoalStatus = assessments.some((item) => item.status === "stuck") ? "stuck" : assessments.some((item) => item.status === "attention") ? "attention" : "on_track";
   const generatedAt = now.toISOString();
@@ -66,16 +67,16 @@ export function createDemoAIGoalReview(state: AppState, now = new Date()): AIGoa
     periodEnd: day(now),
     windowDays,
     provider: "demo",
-    model: "deterministyczna symulacja",
+    model: t("deterministyczna symulacja"),
     analyzedGoalIds: analyzed.map((goal) => goal.id),
     omittedGoalIds: omitted.map((goal) => goal.id),
     review: {
       schemaVersion: AI_GOAL_REVIEW_SCHEMA_VERSION,
-      headline: overallStatus === "on_track" ? "Portfolio grup działań ma czytelny kierunek" : "Kilka grup działań wymaga świadomej decyzji",
-    summary: `Przejrzano ${analyzed.length} aktywnych grup w ruchomym oknie ostatnich ${windowDays} dni. ${activeGoalsWithoutNextAction(state).length} nie ma następnego Działania; priorytetem są blokady i najbliższe konkretne ruchy.`,
+      headline: overallStatus === "on_track" ? t("Portfolio grup działań ma czytelny kierunek") : t("Kilka grup działań wymaga świadomej decyzji"),
+    summary: t("Przejrzano {0} aktywnych grup w ruchomym oknie ostatnich {1} dni. {2} nie ma następnego Działania; priorytetem są blokady i najbliższe konkretne ruchy.", analyzed.length, windowDays, activeGoalsWithoutNextAction(state).length),
       overallStatus,
       recommendations: visibleRecommendations,
-      checks: assessments.filter((item) => item.status !== "on_track").slice(0, 3).map((item) => ({ id: `demo-check-${item.goalId}`, question: "Czy rezultat, termin i następny krok tej grupy są nadal aktualne?", whyItMatters: "Aktualna odpowiedź pozwoli odróżnić realną blokadę od nieaktualnego planu.", goalIds: [item.goalId], signalKeys: item.signalKeys })),
+      checks: assessments.filter((item) => item.status !== "on_track").slice(0, 3).map((item) => ({ id: `demo-check-${item.goalId}`, question: t("Czy rezultat, termin i następny krok tej grupy są nadal aktualne?"), whyItMatters: t("Aktualna odpowiedź pozwoli odróżnić realną blokadę od nieaktualnego planu."), goalIds: [item.goalId], signalKeys: item.signalKeys })),
       goalAssessments: assessments
     }
   };

@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useSyncExternalStore } from "react";
 import { ExternalLink } from "lucide-react";
 import { useStore } from "../app/useStore";
@@ -29,8 +30,8 @@ export function KnowledgePreview({ item, sourceBook, returnTo, onClose }: {
 }) {
   const { state } = useStore();
   const wide = useSyncExternalStore(subscribeToPreviewWidth, widePreview, () => false);
-  const breadcrumbs = [{ label: "Wiedza", to: returnTo }];
-  const navigation = { breadcrumbs, returnTo, returnLabel: "Wróć do Wiedzy", sourceCardId: navigationCardId("knowledge", item.id) };
+  const breadcrumbs = [{ label: t("Wiedza"), to: returnTo }];
+  const navigation = { breadcrumbs, returnTo, returnLabel: t("Wróć do Wiedzy"), sourceCardId: navigationCardId("knowledge", item.id) };
   const projectIds = new Set(resolveKnowledgeProjectContexts(state, item.id).map((context) => context.projectId));
   const projects = state.areas.filter((project) => projectIds.has(project.id));
   const goalIds = new Set(state.knowledgeLinks.filter((link) => link.knowledgeItemId === item.id && link.goalId).map((link) => link.goalId));
@@ -38,15 +39,15 @@ export function KnowledgePreview({ item, sourceBook, returnTo, onClose }: {
   const sourceHref = safeHttpUrl(item.sourceUrl);
 
   const content = <>
-    <div className="knowledge-preview-meta">{item.resourceFormat === "book" ? <Badge>Książka</Badge> : <KnowledgeKindBadge kind={item.type} />}{item.trashedAt ? <span>W Koszu</span> : item.archivedAt ? <span>W Archiwum</span> : null}</div>
+    <div className="knowledge-preview-meta">{item.resourceFormat === "book" ? <Badge>{t("Książka")}</Badge> : <KnowledgeKindBadge kind={item.type} />}{item.trashedAt ? <span>{t("W Koszu")}</span> : item.archivedAt ? <span>{t("W Archiwum")}</span> : null}</div>
     {item.resourceFormat === "book" ? <p className="knowledge-preview-book">{[item.resourceAuthor, item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined, readingPositionLabel(item)].filter(Boolean).join(" · ")}</p> : null}
-    <section className="knowledge-preview-content" aria-label="Treść Wiedzy"><h3>Treść</h3><div className="knowledge-preview-body">{item.detail || "Brak treści. Szczegóły możesz dodać w pełnym widoku."}</div></section>
-    {sourceBook ? <NavigationLink className="knowledge-preview-source" to={`/knowledge/${encodeURIComponent(sourceBook.id)}`} {...navigation}>Źródło: {sourceBook.title}</NavigationLink> : null}
-    {sourceHref ? <a className="knowledge-preview-source" href={sourceHref} target="_blank" rel="noopener noreferrer">Otwórz źródło<ExternalLink aria-hidden="true" /></a> : null}
-    {projects.length || goals.length ? <section className="knowledge-preview-context"><h3>Powiązania</h3>{projects.map((project) => <NavigationLink key={project.id} to={`/projects/${encodeURIComponent(project.id)}`} {...navigation}><span>Projekt</span>{project.name}</NavigationLink>)}{goals.map((goal) => <NavigationLink key={goal.id} to={`/goals/${encodeURIComponent(goal.id)}`} {...navigation}><span>Grupa działań</span>{goal.title}</NavigationLink>)}</section> : null}
-    <div className="desktop-preview-footer"><NavigationLink className="button button-secondary" to={`/knowledge/${encodeURIComponent(item.id)}`} {...navigation}>Otwórz pełny widok</NavigationLink></div>
+    <section className="knowledge-preview-content" aria-label={t("Treść Wiedzy")}><h3>{t("Treść")}</h3><div className="knowledge-preview-body">{item.detail || t("Brak treści. Szczegóły możesz dodać w pełnym widoku.")}</div></section>
+    {sourceBook ? <NavigationLink className="knowledge-preview-source" to={`/knowledge/${encodeURIComponent(sourceBook.id)}`} {...navigation}>{t("Źródło:")}{" "}{sourceBook.title}</NavigationLink> : null}
+    {sourceHref ? <a className="knowledge-preview-source" href={sourceHref} target="_blank" rel="noopener noreferrer">{t("Otwórz źródło")}<ExternalLink aria-hidden="true" /></a> : null}
+    {projects.length || goals.length ? <section className="knowledge-preview-context"><h3>{t("Powiązania")}</h3>{projects.map((project) => <NavigationLink key={project.id} to={`/projects/${encodeURIComponent(project.id)}`} {...navigation}><span>{t("Projekt")}</span>{project.name}</NavigationLink>)}{goals.map((goal) => <NavigationLink key={goal.id} to={`/goals/${encodeURIComponent(goal.id)}`} {...navigation}><span>{t("Grupa działań")}</span>{goal.title}</NavigationLink>)}</section> : null}
+    <div className="desktop-preview-footer"><NavigationLink className="button button-secondary" to={`/knowledge/${encodeURIComponent(item.id)}`} {...navigation}>{t("Otwórz pełny widok")}</NavigationLink></div>
   </>;
   return wide
-    ? <PreviewPanel id="knowledge-preview" className="knowledge-preview" label="Podgląd Wiedzy" title={item.title} focusKey={item.id} onClose={onClose}>{content}</PreviewPanel>
+    ? <PreviewPanel id="knowledge-preview" className="knowledge-preview" label={t("Podgląd Wiedzy")} title={item.title} focusKey={item.id} onClose={onClose}>{content}</PreviewPanel>
     : <Modal open title={item.title} className="knowledge-preview-dialog" onClose={onClose}><div id="knowledge-preview">{content}</div></Modal>;
 }

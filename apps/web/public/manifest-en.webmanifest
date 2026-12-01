@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Developer Command Center",
+  "short_name": "Command",
+  "description": "A workspace for work and learning",
+  "theme_color": "#07111f",
+  "background_color": "#07111f",
+  "display": "standalone",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

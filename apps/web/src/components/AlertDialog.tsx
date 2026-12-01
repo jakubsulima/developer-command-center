@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Modal } from "./Modal";
@@ -37,10 +38,10 @@ export function AlertDialog({ open, title, objectName, consequence, preserved, r
   return (
     <Modal open={open} title={title} onClose={onCancel} role="alertdialog" closeOnBackdrop={!loading} closeDisabled={loading}>
       <div className="alert-dialog-summary"><AlertTriangle /><span><strong>{objectName}</strong><p>{consequence}</p></span></div>
-      <dl className="alert-dialog-details"><div><dt>Zachowane dane</dt><dd>{preserved}</dd></div><div><dt>Odzyskanie</dt><dd>{recovery}</dd></div></dl>
+      <dl className="alert-dialog-details"><div><dt>{t("Zachowane dane")}</dt><dd>{preserved}</dd></div><div><dt>{t("Odzyskanie")}</dt><dd>{recovery}</dd></div></dl>
       {children}
       {error && <p className="auth-message error" role="alert">{error}</p>}
-      <div className="modal-actions"><Button autoFocus disabled={loading} onClick={onCancel}>Anuluj</Button>{extraAction ? <Button disabled={loading} onClick={() => void extraAction.onClick()}>{extraAction.label}</Button> : null}<Button variant="danger" loading={loading} disabled={confirmDisabled} onClick={() => void confirm()}>{confirmLabel}</Button></div>
+      <div className="modal-actions"><Button autoFocus disabled={loading} onClick={onCancel}>{t("Anuluj")}</Button>{extraAction ? <Button disabled={loading} onClick={() => void extraAction.onClick()}>{extraAction.label}</Button> : null}<Button variant="danger" loading={loading} disabled={confirmDisabled} onClick={() => void confirm()}>{confirmLabel}</Button></div>
     </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useState } from "react";
 import { useStore } from "../app/useStore";
 import { localDateForTimeZone } from "../domain/activity";
@@ -14,7 +15,7 @@ export function TriageActionFields({ value, onChange }: { value: Value; onChange
   const currentDate = localDateForTimeZone(new Date(), state.workspaceTimezone);
   const tomorrowDate = shiftActionDate(currentDate, 1);
   const draft = { ...emptyDraft, title: value.title, detail: value.detail, context: value.goalId ? `goal:${value.goalId}` : value.areaId ? `area:${value.areaId}` : "", scheduledFor: value.targetDate, pinnedToToday: value.pin };
-  return <><label className="field-label" htmlFor="triage-action-detail">Opis</label><textarea id="triage-action-detail" value={value.detail} onChange={(event) => onChange({ detail: event.target.value })} /><ActionCreationFields draft={{ value: draft, setValue: (next) => {
+  return <><label className="field-label" htmlFor="triage-action-detail">{t("Opis")}</label><textarea id="triage-action-detail" value={value.detail} onChange={(event) => onChange({ detail: event.target.value })} /><ActionCreationFields draft={{ value: draft, setValue: (next) => {
     const updated = typeof next === "function" ? next(draft) : next;
     const goalId = updated.context.startsWith("goal:") ? updated.context.slice(5) : "";
     const goal = state.goals.find((goal) => goal.id === goalId);

@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 export type DataBackend = "demo" | "supabase";
 
 type RuntimeEnvironment = {
@@ -37,7 +38,7 @@ export function resolveRuntimeConfig(environment: RuntimeEnvironment): RuntimeCo
       backend: "supabase",
       demoEnabled: false,
       signupEnabled: false,
-      configurationError: "VITE_DATA_BACKEND musi mieć wartość „supabase” albo „demo”."
+      configurationError: t("VITE_DATA_BACKEND musi mieć wartość „supabase” albo „demo”.")
     };
   }
 
@@ -64,7 +65,7 @@ export function resolveRuntimeConfig(environment: RuntimeEnvironment): RuntimeCo
       backend,
       demoEnabled,
       signupEnabled,
-      configurationError: "VITE_SUPABASE_URL musi być poprawnym adresem HTTPS zarządzanego projektu Supabase."
+      configurationError: t("VITE_SUPABASE_URL musi być poprawnym adresem HTTPS zarządzanego projektu Supabase.")
     };
   }
 
@@ -73,7 +74,7 @@ export function resolveRuntimeConfig(environment: RuntimeEnvironment): RuntimeCo
       backend,
       demoEnabled,
       signupEnabled,
-      configurationError: "Użyj nowego klucza publishable (sb_publishable_…), nigdy secret ani service_role."
+      configurationError: t("Użyj nowego klucza publishable (sb_publishable_…), nigdy secret ani service_role.")
     };
   }
 
@@ -91,7 +92,7 @@ export const isSupabaseConfigured = runtimeConfig.backend === "supabase" && Bool
 
 export function requireSupabaseConfig() {
   if (!runtimeConfig.supabase || runtimeConfig.configurationError) {
-    throw new Error(runtimeConfig.configurationError ?? "Supabase nie jest skonfigurowany.");
+    throw new Error(runtimeConfig.configurationError ?? t("Supabase nie jest skonfigurowany."));
   }
   return runtimeConfig.supabase;
 }

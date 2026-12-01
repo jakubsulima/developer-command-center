@@ -278,6 +278,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
+          language: string
           model: string
           omitted_goal_ids: string[]
           period_end: string
@@ -298,6 +299,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
+          language?: string
           model: string
           omitted_goal_ids?: string[]
           period_end: string
@@ -318,6 +320,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           id?: string
+          language?: string
           model?: string
           omitted_goal_ids?: string[]
           period_end?: string
@@ -401,6 +404,7 @@ export type Database = {
           created_by: string
           id: string
           inbox_item_id: string
+          language: string
           model: string
           prompt_version: number
           proposal_json: Json
@@ -417,6 +421,7 @@ export type Database = {
           created_by: string
           id?: string
           inbox_item_id: string
+          language?: string
           model: string
           prompt_version: number
           proposal_json: Json
@@ -433,6 +438,7 @@ export type Database = {
           created_by?: string
           id?: string
           inbox_item_id?: string
+          language?: string
           model?: string
           prompt_version?: number
           proposal_json?: Json

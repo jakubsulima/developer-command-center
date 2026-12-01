@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useCallback, useMemo } from "react";
 import { useStore } from "../app/useStore";
 import { normalizeQuickAddMode } from "../domain/quickAdd";
@@ -106,12 +107,12 @@ export function useCreationDraft(request?: QuickAddRequest, librarySession?: { i
   const draft = usePersistentDraft(scope, initial, 250, { targetId: librarySession ? `entry-${librarySession.id}` : "new", existingStorageKey: librarySession?.current?.key, includeLegacyKey: !librarySession, validate: isQuickAddDraft, migrate, redirect, migrateFrom });
   const fork = (nextRequest: QuickAddRequest, value: QuickAddDraft, expected?: string) => {
     const workspaceId = state.workspaceId ?? (authMode === "demo" ? "demo-workspace" : undefined);
-    if (!user?.id || !workspaceId) return { error: "Nie ma aktywnej przestrzeni szkicu." };
+    if (!user?.id || !workspaceId) return { error: t("Nie ma aktywnej przestrzeni szkicu.") };
     const key = draftStorageKey(user.id, workspaceId, creationScope(nextRequest), "new");
     try {
       const raw = localStorage.getItem(key);
       const existing = raw ? JSON.parse(raw).value as QuickAddDraft : undefined;
-      if (existing?.receipt || localStorage.getItem(`${key}:receipt`)) return { error: "Ten typ ma potwierdzony zapis. Najpierw otwórz go i usuń zapisany szkic." };
+      if (existing?.receipt || localStorage.getItem(`${key}:receipt`)) return { error: t("Ten typ ma potwierdzony zapis. Najpierw otwórz go i usuń zapisany szkic.") };
       const candidate = forkCreationDraft(value, existing);
       if (existing && (existing.attempted || JSON.stringify(existing) !== expected && JSON.stringify(existing) !== JSON.stringify(candidate))) {
         const recovery = forkCreationDraft(value);
@@ -120,7 +121,7 @@ export function useCreationDraft(request?: QuickAddRequest, librarySession?: { i
       }
       localStorage.setItem(key, JSON.stringify({ version: 2, savedAt: new Date().toISOString(), value: candidate }));
       return { value: JSON.stringify(candidate) };
-    } catch { return { error: "Nie udało się zachować obu szkiców. Skopiuj treść albo ponów zapis szkicu przed zmianą typu." }; }
+    } catch { return { error: t("Nie udało się zachować obu szkiców. Skopiuj treść albo ponów zapis szkicu przed zmianą typu.") }; }
   };
   return { ...draft, initial, scope, currentDate, fork };
 }

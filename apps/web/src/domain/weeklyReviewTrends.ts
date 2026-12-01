@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { workspaceWeekBounds } from "./activity";
 import type { ReviewRecord, WeeklyReviewSnapshot } from "./types";
 
@@ -63,13 +64,13 @@ export interface WeeklyReviewMarkdownOptions {
 }
 
 const actionStatusLabel: Record<WeeklyReviewSnapshot["plan"]["actions"][number]["status"], string> = {
-  ready: "Gotowe",
-  in_progress: "W toku",
-  testing: "Do sprawdzenia",
-  blocked: "Zablokowane",
-  completed: "Ukończone",
-  skipped: "Pominięte",
-  cancelled: "Anulowane"
+  ready: t("Gotowe"),
+  in_progress: t("W toku"),
+  testing: t("Do sprawdzenia"),
+  blocked: t("Zablokowane"),
+  completed: t("Ukończone"),
+  skipped: t("Pominięte"),
+  cancelled: t("Anulowane")
 };
 
 export function buildWeeklyReviewMarkdown(review: ReviewRecord, options: WeeklyReviewMarkdownOptions): string {
@@ -79,30 +80,30 @@ export function buildWeeklyReviewMarkdown(review: ReviewRecord, options: WeeklyR
   const endDateExclusive = review.periodEndExclusive ?? snapshot.period.endDateExclusive;
   const timeZone = review.workspaceTimezone ?? snapshot.period.timeZone;
   const lines = [
-    `# Podsumowanie tygodnia ${startDate} – ${shiftDate(endDateExclusive, -1)}`,
+    t("# Podsumowanie tygodnia {0} – {1}", startDate, shiftDate(endDateExclusive, -1)),
     "",
-    `- Strefa: ${timeZone}`,
-    `- Rewizja: ${review.revision ?? 1}`,
-    `- Zapisano: ${review.completedAt}`,
+    t("- Strefa: {0}", timeZone),
+    t("- Rewizja: {0}", review.revision ?? 1),
+    t("- Zapisano: {0}", review.completedAt),
     "",
-    "## Wyniki",
+    t("## Wyniki"),
     "",
-    `- Ukończone Działania: ${snapshot.metrics.completedActions}`,
-    `- Dodana Wiedza: ${snapshot.metrics.knowledgeAdded}`,
-    `- Aktualizacje postępu: ${snapshot.metrics.progressUpdates}`,
+    t("- Ukończone Działania: {0}", snapshot.metrics.completedActions),
+    t("- Dodana Wiedza: {0}", snapshot.metrics.knowledgeAdded),
+    t("- Aktualizacje postępu: {0}", snapshot.metrics.progressUpdates),
     "",
-    "## Podsumowanie",
+    t("## Podsumowanie"),
     "",
-    snapshot.summary || "Brak zapisanego podsumowania."
+    snapshot.summary || t("Brak zapisanego podsumowania.")
   ];
-  if (options.includeDecision && snapshot.note.trim()) lines.push("", "## Decyzja", "", snapshot.note.trim());
+  if (options.includeDecision && snapshot.note.trim()) lines.push("", t("## Decyzja"), "", snapshot.note.trim());
   if (options.includePlan) {
-    lines.push("", "## Plan na kolejny tydzień", "");
-    if (snapshot.plan.selectedGoals.length) lines.push("Priorytetowe Grupy działań:", ...snapshot.plan.selectedGoals.map((goal) => `- ${goal.title}`), "");
-    lines.push("Działania:");
-    if (snapshot.plan.actions.length) lines.push(...snapshot.plan.actions.map((action) => `- ${action.title}${action.scheduledFor ? ` — ${action.scheduledFor}` : " — bez terminu"} (${actionStatusLabel[action.status]})`));
-    else lines.push("- Brak zapisanych Działań.");
+    lines.push("", t("## Plan na kolejny tydzień"), "");
+    if (snapshot.plan.selectedGoals.length) lines.push(t("Priorytetowe Grupy działań:"), ...snapshot.plan.selectedGoals.map((goal) => `- ${goal.title}`), "");
+    lines.push(t("Działania:"));
+    if (snapshot.plan.actions.length) lines.push(...snapshot.plan.actions.map((action) => `- ${action.title}${action.scheduledFor ? ` — ${action.scheduledFor}` : t(" — bez terminu")} (${actionStatusLabel[action.status]})`));
+    else lines.push(t("- Brak zapisanych Działań."));
   }
-  lines.push("", "---", "Eksport z migawki tygodniowej. Treść Przeglądu AI nie jest częścią tego zapisu.");
+  lines.push("", "---", t("Eksport z migawki tygodniowej. Treść Przeglądu AI nie jest częścią tego zapisu."));
   return `${lines.join("\n")}\n`;
 }

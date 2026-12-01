@@ -1,3 +1,4 @@
+import { locale, t } from "../i18n/language";
 import { formatActionDate } from "../domain/actionPresentation";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
@@ -34,7 +35,7 @@ import "../components/workspace-list.css";
 import "./knowledge-workspace.css";
 
 type View = "active" | "archived" | "trashed";
-const visibilityLabels = { active: "Aktywne", archived: "Archiwum", trashed: "Kosz" };
+const visibilityLabels = { active: t("Aktywne"), archived: t("Archiwum"), trashed: t("Kosz") };
 
 function libraryOptions(params: URLSearchParams, search: string, today: string) {
   const kind = params.get("kind") as KnowledgeKind;
@@ -56,9 +57,9 @@ function libraryOptions(params: URLSearchParams, search: string, today: string) 
 function DraftResultCount({ options }: { options: ReturnType<typeof libraryOptions> }) {
   const page = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, options);
   const count = page.data?.totalCount;
-  if (count == null) return <>Pokaż wyniki</>;
-  const form = new Intl.PluralRules("pl").select(count);
-  return <>Pokaż {count} {form === "one" ? "wpis" : form === "few" ? "wpisy" : "wpisów"}</>;
+  if (count == null) return <>{t("Pokaż wyniki")}</>;
+  const form = new Intl.PluralRules(locale).select(count);
+  return <>{t("Pokaż {0} {1}", count, form === "one" ? t("wpis") : form === "few" ? t("wpisy") : t("wpisów"))}</>;
 }
 
 function matchedExcerpt(detail: string, search: string) {
@@ -132,15 +133,15 @@ export function KnowledgePage() {
   const newInboxPage = useWorkspaceInfinitePage<InboxItem>("inbox", 50, { inboxStatus: "unprocessed" });
   const newInboxCount = newInboxPage.data?.totalCount;
   const appliedKind = options.knowledgeKind;
-  const searchCriterion = query.trim() ? { key: "q", label: `Fraza: ${query.trim()}` } : undefined;
+  const searchCriterion = query.trim() ? { key: "q", label: t("Fraza: {0}", query.trim()) } : undefined;
   const activeFilters = [
     appliedKind ? { key: "kind", label: knowledgeKindLabels[appliedKind] } : null,
-    booksOnly ? { key: "format", label: "Książki" } : null,
+    booksOnly ? { key: "format", label: t("Książki") } : null,
     readingStatus ? { key: "readingStatus", label: readingStatusLabels[readingStatus] } : null,
-    project ? { key: "area", label: `Projekt: ${project.name}` } : null,
-    group ? { key: "goal", label: `Grupa działań: ${group.title}` } : null,
+    project ? { key: "area", label: t("Projekt: {0}", project.name) } : null,
+    group ? { key: "goal", label: t("Grupa działań: {0}", group.title) } : null,
     view !== "active" ? { key: "visibility", label: visibilityLabels[view] } : null,
-    revisitOnOrBefore ? { key: "revisit", label: "Do powrotu" } : null
+    revisitOnOrBefore ? { key: "revisit", label: t("Do powrotu") } : null
   ].filter((filter) => filter !== null);
   const appliedCriteria = searchCriterion ? [searchCriterion, ...activeFilters] : activeFilters;
   const hasSearchCriteria = Boolean(query.trim() || activeFilters.some((filter) => filter.key !== "visibility"));
@@ -244,9 +245,9 @@ export function KnowledgePage() {
     await setVisibility("knowledge", item.id, visibility);
     notifyUndo({
       event: visibility === "archived" ? "archived" : "changed",
-      message: visibility === "archived" ? `„${item.title}” przeniesiono do Archiwum.` : `„${item.title}” przeniesiono do Kosza.`,
+      message: visibility === "archived" ? t("„{0}” przeniesiono do Archiwum.", item.title) : t("„{0}” przeniesiono do Kosza.", item.title),
       undo: () => setVisibility("knowledge", item.id, previous),
-      action: { label: visibility === "archived" ? "Otwórz archiwum" : "Otwórz kosz", onClick: () => {
+      action: { label: visibility === "archived" ? t("Otwórz archiwum") : t("Otwórz kosz"), onClick: () => {
         setParams(new URLSearchParams({ visibility }));
       } }
     });
@@ -261,69 +262,69 @@ export function KnowledgePage() {
   });
 
   const libraryFilters = section === "library" ? (
-    <ActionFilterControl inline={!desktop} label={desktop ? "Filtry" : undefined} count={activeFilters.length} triggerRef={filterButtonRef} dialogTitle="Filtry Biblioteki"
-      ariaLabel={activeFilters.length ? `Filtry Biblioteki, aktywne: ${activeFilters.length}` : "Filtry Biblioteki"} active={activeFilters.length > 0} open={Boolean(pendingFilters)}
+    <ActionFilterControl inline={!desktop} label={desktop ? t("Filtry") : undefined} count={activeFilters.length} triggerRef={filterButtonRef} dialogTitle={t("Filtry Biblioteki")}
+      ariaLabel={activeFilters.length ? t("Filtry Biblioteki, aktywne: {0}", activeFilters.length) : t("Filtry Biblioteki")} active={activeFilters.length > 0} open={Boolean(pendingFilters)}
       onOpenChange={(open) => setFilterDraft(open ? { search: location.search, params: new URLSearchParams(params) } : undefined)}
       footer={<>
-        <Button variant="ghost" disabled={!libraryFilterKeys.some((key) => filterFields.has(key))} onClick={() => changeFilterDraft((next) => libraryFilterKeys.forEach((key) => next.delete(key)))}>Resetuj</Button>
+        <Button variant="ghost" disabled={!libraryFilterKeys.some((key) => filterFields.has(key))} onClick={() => changeFilterDraft((next) => libraryFilterKeys.forEach((key) => next.delete(key)))}>{t("Resetuj")}</Button>
         <Button variant="primary" onClick={() => {
           if (pendingFilters && pendingFilters.toString() !== params.toString()) setParams(pendingFilters);
           setFilterDraft(undefined);
         }}>{pendingFilters && <DraftResultCount options={libraryOptions(filterFields, query, today)} />}</Button>
       </>}>
       <div className="knowledge-filter-fields">
-        <label><span>Rodzaj</span><select aria-label="Rodzaj Wiedzy" value={draftBooksOnly ? "resource" : filterFields.get("kind") ?? "all"} onChange={(event) => changeFilterDraft((next) => {
+        <label><span>{t("Rodzaj")}</span><select aria-label={t("Rodzaj Wiedzy")} value={draftBooksOnly ? "resource" : filterFields.get("kind") ?? "all"} onChange={(event) => changeFilterDraft((next) => {
           for (const key of ["kind", "format", "readingStatus"]) next.delete(key);
           if (event.target.value !== "all") next.set("kind", event.target.value);
         })}>
-          <option value="all">Wszystkie rodzaje</option>
+          <option value="all">{t("Wszystkie rodzaje")}</option>
           {filterableKnowledgeKinds.map((value) => <option key={value} value={value}>{knowledgeKindLabels[value]}</option>)}
         </select></label>
-        <label><span>Projekt</span><select aria-label="Filtr Projektu" value={filterFields.get("area") ?? ""} onChange={(event) => changeFilterDraft((next) => {
+        <label><span>{t("Projekt")}</span><select aria-label={t("Filtr Projektu")} value={filterFields.get("area") ?? ""} onChange={(event) => changeFilterDraft((next) => {
           const area = event.target.value;
           if (area) next.set("area", area); else next.delete("area");
           if (area && !state.goals.some((goal) => goal.id === next.get("goal") && goal.areaId === area)) next.delete("goal");
         })}>
-          <option value="">Wszystkie projekty</option>{state.areas.filter((area) => area.visibility === "active" || area.id === areaFilter).map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
+          <option value="">{t("Wszystkie projekty")}</option>{state.areas.filter((area) => area.visibility === "active" || area.id === areaFilter).map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
         </select></label>
-        {(draftBooksOnly || filterFields.get("kind") === "resource") && <label><span>Forma materiału</span><select value={draftBooksOnly ? "book" : ""} onChange={(event) => changeFilterDraft((next) => {
+        {(draftBooksOnly || filterFields.get("kind") === "resource") && <label><span>{t("Forma materiału")}</span><select value={draftBooksOnly ? "book" : ""} onChange={(event) => changeFilterDraft((next) => {
           next.delete("readingStatus");
           if (event.target.value) { next.delete("kind"); next.set("format", "book"); }
           else { next.delete("format"); next.set("kind", "resource"); }
-        })}><option value="">Wszystkie formy</option><option value="book">Książki</option></select></label>}
-        {draftBooksOnly ? <label><span>Status czytania</span><select aria-label="Filtr statusu czytania" value={filterFields.get("readingStatus") ?? ""} onChange={(event) => setDraftFilter("readingStatus", event.target.value)}>
-          <option value="">Wszystkie statusy</option>{Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        })}><option value="">{t("Wszystkie formy")}</option><option value="book">{t("Książki")}</option></select></label>}
+        {draftBooksOnly ? <label><span>{t("Status czytania")}</span><select aria-label={t("Filtr statusu czytania")} value={filterFields.get("readingStatus") ?? ""} onChange={(event) => setDraftFilter("readingStatus", event.target.value)}>
+          <option value="">{t("Wszystkie statusy")}</option>{Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label> : null}
       </div>
       <details className="knowledge-more-filters" open={hasMoreFilters || undefined}>
-        <summary>Więcej filtrów</summary>
+        <summary>{t("Więcej filtrów")}</summary>
         <div className="knowledge-filter-fields">
-          <label><span>Grupa działań</span><select aria-label="Filtr grupy" value={filterFields.get("goal") ?? ""} onChange={(event) => setDraftFilter("goal", event.target.value)}>
-            <option value="">Wszystkie grupy</option>{state.goals.filter((goal) => (goal.visibility === "active" || goal.id === goalFilter) && (!filterFields.get("area") || goal.areaId === filterFields.get("area") || goal.id === filterFields.get("goal"))).map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
+          <label><span>{t("Grupa działań")}</span><select aria-label={t("Filtr grupy")} value={filterFields.get("goal") ?? ""} onChange={(event) => setDraftFilter("goal", event.target.value)}>
+            <option value="">{t("Wszystkie grupy")}</option>{state.goals.filter((goal) => (goal.visibility === "active" || goal.id === goalFilter) && (!filterFields.get("area") || goal.areaId === filterFields.get("area") || goal.id === filterFields.get("goal"))).map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
           </select></label>
-          <label><span>Widoczność</span><select aria-label="Widoczność Biblioteki" value={filterFields.get("visibility") ?? "active"} onChange={(event) => setDraftFilter("visibility", event.target.value === "active" ? "" : event.target.value)}>
+          <label><span>{t("Widoczność")}</span><select aria-label={t("Widoczność Biblioteki")} value={filterFields.get("visibility") ?? "active"} onChange={(event) => setDraftFilter("visibility", event.target.value === "active" ? "" : event.target.value)}>
             {Object.entries(visibilityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>
         </div>
-        <label className="checkbox-field knowledge-revisit-filter"><input type="checkbox" checked={filterFields.get("revisit") === "due"} onChange={(event) => setDraftFilter("revisit", event.target.checked ? "due" : "")} /><span>Tylko wpisy do powrotu</span></label>
+        <label className="checkbox-field knowledge-revisit-filter"><input type="checkbox" checked={filterFields.get("revisit") === "due"} onChange={(event) => setDraftFilter("revisit", event.target.checked ? "due" : "")} /><span>{t("Tylko wpisy do powrotu")}</span></label>
       </details>
     </ActionFilterControl>
   ) : null;
 
   return (
-    <AppShell navigationReady={section === "inbox" || (!knowledgePage.isPending && !needsRestorePage)} addAction={{ label: "Dodaj", ariaLabel: section === "library" ? "Dodaj nowy element Wiedzy" : "Dodaj do Skrzynki", quickAdd: creationRequest }}>
+    <AppShell navigationReady={section === "inbox" || (!knowledgePage.isPending && !needsRestorePage)} addAction={{ label: t("Dodaj"), ariaLabel: section === "library" ? t("Dodaj nowy element Wiedzy") : t("Dodaj do Skrzynki"), quickAdd: creationRequest }}>
 
-      <PageHeading title={desktop && section === "inbox" ? "Skrzynka" : "Wiedza"} className="knowledge-heading" action={desktop ? libraryFilters : undefined} />
+      <PageHeading title={desktop && section === "inbox" ? t("Skrzynka") : t("Wiedza")} className="knowledge-heading" action={desktop ? libraryFilters : undefined} />
       {!desktop ? <div className="knowledge-view-switcher">
-        <div className="knowledge-top-tabs" role="tablist" aria-label="Widoki Wiedzy" onKeyDown={(event) => {
+        <div className="knowledge-top-tabs" role="tablist" aria-label={t("Widoki Wiedzy")} onKeyDown={(event) => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
           const target = event.key === "Home" ? "library" : event.key === "End" ? "inbox" : section === "library" ? "inbox" : "library";
           event.currentTarget.querySelector<HTMLElement>(`#knowledge-tab-${target}`)?.focus();
           if (target !== section) switchSection(target);
         }}>
-          <button type="button" role="tab" id="knowledge-tab-library" aria-controls="knowledge-section" aria-selected={section === "library"} tabIndex={section === "library" ? 0 : -1} onClick={() => { if (section !== "library") switchSection("library"); }}>Biblioteka</button>
-          <button type="button" role="tab" id="knowledge-tab-inbox" aria-controls="knowledge-section" aria-selected={section === "inbox"} tabIndex={section === "inbox" ? 0 : -1} onClick={() => { if (section !== "inbox") switchSection("inbox"); }}>Skrzynka{newInboxCount ? <small><span className="sr-only">Nowe wpisy: </span>{newInboxCount}</small> : null}</button>
+          <button type="button" role="tab" id="knowledge-tab-library" aria-controls="knowledge-section" aria-selected={section === "library"} tabIndex={section === "library" ? 0 : -1} onClick={() => { if (section !== "library") switchSection("library"); }}>{t("Biblioteka")}</button>
+          <button type="button" role="tab" id="knowledge-tab-inbox" aria-controls="knowledge-section" aria-selected={section === "inbox"} tabIndex={section === "inbox" ? 0 : -1} onClick={() => { if (section !== "inbox") switchSection("inbox"); }}>{t("Skrzynka")}{newInboxCount ? <small><span className="sr-only">{t("Nowe wpisy:")}{" "}</span>{newInboxCount}</small> : null}</button>
         </div>
         {libraryFilters}
       </div> : null}
@@ -334,8 +335,8 @@ export function KnowledgePage() {
       }}>
       <div className="knowledge-collection">
         {appliedCriteria.length ? <div className="knowledge-results-summary">
-          <div className="knowledge-active-filters" role="group" aria-label="Zastosowane kryteria">
-            {appliedCriteria.map(({ label, key }) => <Button key={key} className="knowledge-filter-chip" variant="ghost" aria-label={key === "q" ? `Usuń frazę: ${query.trim()}` : `Usuń filtr: ${label}`} onClick={() => {
+          <div className="knowledge-active-filters" role="group" aria-label={t("Zastosowane kryteria")}>
+            {appliedCriteria.map(({ label, key }) => <Button key={key} className="knowledge-filter-chip" variant="ghost" aria-label={key === "q" ? t("Usuń frazę: {0}", query.trim()) : t("Usuń filtr: {0}", label)} onClick={() => {
               filterButtonRef.current?.focus({ preventScroll: true });
               removeFilter(key);
             }}><span>{label}</span><X aria-hidden="true" /></Button>)}
@@ -343,13 +344,13 @@ export function KnowledgePage() {
           {activeFilters.length >= 2 ? <Button className="knowledge-reset-filters" variant="ghost" onClick={() => {
             filterButtonRef.current?.focus({ preventScroll: true });
             clearFilters();
-          }}>Wyczyść wszystkie</Button> : null}
+          }}>{t("Wyczyść wszystkie")}</Button> : null}
         </div> : null}
-      {loading || knowledgePage.isPending ? <ListSkeleton label="Ładowanie Wiedzy" /> : null}
-      {knowledgePage.isError && !knowledgePage.data ? <p className="inline-mutation-error" role="alert">Nie udało się pobrać Biblioteki Wiedzy. <button type="button" onClick={() => void knowledgePage.refetch()}>Spróbuj ponownie</button></p> : null}
-      {knowledgePage.isFetchNextPageError ? <p className="inline-mutation-error" role="alert">Nie udało się pobrać kolejnej strony. Dotychczasowe wyniki pozostają dostępne. <button type="button" onClick={() => void knowledgePage.fetchNextPage()}>Ponów tę stronę</button></p> : null}
+      {loading || knowledgePage.isPending ? <ListSkeleton label={t("Ładowanie Wiedzy")} /> : null}
+      {knowledgePage.isError && !knowledgePage.data ? <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać Biblioteki Wiedzy.")}{" "}<button type="button" onClick={() => void knowledgePage.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
+      {knowledgePage.isFetchNextPageError ? <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać kolejnej strony. Dotychczasowe wyniki pozostają dostępne.")}{" "}<button type="button" onClick={() => void knowledgePage.fetchNextPage()}>{t("Ponów tę stronę")}</button></p> : null}
       {results.length ? (
-        <ul className="workspace-list knowledge-result-list" role="list" aria-label="Wyniki w Bibliotece">
+        <ul className="workspace-list knowledge-result-list" role="list" aria-label={t("Wyniki w Bibliotece")}>
           {results.map((item) => {
             const mutationKey = `visibility:${item.id}`;
             const sourceId = sourceByNote.get(item.id);
@@ -367,46 +368,46 @@ export function KnowledgePage() {
             const sourceHref = safeHttpUrl(item.sourceUrl) ?? (/^\S+$/.test(excerpt) ? safeHttpUrl(excerpt) : undefined);
             const projectLabel = namedProjects.length ? `${namedProjects[0]}${namedProjects.length > 1 ? ` +${namedProjects.length - 1}` : ""}` : groupTitle;
             const bookContext = item.resourceFormat === "book" && [item.resourceAuthor, item.readingStatus && readingStatusLabels[item.readingStatus]].filter(Boolean).join(" · ");
-            const revisitContext = item.revisitOn && `Powrót: ${formatActionDate(item.revisitOn, state.workspaceTimezone)}`;
-            const inboxContext = item.sourceInboxItemId && "Źródło: Skrzynka";
+            const revisitContext = item.revisitOn && t("Powrót: {0}", formatActionDate(item.revisitOn, state.workspaceTimezone));
+            const inboxContext = item.sourceInboxItemId && t("Źródło: Skrzynka");
             const snippet = !knowledgeSearchText(item.title).includes(normalized) && matchedExcerpt(item.detail, normalized);
             const context = revisitContext || inboxContext || bookContext || actionTitle || projectLabel || (sourceHref && new URL(sourceHref).hostname) || (!snippet && !showResultExcerpt && excerpt);
             return <li className="workspace-list-row knowledge-result-row" key={item.id} data-navigation-card-id={navigationCardId("knowledge", item.id)} data-preview-selected={previewItem?.id === item.id || undefined} tabIndex={-1}>
               <div className="knowledge-result-content">
-                <NavigationLink className="knowledge-title-link" to={routeForEntity({ type: "knowledge", id: item.id })} breadcrumbs={[{ label: "Wiedza", to: address }]} returnTo={address} returnLabel="Wróć do Wiedzy" sourceCardId={navigationCardId("knowledge", item.id)} onClick={(event) => {
+                <NavigationLink className="knowledge-title-link" to={routeForEntity({ type: "knowledge", id: item.id })} breadcrumbs={[{ label: t("Wiedza"), to: address }]} returnTo={address} returnLabel={t("Wróć do Wiedzy")} sourceCardId={navigationCardId("knowledge", item.id)} onClick={(event) => {
                   if (window.matchMedia("(min-width: 1440px)").matches && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
                     event.preventDefault();
                     openPreview(item, event.currentTarget);
                   }
                 }}><strong className="line-clamp-2">{item.title}</strong></NavigationLink>
                 <div className="knowledge-result-meta">
-                  {item.resourceFormat === "book" ? <span className="knowledge-result-book"><BookMarked aria-hidden="true" />Książka</span> : <KnowledgeKindBadge kind={item.type} compact />}
-                  {sourceBook && !revisitOnOrBefore ? <NavigationLink className="knowledge-result-source line-clamp-1" to={routeForEntity({ type: "knowledge", id: sourceBook.id })} breadcrumbs={[{ label: "Wiedza", to: address }]} returnTo={address} returnLabel="Wróć do Wiedzy" sourceCardId={navigationCardId("knowledge", item.id)}>Źródło: {sourceBook.title}</NavigationLink> : context ? <span className="line-clamp-1">{context}</span> : null}
+                  {item.resourceFormat === "book" ? <span className="knowledge-result-book"><BookMarked aria-hidden="true" />{t("Książka")}</span> : <KnowledgeKindBadge kind={item.type} compact />}
+                  {sourceBook && !revisitOnOrBefore ? <NavigationLink className="knowledge-result-source line-clamp-1" to={routeForEntity({ type: "knowledge", id: sourceBook.id })} breadcrumbs={[{ label: t("Wiedza"), to: address }]} returnTo={address} returnLabel={t("Wróć do Wiedzy")} sourceCardId={navigationCardId("knowledge", item.id)}>{t("Źródło:")}{" "}{sourceBook.title}</NavigationLink> : context ? <span className="line-clamp-1">{context}</span> : null}
                 </div>
                 {(snippet || showResultExcerpt) && <p className="knowledge-result-excerpt line-clamp-2">{snippet || excerpt}</p>}
-                {mutation.error(mutationKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(mutationKey)} <button type="button" onClick={() => void mutation.retry(mutationKey)?.()}>Spróbuj ponownie</button></p> : null}
+                {mutation.error(mutationKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(mutationKey)} <button type="button" onClick={() => void mutation.retry(mutationKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
               </div>
               <div className="knowledge-result-actions">
-                <button type="button" className="button button-ghost knowledge-preview-trigger" aria-label={`Podejrzyj Wiedzę: ${item.title}`} aria-expanded={previewItem?.id === item.id} aria-controls={previewItem?.id === item.id ? "knowledge-preview" : undefined} onClick={(event) => openPreview(item, event.currentTarget)}><PanelRightOpen aria-hidden="true" /></button>
-                <Button variant="ghost" className="knowledge-row-menu" loading={mutation.isBusy(mutationKey)} aria-label={`Więcej opcji: ${item.title}`} aria-haspopup="dialog" title="Więcej opcji" onClick={(event) => setOpenActions({ id: item.id, trigger: event.currentTarget })}><MoreHorizontal aria-hidden="true" /></Button>
+                <button type="button" className="button button-ghost knowledge-preview-trigger" aria-label={t("Podejrzyj Wiedzę: {0}", item.title)} aria-expanded={previewItem?.id === item.id} aria-controls={previewItem?.id === item.id ? "knowledge-preview" : undefined} onClick={(event) => openPreview(item, event.currentTarget)}><PanelRightOpen aria-hidden="true" /></button>
+                <Button variant="ghost" className="knowledge-row-menu" loading={mutation.isBusy(mutationKey)} aria-label={t("Więcej opcji: {0}", item.title)} aria-haspopup="dialog" title={t("Więcej opcji")} onClick={(event) => setOpenActions({ id: item.id, trigger: event.currentTarget })}><MoreHorizontal aria-hidden="true" /></Button>
               </div>
             </li>;
           })}
         </ul>
       ) : !knowledgePage.isPending && !knowledgePage.isError ? <EmptyState icon={<BookMarked />}
-        title={hasSearchCriteria ? "Brak pasujących wpisów" : view === "archived" ? "Archiwum jest puste" : view === "trashed" ? "Kosz jest pusty" : "Biblioteka jest pusta"}
-        detail={hasSearchCriteria ? "Zmień frazę lub filtry." : view === "active" ? "Dodaj notatkę, materiał lub decyzję." : "Wróć do aktywnych wpisów, aby zobaczyć Bibliotekę."}
+        title={hasSearchCriteria ? t("Brak pasujących wpisów") : view === "archived" ? t("Archiwum jest puste") : view === "trashed" ? t("Kosz jest pusty") : t("Biblioteka jest pusta")}
+        detail={hasSearchCriteria ? t("Zmień frazę lub filtry.") : view === "active" ? t("Dodaj notatkę, materiał lub decyzję.") : t("Wróć do aktywnych wpisów, aby zobaczyć Bibliotekę.")}
       /> : null}
       <p className={hasPartialResults ? "knowledge-result-count" : "sr-only"} role="status">
         {!loading && !knowledgePage.isPending && (!knowledgePage.isError || knowledgePage.data)
-          ? hasPartialResults ? `${results.length} z ${totalCount} wyników` : `Wyniki: ${results.length}`
+          ? hasPartialResults ? t("{0} z {1} wyników", results.length, totalCount) : t("Wyniki: {0}", results.length)
           : ""}
       </p>
-      {results.length && knowledgePage.hasNextPage ? <div className="list-pagination"><Button loading={knowledgePage.isFetchingNextPage} onClick={() => void knowledgePage.fetchNextPage()}>Wczytaj więcej</Button></div> : null}
+      {results.length && knowledgePage.hasNextPage ? <div className="list-pagination"><Button loading={knowledgePage.isFetchingNextPage} onClick={() => void knowledgePage.fetchNextPage()}>{t("Wczytaj więcej")}</Button></div> : null}
       </div>
       {previewItem ? <KnowledgePreview item={previewItem} sourceBook={previewSourceId ? sourceBooksById.get(previewSourceId) : undefined} returnTo={address} onClose={closePreview} /> : null}
       </div>
-      <Modal open={Boolean(openActions)} closeDisabled={Boolean(openActions && mutation.isBusy(`visibility:${openActions.id}`))} title="Wiedza — więcej opcji" onClose={() => setOpenActions(undefined)}>{(() => {
+      <Modal open={Boolean(openActions)} closeDisabled={Boolean(openActions && mutation.isBusy(`visibility:${openActions.id}`))} title={t("Wiedza — więcej opcji")} onClose={() => setOpenActions(undefined)}>{(() => {
         const item = knowledgeItems.find((candidate) => candidate.id === openActions?.id);
         if (!item || !openActions) return null;
         const mutationKey = `visibility:${item.id}`;
@@ -415,11 +416,11 @@ export function KnowledgePage() {
           <Button className="knowledge-menu-preview" onClick={() => {
             setOpenActions(undefined);
             openPreview(item, openActions.trigger);
-          }}><PanelRightOpen aria-hidden="true" />Podgląd</Button>
-          {view === "active" ? <><Button loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => changeVisibility(item, "archived"))}><Archive />Archiwizuj</Button><Button variant="danger" loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => changeVisibility(item, "trashed"))}><Trash2 />Przenieś do Kosza</Button></> : null}
-          {view === "archived" ? <><Button loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => setVisibility("knowledge", item.id, "active"))}><RotateCcw />Przywróć</Button><Button variant="danger" loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => changeVisibility(item, "trashed"))}><Trash2 />Przenieś do Kosza</Button></> : null}
-          {view === "trashed" ? <Button loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => setVisibility("knowledge", item.id, "active"))}><RotateCcw />Przywróć</Button> : null}
-          {mutation.error(mutationKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(mutationKey)} <button type="button" onClick={() => void mutation.retry(mutationKey)?.()}>Spróbuj ponownie</button></p> : null}
+          }}><PanelRightOpen aria-hidden="true" />{t("Podgląd")}</Button>
+          {view === "active" ? <><Button loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => changeVisibility(item, "archived"))}><Archive />{t("Archiwizuj")}</Button><Button variant="danger" loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => changeVisibility(item, "trashed"))}><Trash2 />{t("Przenieś do Kosza")}</Button></> : null}
+          {view === "archived" ? <><Button loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => setVisibility("knowledge", item.id, "active"))}><RotateCcw />{t("Przywróć")}</Button><Button variant="danger" loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => changeVisibility(item, "trashed"))}><Trash2 />{t("Przenieś do Kosza")}</Button></> : null}
+          {view === "trashed" ? <Button loading={mutation.isBusy(mutationKey)} onClick={() => void runAndClose(() => setVisibility("knowledge", item.id, "active"))}><RotateCcw />{t("Przywróć")}</Button> : null}
+          {mutation.error(mutationKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(mutationKey)} <button type="button" onClick={() => void mutation.retry(mutationKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
         </div>;
       })()}</Modal>
 

@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button as ShadcnButton, type ButtonProps as ShadcnButtonProps } from "./ui/button";
@@ -42,6 +43,6 @@ export function EmptyState({ icon, title, detail, action }: { icon: ReactNode; t
   );
 }
 
-export function ListSkeleton({ rows = 3, label = "Ładowanie listy" }: { rows?: number; label?: string }) {
+export function ListSkeleton({ rows = 3, label = t("Ładowanie listy") }: { rows?: number; label?: string }) {
   return <div className="list-skeleton grid gap-4 py-4" role="status" aria-label={label}>{Array.from({ length: rows }, (_, index) => <div className="grid min-h-20 grid-cols-[38px_minmax(0,1fr)_110px] items-center gap-4 rounded-lg border border-border p-4" key={index}><Skeleton className="size-9 rounded-full" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-full" /></div>)}</div>;
 }

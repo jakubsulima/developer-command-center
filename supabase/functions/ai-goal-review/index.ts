@@ -6,6 +6,7 @@ import { buildGoalReviewSystemPrompt, GOAL_REVIEW_PROMPT_VERSION } from "../_sha
 import { goalPortfolioReviewJsonSchema, normalizeOpenAIGoalReview, parseProviderJson, validateAndFinalizeGoalReview } from "../_shared/ai/goal-review-schema.ts";
 import { configureAIProvider, describeAIProvider } from "../_shared/ai/config.ts";
 import { AIBudgetError, AIUsageMeter, budgetNanoUsd, finishAIRun, maxReservationNanoUsd, reserveAIRun } from "../_shared/ai/budget.ts";
+import { parseOutputLanguage, type OutputLanguage } from "../_shared/ai/language.ts";
 import { AIProviderError } from "../_shared/ai/provider.ts";
 import { goalReviewFreshness, isGoalReviewCacheReusable } from "../_shared/ai/goal-review-cache.ts";
 
@@ -35,16 +36,17 @@ function serverKey() {
     return keys.default;
   } catch { return undefined; }
 }
-function parseRequest(value: unknown): { operation: "latest"; workspaceId: string } | { operation: "generate"; workspaceId: string; forceRefresh: boolean } {
+function parseRequest(value: unknown): { operation: "latest"; workspaceId: string; language: OutputLanguage } | { operation: "generate"; workspaceId: string; forceRefresh: boolean; language: OutputLanguage } {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_request");
   const root = value as Record<string, unknown>;
   if (typeof root.workspaceId !== "string") throw new Error("invalid_request");
+  const language = parseOutputLanguage(root.language);
   if (root.operation === "latest") {
-    if (Object.keys(root).some((key) => !["workspaceId", "operation"].includes(key))) throw new Error("invalid_request");
-    return { operation: "latest", workspaceId: root.workspaceId };
+    if (Object.keys(root).some((key) => !["workspaceId", "operation", "language"].includes(key))) throw new Error("invalid_request");
+    return { operation: "latest", workspaceId: root.workspaceId, language };
   }
-  if (root.operation !== undefined || Object.keys(root).some((key) => !["workspaceId", "forceRefresh"].includes(key)) || (root.forceRefresh !== undefined && typeof root.forceRefresh !== "boolean")) throw new Error("invalid_request");
-  return { operation: "generate", workspaceId: root.workspaceId, forceRefresh: root.forceRefresh === true };
+  if (root.operation !== undefined || Object.keys(root).some((key) => !["workspaceId", "forceRefresh", "language"].includes(key)) || (root.forceRefresh !== undefined && typeof root.forceRefresh !== "boolean")) throw new Error("invalid_request");
+  return { operation: "generate", workspaceId: root.workspaceId, forceRefresh: root.forceRefresh === true, language };
 }
 function responsePayload(row: Record<string, unknown>, cached: boolean) {
   return { reviewId: row.id, status: "ready", cached, generatedAt: row.created_at, periodStart: row.period_start, periodEnd: row.period_end, windowDays: row.window_days ?? 28, provider: row.provider, model: row.model, analyzedGoalIds: row.analyzed_goal_ids, omittedGoalIds: row.omitted_goal_ids, review: row.review_json };
@@ -88,7 +90,7 @@ Deno.serve(async (request: Request) => {
     let latestRow: Record<string, unknown> | null = null;
     if (body.operation === "latest") {
       const { data, error } = await admin.from("ai_goal_reviews").select("*")
-        .eq("workspace_id", body.workspaceId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        .eq("workspace_id", body.workspaceId).eq("language", body.language).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (error) return errorResponse("WORKSPACE_NOT_AVAILABLE", "Nie udało się sprawdzić aktualności Przeglądu AI.", 503);
       if (!data) return jsonResponse({ review: null, freshness: "none", checkedAt: new Date().toISOString() });
       latestRow = data;
@@ -112,7 +114,7 @@ Deno.serve(async (request: Request) => {
       }
       throw error;
     }
-    const { hash } = await hashGoalReviewContext(context);
+    const { hash } = await hashGoalReviewContext(context, body.language);
     const promptVersion = numberEnv("AI_PROMPT_VERSION", GOAL_REVIEW_PROMPT_VERSION, GOAL_REVIEW_PROMPT_VERSION, 1000);
     const now = new Date();
     const identity = describeAIProvider(CAPABILITY, (name) => env(name));
@@ -172,7 +174,7 @@ Deno.serve(async (request: Request) => {
         const cached = await lookupReusableReview();
         if (cached) return jsonResponse(responsePayload(cached, true));
       }
-    const providerRequest = { system: buildGoalReviewSystemPrompt(config.structuredMode), input: context, jsonSchema: goalPortfolioReviewJsonSchema, schemaName: "goal_portfolio_review", maxOutputTokens: numberEnv("AI_MAX_OUTPUT_TOKENS", provider.name === "openai" ? 6000 : 2200, 500, 8000), timeoutMs: numberEnv("AI_TIMEOUT_MS", 60_000, 3_000, 60_000) };
+    const providerRequest = { system: buildGoalReviewSystemPrompt(config.structuredMode, body.language), input: context, jsonSchema: goalPortfolioReviewJsonSchema, schemaName: "goal_portfolio_review", maxOutputTokens: numberEnv("AI_MAX_OUTPUT_TOKENS", provider.name === "openai" ? 6000 : 2200, 500, 8000), timeoutMs: numberEnv("AI_TIMEOUT_MS", 60_000, 3_000, 60_000) };
     const reservedNanoUsd = maxReservationNanoUsd(config, providerRequest);
     runId = await reserveAIRun(admin, {
       workspaceId: body.workspaceId, userId: authData.user.id, capability: CAPABILITY, config,
@@ -192,13 +194,13 @@ Deno.serve(async (request: Request) => {
     try { review = validateAndFinalizeGoalReview(normalizeOpenAIGoalReview(parseProviderJson(providerResult.content)), context); }
     catch {
       if (meter.attempts >= 2) throw new Error("invalid_model_output");
-      const repaired = await meter.complete({ ...providerRequest, system: `${providerRequest.system}\nPoprzednia odpowiedź nie przeszła walidacji. Zwróć poprawny JSON bez komentarza.` });
+      const repaired = await meter.complete({ ...providerRequest, system: `${providerRequest.system}\n${body.language === "en" ? "The previous response failed validation. Return valid JSON without commentary." : "Poprzednia odpowiedź nie przeszła walidacji. Zwróć poprawny JSON bez komentarza."}` });
       providerResult = repaired;
       review = validateAndFinalizeGoalReview(normalizeOpenAIGoalReview(parseProviderJson(repaired.content)), context);
     }
     const analyzedGoalIds = context.goals.map((goal) => goal.id);
     const createdAt = new Date().toISOString();
-    const { data: saved, error: saveError } = await admin.from("ai_goal_reviews").insert({ workspace_id: body.workspaceId, created_by: authData.user.id, run_id: runId, period_start: context.periodStart, period_end: context.periodEnd, window_days: windowDays, source_snapshot_at: context.sourceSnapshotAt, context_hash: hash, prompt_version: promptVersion, schema_version: SCHEMA_VERSION, provider: provider.name, model: provider.model, review_json: review, analyzed_goal_ids: analyzedGoalIds, omitted_goal_ids: context.omittedGoalIds, created_at: createdAt, cache_expires_at: new Date(Date.now() + cacheHours * 3_600_000).toISOString() }).select("*").single();
+    const { data: saved, error: saveError } = await admin.from("ai_goal_reviews").insert({ workspace_id: body.workspaceId, language: body.language, created_by: authData.user.id, run_id: runId, period_start: context.periodStart, period_end: context.periodEnd, window_days: windowDays, source_snapshot_at: context.sourceSnapshotAt, context_hash: hash, prompt_version: promptVersion, schema_version: SCHEMA_VERSION, provider: provider.name, model: provider.model, review_json: review, analyzed_goal_ids: analyzedGoalIds, omitted_goal_ids: context.omittedGoalIds, created_at: createdAt, cache_expires_at: new Date(Date.now() + cacheHours * 3_600_000).toISOString() }).select("*").single();
     if (saveError || !saved) throw new Error("review_write_failed");
     await finishAIRun(admin, { runId, status: "succeeded", meter, latencyMs: Date.now() - started });
     runId = undefined;
