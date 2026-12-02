@@ -145,6 +145,24 @@ it.each(["create", "link"] as const)("obsługuje obie sekcje rezultatu bez prze�
   expect(saved!.actions.find((item) => item.id === "step")?.status).toBe("ready");
 });
 
+it.each([
+  { width: 1440, path: "/projects/one" },
+  { width: 390, path: "/projects/one?view=actions" }
+])("przy $width px ukrywa działania zarchiwizowanej grupy w aktywnym projekcie", async ({ width, path }) => {
+  setDesktop(true, width);
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  state.goals[0]!.visibility = "archived";
+  state.actions.push({ ...state.actions[0]!, id: "standalone", goalId: undefined, title: "Samodzielny krok" });
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderWorkspace(path);
+  const actions = within(await screen.findByRole("region", { name: "Działania" }));
+  expect(actions.queryByRole("link", { name: /Bieżący krok/ })).not.toBeInTheDocument();
+  expect(actions.getByRole("link", { name: /Samodzielny krok/ })).toBeVisible();
+  await user.click(actions.getByRole("button", { name: /Filtruj Działania/ }));
+  expect(screen.getByRole("button", { name: "Otwarte: 1", pressed: true })).toBeVisible();
+});
+
 it.each(["archived", "trashed"] as const)("pokazuje działania projektu %s w trybie odczytu", async (visibility) => {
   const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
   state.areas[0]!.visibility = visibility;

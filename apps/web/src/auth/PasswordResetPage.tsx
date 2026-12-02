@@ -75,8 +75,9 @@ export default function PasswordResetPage() {
     }
   };
 
+  // Changing the language reloads the page and clears the in-memory recovery session.
   return (
-    <AuthLayout>
+    <AuthLayout showLanguageSelect={status === "invalid" || status === "saved"}>
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <div className="auth-heading">
           <h2 ref={heading} tabIndex={-1}>{status === "saved" ? t("Hasło zostało zmienione") : t("Ustaw nowe hasło")}</h2>

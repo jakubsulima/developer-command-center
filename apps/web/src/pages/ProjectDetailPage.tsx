@@ -34,6 +34,7 @@ import type { KnowledgeItem, ProjectPreset, ReadingStatus } from "../domain/type
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { isActionInTodayProjection, localDateForTimeZone } from "../domain/activity";
 import { resolveCompactRoutineTitle } from "../domain/actionPresentation";
+import { isActionVisibleInList } from "../domain/actionsList";
 import { useProjectKnowledgeItems } from "../hooks/useProjectKnowledgeItems";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { actionGroupType, actionGroupTypeLabels } from "../domain/actionGroups";
@@ -159,7 +160,11 @@ export function ProjectDetailPage() {
 
   const goals = useMemo(() => state.goals.filter((goal) => goal.areaId === projectId && goal.visibility === "active"), [projectId, state.goals]);
   const goalIds = useMemo(() => new Set(goals.map((goal) => goal.id)), [goals]);
-  const actions = useMemo(() => state.actions.filter((action) => action.areaId === projectId || Boolean(action.goalId && goalIds.has(action.goalId))), [goalIds, projectId, state.actions]);
+  const projectVisibility = project?.visibility;
+  const actions = useMemo(() => state.actions.filter((action) => {
+    const belongsToProject = action.areaId === projectId || Boolean(action.goalId && goalIds.has(action.goalId));
+    return belongsToProject && (projectVisibility !== "active" || isActionVisibleInList(state, action));
+  }), [goalIds, projectId, projectVisibility, state]);
   const knowledge = projectKnowledgeQuery.items;
   const displayedKnowledge = readingStatusFilter ? knowledge.filter((item) => item.resourceFormat === "book" && item.readingStatus === readingStatusFilter) : knowledge;
   const openActions = actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status));

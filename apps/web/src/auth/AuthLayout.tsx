@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { LanguageSelect } from "../components/LanguageSelect";
 import { Check, Sparkles, TerminalSquare } from "lucide-react";
 
-export function AuthLayout({ children }: { children: ReactNode }) {
+export function AuthLayout({ children, showLanguageSelect = true }: { children: ReactNode; showLanguageSelect?: boolean }) {
   return (
     <main className="auth-page">
       <section className="auth-story">
@@ -21,7 +21,10 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <small>{t("Dane każdej przestrzeni pracy są odizolowane przez PostgreSQL RLS.")}</small>
       </section>
       <section className="auth-form-wrap">
-        <div className="auth-content">{children}<LanguageSelect /></div>
+        <div className="auth-content">
+          {children}
+          {showLanguageSelect ? <LanguageSelect /> : null}
+        </div>
       </section>
     </main>
   );
