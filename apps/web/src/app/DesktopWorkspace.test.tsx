@@ -244,8 +244,8 @@ it("menu Projektu otwiera właściwy formularz, zapisuje opis i przywraca fokus"
 it("pokazuje pełną treść Wiedzy w podglądzie, zachowuje filtry i przywraca fokus po Escape", async () => {
   const user = userEvent.setup();
   renderWorkspace("/knowledge?kind=note&area=one&other=keep");
-  const title = await screen.findByRole("link", { name: "Notatka Projektu" });
-  await user.click(title);
+  const previewTrigger = await screen.findByRole("button", { name: "Podejrzyj Wiedzę: Notatka Projektu" });
+  await user.click(previewTrigger);
   const preview = await screen.findByRole("complementary", { name: "Notatka Projektu" });
   expect(within(preview).getByRole("heading", { name: "Notatka Projektu" })).toHaveFocus();
   expect(within(preview).getByRole("region", { name: "Treść Wiedzy" }).textContent).toContain("Pełna treść notatki.\n".repeat(50));
@@ -254,14 +254,14 @@ it("pokazuje pełną treść Wiedzy w podglądzie, zachowuje filtry i przywraca 
   expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?kind=note&area=one&other=keep&preview=note");
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("complementary", { name: "Notatka Projektu" })).not.toBeInTheDocument();
-  expect(title).toHaveFocus();
+  expect(previewTrigger).toHaveFocus();
   expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?kind=note&area=one&other=keep");
 });
 
 it("wraca z pełnego widoku Wiedzy do wybranego podglądu i filtrów", async () => {
   const user = userEvent.setup();
   renderWorkspace("/knowledge?kind=note&area=one");
-  await user.click(await screen.findByRole("link", { name: "Notatka Projektu" }));
+  await user.click(await screen.findByRole("button", { name: "Podejrzyj Wiedzę: Notatka Projektu" }));
   const preview = await screen.findByRole("complementary", { name: "Notatka Projektu" });
   await user.click(within(preview).getByRole("link", { name: "Otwórz pełny widok" }));
   const breadcrumb = await screen.findByRole("navigation", { name: "Ścieżka kontekstu" });
@@ -294,8 +294,8 @@ it("zapisuje kroki samodzielnego Działania w podglądzie i pełnym widoku", asy
   expect(await within(detail).findByText("1 z 2 ukończonych")).toBeVisible();
 });
 
-it("na mobile zachowuje samodzielny ekran Wiedzy", async () => {
-  setDesktop(false);
+it.each([false, true])("tytuł wpisu otwiera pełny widok Wiedzy (desktop: %s)", async (desktop) => {
+  setDesktop(desktop);
   const user = userEvent.setup();
   renderWorkspace("/knowledge");
   await user.click(await screen.findByRole("link", { name: "Notatka Projektu" }));
@@ -326,7 +326,7 @@ it("zamyka podgląd wpisu wykluczonego przez filtry i pokazuje metadane książk
   await user.selectOptions(filters.getByLabelText("Forma materiału"), "book");
   await user.click(filters.getByRole("button", { name: /^Pokaż / }));
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Notatka Projektu" })).not.toBeInTheDocument());
-  await user.click(await screen.findByRole("link", { name: "Książka źródłowa" }));
+  await user.click(await screen.findByRole("button", { name: "Podejrzyj Wiedzę: Książka źródłowa" }));
   const preview = await screen.findByRole("complementary", { name: "Książka źródłowa" });
   expect(within(preview).getByText(/Autor/)).toBeInTheDocument();
   expect(within(preview).getByRole("link", { name: "Otwórz źródło" })).toHaveAttribute("href", "https://example.com/book");

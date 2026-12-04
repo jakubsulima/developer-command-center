@@ -22,8 +22,9 @@ function subscribeToPreviewWidth(listener: () => void) {
   return () => media.removeEventListener("change", listener);
 }
 
-export function KnowledgePreview({ item, sourceBook, returnTo, onClose }: {
+export function KnowledgePreview({ item, outsideList, sourceBook, returnTo, onClose }: {
   item: KnowledgeItem;
+  outsideList?: boolean;
   sourceBook?: KnowledgeItem;
   returnTo: string;
   onClose: () => void;
@@ -40,6 +41,7 @@ export function KnowledgePreview({ item, sourceBook, returnTo, onClose }: {
 
   const content = <>
     <div className="knowledge-preview-meta">{item.resourceFormat === "book" ? <Badge>{t("Książka")}</Badge> : <KnowledgeKindBadge kind={item.type} />}{item.trashedAt ? <span>{t("W Koszu")}</span> : item.archivedAt ? <span>{t("W Archiwum")}</span> : null}</div>
+    {outsideList ? <p className="muted-copy">{t("Tego wpisu obecnie nie widać na liście.")}</p> : null}
     {item.resourceFormat === "book" ? <p className="knowledge-preview-book">{[item.resourceAuthor, item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined, readingPositionLabel(item)].filter(Boolean).join(" · ")}</p> : null}
     <section className="knowledge-preview-content" aria-label={t("Treść Wiedzy")}><h3>{t("Treść")}</h3><div className="knowledge-preview-body">{item.detail || t("Brak treści. Szczegóły możesz dodać w pełnym widoku.")}</div></section>
     {sourceBook ? <NavigationLink className="knowledge-preview-source" to={`/knowledge/${encodeURIComponent(sourceBook.id)}`} {...navigation}>{t("Źródło:")}{" "}{sourceBook.title}</NavigationLink> : null}

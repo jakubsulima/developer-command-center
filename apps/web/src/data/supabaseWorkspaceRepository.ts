@@ -1,5 +1,7 @@
 import { language, t } from "../i18n/language";
-import type { FocusSessionRecord, GoalAction, KnowledgeItem } from "../domain/types";
+import type { FocusSessionRecord, GoalAction, InboxItem, KnowledgeItem } from "../domain/types";
+import { isFilterableKnowledgeKind } from "../domain/knowledge-kinds";
+import type { EntityRoute } from "../domain/routes";
 import { isProjectPreset, normalizeProjectPreset } from "../domain/projectPresets";
 import { getSupabase } from "../lib/supabase";
 import type { Page, PageCursor, SearchResult, WorkspaceCore, WorkspaceExport, WorkspacePageItem, WorkspacePageQuery, WorkspaceRepository } from "./workspaceRepository";
@@ -125,8 +127,48 @@ const pageRpc: Record<WorkspacePageQuery["collection"], string> = {
   "weekly-activity": "get_weekly_activity_page"
 };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: string | undefined) => !value || uuidPattern.test(value);
+
+export async function loadSupabaseInboxItem(workspaceId: string, id: string) {
+  if (!isUuid(id)) return null;
+  const { data, error } = await getSupabase().rpc("get_inbox_filtered_page", {
+    target_workspace_id: workspaceId, target_item_id: id, page_size: 1
+  });
+  if (error) throw new Error(t("Nie udało się otworzyć zapisu."));
+  return decodePage<InboxItem>(data, "InboxItem").items[0] ?? null;
+}
+
+export async function loadSupabaseInboxResult(workspaceId: string, source: InboxItem): Promise<Exclude<EntityRoute, { type: "inbox" }> | null> {
+  const client = getSupabase();
+  // Triage into a new entry historically wrote its destination to the activity event.
+  const [created, reused] = await Promise.all([
+    client.from("activity_events").select("entity_ids,occurred_at").eq("workspace_id", workspaceId)
+      .eq("command_name", "triage_inbox_intent").eq("summary_diff->>inboxItemId", source.id)
+      .order("occurred_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
+    client.from("activity_events").select("entity_ids,occurred_at").eq("workspace_id", workspaceId)
+      .eq("command_name", "triage_existing_knowledge").contains("entity_ids", [source.id])
+      .order("occurred_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle()
+  ]);
+  if (created.error || reused.error) throw new Error(t("Nie udało się wczytać wyniku ze Skrzynki."));
+  const useReused = reused.data && (!created.data || new Date(reused.data.occurred_at) >= new Date(created.data.occurred_at));
+  const id = (useReused ? reused.data?.entity_ids[1] : created.data?.entity_ids[0]) ?? source.resolvedToIds?.at(-1);
+  if (!id || !isUuid(id)) return null;
+  const [knowledge, action, goal] = await Promise.all([
+    client.from("entities").select("type").eq("workspace_id", workspaceId).eq("id", id).maybeSingle(),
+    client.from("actions").select("id").eq("workspace_id", workspaceId).eq("id", id).maybeSingle(),
+    client.from("goals").select("id").eq("workspace_id", workspaceId).eq("id", id).is("trashed_at", null).maybeSingle()
+  ]);
+  if (knowledge.error || action.error || goal.error) throw new Error(t("Nie udało się wczytać wyniku ze Skrzynki."));
+  if (knowledge.data && isFilterableKnowledgeKind(knowledge.data.type)) return { type: "knowledge", id };
+  if (action.data) {
+    const { data, error } = await client.rpc("get_action_item", { target_action_id: id });
+    if (error) throw new Error(t("Nie udało się wczytać wyniku ze Skrzynki."));
+    if (data) return { type: "action", id };
+  }
+  if (goal.data) return { type: "goal", id };
+  return null;
+}
 
 export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
   return {
@@ -181,6 +223,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       if (query.collection === "actions" && (!isUuid(query.actionFilter?.projectId) || !isUuid(query.actionFilter?.goalId))) {
         return { items: [], nextCursor: undefined } as Page<WorkspacePageItem>;
       }
+      if (query.collection === "knowledge" && !isUuid(query.knowledgeItemId)) return { items: [], totalCount: 0 };
       const { data, error } = await getSupabase().rpc(query.collection === "inbox" && query.inboxStatus ? "get_inbox_filtered_page" : query.collection === "actions" && query.actionFilter?.schedule ? "get_actions_filtered_page" : query.collection === "actions" && query.actionFilter?.view === "waiting" ? "get_waiting_actions_page" : pageRpc[query.collection], {
         target_workspace_id: query.workspaceId,
         ...(query.collection === "inbox" && query.inboxStatus ? { target_status: query.inboxStatus } : {}),
@@ -200,6 +243,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
           target_project_id: query.activityProjectId ?? null,
           target_goal_id: query.activityGoalId ?? null
         } : {}),
+        ...(query.collection === "knowledge" && query.knowledgeItemId ? { target_item_id: query.knowledgeItemId } : {}),
         ...(query.collection === "knowledge" && (query.revisitOnOrBefore || query.resourceFormat || query.readingStatus || query.knowledgeKind || query.searchText?.trim() || query.projectId || query.knowledgeGoalId || query.knowledgeVisibility) ? {
           target_resource_format: query.resourceFormat ?? null,
           target_reading_status: query.readingStatus ?? null,
@@ -227,6 +271,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       return page;
     },
     async loadKnowledgeItem(id): Promise<KnowledgeItem | undefined> {
+      if (!isUuid(id)) return undefined;
       const { data, error } = await getSupabase().rpc("get_knowledge_item", { target_item_id: id });
       if (error) throw new Error(`KnowledgeItem: ${error.message}`);
       return (data ?? undefined) as KnowledgeItem | undefined;

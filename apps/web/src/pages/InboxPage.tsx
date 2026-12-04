@@ -15,7 +15,7 @@ import { emptyDraft } from "../components/creationDraft";
 import { useCreationReceipt } from "../components/useCreationReceipt";
 import { requestAppQuickAdd } from "../components/appQuickAddRequest";
 import { useQuery } from "@tanstack/react-query";
-import { getSupabase } from "../lib/supabase";
+import { useInboxItem } from "../hooks/useInboxItem";
 import { KnowledgeSuggestions } from "../components/KnowledgeSuggestions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClock, Archive, Check, File, Flag, Inbox, Link2, ListPlus, Mic, RotateCcw, Sparkles, TextCursorInput, Trash2 } from "lucide-react";
@@ -111,17 +111,30 @@ export function KnowledgeInbox() {
     return () => cancelAnimationFrame(frame);
   }, [desktop, searchParams, state.inbox]);
   const requestedId = searchParams.get("item");
-  const selectedQuery = useQuery({
-    queryKey: ["inbox-item", state.workspaceId, requestedId],
-    enabled: mode === "supabase" && Boolean(requestedId && state.workspaceId),
-    queryFn: async () => {
-      const { data, error } = await getSupabase().rpc("get_inbox_filtered_page", { target_workspace_id: state.workspaceId, target_item_id: requestedId, page_size: 1 });
-      if (error) throw error;
-      return (data as { items: InboxItem[] }).items[0] ?? null;
-    }
-  });
   const inboxItems = mergePagedItems(state.inbox, inboxPage.data?.items ?? []);
-  const requested = inboxItems.find((entry) => entry.id === requestedId) ?? selectedQuery.data;
+  const { item: requested, query: selectedQuery } = useInboxItem(requestedId ?? undefined, inboxItems.find((entry) => entry.id === requestedId));
+  const finishedSource = finished ? inboxItems.find((entry) => entry.id === finished.id) : undefined;
+  const resultSource = finishedSource ?? requested;
+  const resultId = resultSource?.status === "resolved" ? resultSource.resolvedToIds?.at(-1) : undefined;
+  const resultType = !resultId ? undefined
+    : state.knowledge.some((entry) => entry.id === resultId) ? "knowledge"
+    : state.actions.some((entry) => entry.id === resultId) ? "action"
+    : state.goals.some((entry) => entry.id === resultId) ? "goal" : undefined;
+  const localResult = resultId && resultType && (mode === "demo" || finishedSource)
+    ? routeForEntity({ id: resultId, type: resultType })
+    : undefined;
+  const resultQuery = useQuery({
+    queryKey: ["inbox-result", state.workspaceId, resultSource?.id, resultId],
+    enabled: mode === "supabase" && Boolean(state.workspaceId && resultSource?.status === "resolved" && !localResult),
+    queryFn: async () => resultSource && state.workspaceId
+      ? (await import("../data/supabaseWorkspaceRepository")).loadSupabaseInboxResult(state.workspaceId, resultSource)
+      : null
+  });
+  const resolvedRoute = localResult ?? (resultQuery.data && !resultQuery.isFetching && !resultQuery.isError ? routeForEntity(resultQuery.data) : undefined);
+  const resultFeedback = resolvedRoute ? null
+    : resultQuery.isError ? <p role="alert">{t("Nie udało się wczytać wyniku ze Skrzynki.")}{" "}<button type="button" onClick={() => void resultQuery.refetch()}>{t("Spróbuj ponownie")}</button></p>
+    : resultQuery.isFetching ? <p role="status">{t("Ładowanie wyniku…")}</p>
+    : resultQuery.isSuccess && resultQuery.data === null ? <p>{t("Wynik jest niedostępny.")}</p> : null;
   useEffect(() => {
     if (item || finished || !requested || requested.status === view) return;
     const next = new URLSearchParams(searchParams);
@@ -371,23 +384,25 @@ export function KnowledgeInbox() {
     <Button variant={desktop ? "ghost" : "secondary"} onClick={() => item && runInboxOperation(item, () => changeStatus(item, "discarded"))}>{desktop ? <Trash2 aria-hidden="true" /> : null}{t("Odrzuć")}</Button>
   </>;
   const aiErrorMessage = aiError ? <p role="alert">{aiError}</p> : null;
-  function resultLink(source: InboxItem | undefined) {
-    const id = source?.resolvedToIds?.at(-1);
-    if (!id) return undefined;
-    const type = state.knowledge.some((entry) => entry.id === id) ? "knowledge"
-      : state.actions.some((entry) => entry.id === id) ? "action"
-      : state.goals.some((entry) => entry.id === id) ? "goal" : undefined;
-    return type && routeForEntity({ type, id });
-  }
-  const requestedResult = resultLink(requested ?? undefined);
-  const sourcePreview = <>{requested ? <><p className="inbox-source-preview">{requested.content}</p>{requested.status === "unprocessed" ? <Button onClick={() => desktop ? select(requested) : open(requested)}>{t("Uporządkuj")}</Button> : <><p>{t("Status:")}{" "}{inboxStatusLabels[requested.status]}</p>{requestedResult && <Link className="button button-secondary" to={requestedResult}>{t("Otwórz wynik")}</Link>}</>}</> : selectedQuery.isPending && mode !== "demo" ? <p role="status">{t("Ładowanie zapisu…")}</p> : <p role="alert">{t("Nie udało się otworzyć zapisu.")}{" "}<button onClick={() => void selectedQuery.refetch()}>{t("Spróbuj ponownie")}</button></p>}</>;
+  const sourcePreview = requested ? <>
+    <p className="inbox-source-preview">{requested.content}</p>
+    {requested.status === "unprocessed" ? <Button onClick={() => desktop ? select(requested) : open(requested)}>{t("Uporządkuj")}</Button> : <>
+      <p>{t("Status:")}{" "}{inboxStatusLabels[requested.status]}</p>
+      {requested.status === "resolved" && resultSource?.id === requested.id ? <>
+        {resolvedRoute ? <Link className="button button-secondary" to={resolvedRoute}>{t("Otwórz wynik")}</Link> : null}
+        {resultFeedback}
+      </> : null}
+    </>}
+  </> : selectedQuery.isPending && mode !== "demo" ? <p role="status">{t("Ładowanie zapisu…")}</p>
+    : selectedQuery.isError ? <p role="alert">{t("Nie udało się otworzyć zapisu.")}{" "}<button onClick={() => void selectedQuery.refetch()}>{t("Spróbuj ponownie")}</button></p>
+      : <p>{t("Zapis źródłowy jest niedostępny.")}</p>;
   const nextCandidate = visible.find((candidate) => candidate.id !== finished?.id);
   const batchSize = Math.min(3, visible.length);
-  const resolvedResult = finished && resultLink(state.inbox.find((candidate) => candidate.id === finished.id));
   const finishedContent = finished ? <Panel className="inbox-finished">
     <p role="status">{finished.message}</p>
     {nextCandidate ? <Button variant="primary" onClick={() => desktop ? select(nextCandidate) : open(nextCandidate)}>{batchLeft > 0 ? t("Następny wpis · zostało {0}", Math.min(batchLeft, visible.filter((candidate) => candidate.id !== finished.id).length)) : t("Następny wpis")}</Button> : null}
-    {resolvedResult ? <Link className="button button-secondary" to={resolvedResult}>{t("Otwórz wynik")}</Link> : null}
+    {finishedSource && resolvedRoute ? <Link className="button button-secondary" to={resolvedRoute}>{t("Otwórz wynik")}</Link> : null}
+    {finishedSource ? resultFeedback : null}
     <Link className="button button-ghost" to={finished.url} onClick={() => { setFinished(undefined); setBatchLeft(0); }}>{t("Pokaż w historii")}</Link>
     <Button variant="ghost" onClick={() => { setFinished(undefined); setBatchLeft(0); }}>{t("Zakończ")}</Button>
   </Panel> : null;

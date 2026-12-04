@@ -3044,6 +3044,7 @@ export type Database = {
           cursor_sort_value?: string
           page_size?: number
           target_goal_id?: string
+          target_item_id?: string
           target_knowledge_kind?: string
           target_project_id?: string
           target_reading_status?: string
@@ -3899,6 +3900,17 @@ export type Database = {
           expected_version: number
           goal_links: Json
           knowledge_changes: Json
+          target_knowledge_id: string
+        }
+        Returns: string
+      }
+      update_knowledge_item_with_link_removals_checked: {
+        Args: {
+          command_idempotency_key: string
+          expected_version: number
+          goal_links: Json
+          knowledge_changes: Json
+          remove_link_ids: string[]
           target_knowledge_id: string
         }
         Returns: string

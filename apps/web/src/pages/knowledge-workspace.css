@@ -1,7 +1,7 @@
 .knowledge-view-switcher {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
   margin: 0 0 8px;
   border-bottom: 1px solid var(--border);
 }
@@ -68,6 +68,24 @@
 .knowledge-workspace .knowledge-collection {
   display: block;
   min-width: 0;
+}
+
+.knowledge-save-notice,
+.knowledge-preview-state {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+.knowledge-save-notice {
+  margin-block-end: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.knowledge-save-notice > a {
+  justify-self: start;
+  color: var(--ring);
 }
 
 .inbox-view-tabs button[aria-selected="true"] {

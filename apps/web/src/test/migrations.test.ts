@@ -84,6 +84,7 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261128085428_knowledge_project_search.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261128131639_knowledge_library_facets.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261201200531_add_ai_result_language.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261204092447_knowledge_edit_and_preview.sql", import.meta.url), "utf8"));
     for (const [index, table] of preservedTables.entries()) {
       expect(await scalar(`select jsonb_agg(to_jsonb(item)-'group_type' order by (to_jsonb(item)-'group_type')::text) from public.${table} item`)).toEqual(snapshots[index]);
     }
@@ -395,6 +396,67 @@ describe("migracje Supabase", () => {
     expect((await scalar<{totalCount:number}>("select public.get_knowledge_page($1,1,null,null,null,null,null,null,null,null,'active','2026-10-04'::date)",[workspace])).totalCount).toBe(0);
     await database.query("select public.update_knowledge_item_checked($1,3,'{\"revisitOn\":null,\"currentPage\":null}'::jsonb,null,gen_random_uuid())",[book]);
     expect(await scalar("select public.get_knowledge_item($1)",[book])).toMatchObject({currentPage:null,revisitOn:null,version:4});
+  });
+
+  it("atomically removes blocking Knowledge links and updates the item", async () => {
+    const user = crypto.randomUUID();
+    const note = crypto.randomUUID();
+    const source = crypto.randomUUID();
+    const sourceLink = crypto.randomUUID();
+    const otherLink = crypto.randomUUID();
+    const command = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1)", [user]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.query("insert into public.entities(id,workspace_id,type,title) values ($1,$3,'note','Notatka'),($2,$3,'resource','Źródło')", [note, source, workspace]);
+    await database.query("insert into public.knowledge_items(entity_id,workspace_id,detail) values ($1,$3,'Treść'),($2,$3,'Treść')", [note, source, workspace]);
+    await database.query(`insert into public.knowledge_links(id,workspace_id,knowledge_entity_id,target_knowledge_entity_id,meaning)
+      values ($1,$5,$3,$4,'source'),($2,$5,$4,$3,'reference')`, [sourceLink, otherLink, note, source, workspace]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+
+    const update = "select public.update_knowledge_item_with_link_removals_checked($1,1,$2::jsonb,null,$3::uuid[],$4)";
+    const links = () => scalar<string[]>("select array(select id from public.knowledge_links where id=any($1::uuid[]) order by id)", [[sourceLink, otherLink]]);
+    await expect(database.query(update, [note, { kind: "resource", title: "" }, [sourceLink], command])).rejects.toThrow("knowledge_title_required");
+    expect(await links()).toEqual([sourceLink, otherLink].sort());
+    await expect(database.query(update, [note, { kind: "resource" }, [sourceLink, otherLink], command])).rejects.toThrow("knowledge_link_removal_conflict");
+    expect(await links()).toEqual([sourceLink, otherLink].sort());
+    expect(await scalar("select public.get_knowledge_item($1)", [note])).toMatchObject({ type: "note", version: 1 });
+
+    await database.query(update, [note, { kind: "resource" }, [sourceLink], command]);
+    await database.query(update, [note, { kind: "resource" }, [sourceLink], command]);
+    expect(await links()).toEqual([otherLink]);
+    expect(await scalar("select public.get_knowledge_item($1)", [note])).toMatchObject({ type: "resource", version: 2 });
+  });
+
+  it("checks a Knowledge preview against server filters beyond the first page", async () => {
+    const user = crypto.randomUUID();
+    const project = crypto.randomUUID();
+    const action = crypto.randomUUID();
+    const note = crypto.randomUUID();
+    const source = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1)", [user]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.query("insert into public.areas(id,workspace_id,name) values ($1,$2,'Projekt Powiązany')", [project, workspace]);
+    await database.query("insert into public.actions(id,workspace_id,area_id,title,status,completed_at) values ($1,$2,$3,'Działanie','completed',now())", [action, workspace, project]);
+    await database.query("insert into public.entities(id,workspace_id,type,title) values ($1,$3,'note','Notatka'),($2,$3,'resource','Źródło')", [note, source, workspace]);
+    await database.query(`insert into public.knowledge_items(entity_id,workspace_id,detail,updated_at)
+      values ($1,$3,'Treść','2026-03-01'),($2,$3,'Treść','2026-01-01')`, [note, source, workspace]);
+    await database.query("insert into public.knowledge_links(workspace_id,knowledge_entity_id,action_id,meaning) values ($1,$2,$3,'reference')", [workspace, note, action]);
+    await database.query("insert into public.knowledge_links(workspace_id,knowledge_entity_id,target_knowledge_entity_id,meaning) values ($1,$2,$3,'source')", [workspace, note, source]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+
+    const first = await scalar<{ items: { id: string }[]; totalCount: number }>(
+      "select public.get_knowledge_page(target_workspace_id => $1, page_size => 1, target_project_id => $2)", [workspace, project]
+    );
+    expect(first).toMatchObject({ items: [{ id: note }], totalCount: 2 });
+    const match = (kind: string) => scalar<{ items: { id: string }[]; totalCount: number }>(
+      `select public.get_knowledge_page(target_item_id => $1, target_workspace_id => $2,
+        target_project_id => $3, target_search_text => 'projekt powiazany', target_knowledge_kind => $4)`,
+      [source, workspace, project, kind]
+    );
+    expect(await match("resource")).toMatchObject({ items: [{ id: source }], totalCount: 1 });
+    expect(await match("note")).toMatchObject({ items: [], totalCount: 0 });
   });
 
   it("loads fresh authorized AI context without visiting lists, bounds large notes and rejects foreign objects",async()=>{

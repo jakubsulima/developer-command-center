@@ -7,7 +7,7 @@ export const creatableKnowledgeKinds = ["note", "resource", "decision"] as const
 export const filterableKnowledgeKinds = [...creatableKnowledgeKinds, "artifact", "investigation"] as const satisfies readonly KnowledgeKind[];
 
 export function isFilterableKnowledgeKind(
-  kind: KnowledgeKind,
+  kind: string,
 ): kind is (typeof filterableKnowledgeKinds)[number] {
   return filterableKnowledgeKinds.includes(
     kind as (typeof filterableKnowledgeKinds)[number],

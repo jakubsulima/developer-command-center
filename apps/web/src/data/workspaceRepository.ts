@@ -119,6 +119,7 @@ export interface WorkspacePageQuery {
   resourceFormat?: "book";
   readingStatus?: ReadingStatus;
   revisitOnOrBefore?: string;
+  knowledgeItemId?: string;
   knowledgeKind?: KnowledgeKind;
   searchText?: string;
   projectId?: string;

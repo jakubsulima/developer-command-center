@@ -157,8 +157,7 @@ export function ActionsPage() {
   const mutation = useKeyedMutation();
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
-  const [focusRequestId, setFocusRequestId] = useState<string>();
-  const [focusEmpty, setFocusEmpty] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ actionId: string; reveal?: boolean }>();
   const [selection, setSelection] = useState<OverdueSelection>();
   const [overdueDialog, setOverdueDialog] = useState<OverdueDialog>();
   const [savingOverdue, setSavingOverdue] = useState(false);
@@ -166,7 +165,7 @@ export function ActionsPage() {
   const selectionToggleRef = useRef<HTMLButtonElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const previewTriggerRef = useRef<HTMLElement | null>(null);
-  const focusAfterMutation = useRef<{ actionId: string; index: number } | undefined>(undefined);
+  const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
   const { view, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
   const [filterDraft, setFilterDraft] = useState<{ baseQuery: string; params: URLSearchParams }>();
   const query = params.toString();
@@ -194,6 +193,7 @@ export function ActionsPage() {
   const hasFilters = filterCount > 0;
   const listView = view === "open" ? scheduleView : view;
   const groupedItems = groupOpenActions(items, scheduleView === "today" ? listView : view, today);
+  const orderedItems = groupedItems.flatMap((group) => group.items);
   const overdueItems = scheduleView === "overdue" ? items.filter(isOpenAction) : [];
   const activeSelection = selection?.scope === selectionScope ? selection : undefined;
   const selectedItems = overdueItems.filter((action) => action.status !== "blocked" && activeSelection?.ids.has(action.id));
@@ -217,8 +217,7 @@ export function ActionsPage() {
 
   useEffect(() => {
     if (!highlightId) return;
-    setFocusRequestId(highlightId);
-    setFocusEmpty(false);
+    setFocusRequest({ actionId: highlightId, reveal: true });
   }, [highlightId]);
 
   useEffect(() => {
@@ -228,31 +227,32 @@ export function ActionsPage() {
 
   useEffect(() => {
     const pending = focusAfterMutation.current;
-    if (pending && !statusTarget?.menu && !items.some((item) => item.id === pending.actionId)) {
+    if (!pending || statusTarget) return;
+    if (pending.scope !== selectionScope) {
       focusAfterMutation.current = undefined;
-      const nextIndex = Math.min(pending.index, items.length - 1);
-      if (items[nextIndex]) {
-        setFocusRequestId(items[nextIndex].id);
-        setFocusEmpty(false);
-      } else {
-        setFocusRequestId(undefined);
-        setFocusEmpty(true);
-      }
-    }
-    const node = focusRequestId ? rowRefs.current.get(focusRequestId) : undefined;
-    if (node) {
-      setFocusRequestId(undefined);
-      requestAnimationFrame(() => { node.focus(); node.scrollIntoView?.({ block: "nearest" }); });
       return;
     }
-    if (focusEmpty && !items.length) {
-      const empty = document.querySelector<HTMLElement>("[data-actions-empty]");
-      if (empty) {
-        setFocusEmpty(false);
-        requestAnimationFrame(() => empty.focus());
-      }
+    if (orderedItems.some((item) => item.id === pending.actionId)) {
+      if (!mutation.isBusy(pending.mutationKey)) focusAfterMutation.current = undefined;
+      return;
     }
-  }, [focusEmpty, focusRequestId, items, statusTarget?.menu]);
+    focusAfterMutation.current = undefined;
+    if (document.activeElement !== document.body) return;
+    const neighbor = pending.neighborIds.map((id) => rowRefs.current.get(id)).find(Boolean);
+    const target = neighbor ?? document.querySelector<HTMLElement>("[data-actions-empty]");
+    target?.focus({ preventScroll: true });
+  }, [mutation, orderedItems, selectionScope, statusTarget]);
+
+  useEffect(() => {
+    const row = focusRequest && rowRefs.current.get(focusRequest.actionId);
+    if (!row) return;
+    setFocusRequest(undefined);
+    requestAnimationFrame(() => {
+      if (!row.isConnected) return;
+      row.focus({ preventScroll: true });
+      if (focusRequest.reveal) row.scrollIntoView?.({ block: "nearest" });
+    });
+  }, [focusRequest, orderedItems]);
 
   const applyFilters = (next: URLSearchParams) => {
     try {
@@ -298,42 +298,49 @@ export function ActionsPage() {
   };
 
   const refreshActions = () => queryClient.invalidateQueries({ queryKey: ["workspace-page", "actions"] });
-  const rememberFocus = (action: GoalAction) => {
-    focusAfterMutation.current = { actionId: action.id, index: Math.max(0, items.findIndex((item) => item.id === action.id)) };
+  const rememberFocus = (action: GoalAction, mutationKey: string) => {
+    const index = orderedItems.findIndex((item) => item.id === action.id);
+    if (index < 0) return;
+    const neighborIds = [orderedItems[index + 1], orderedItems[index - 1]].flatMap((neighbor) => neighbor ? [neighbor.id] : []);
+    focusAfterMutation.current = { actionId: action.id, neighborIds, scope: selectionScope, mutationKey };
   };
 
   const changeActionStatus = async (action: GoalAction, status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => {
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
-    rememberFocus(action);
-    return mutation.run(`actions-status:${action.id}`, async () => {
+    const key = `actions-status:${action.id}`;
+    return mutation.run(key, async () => {
+      rememberFocus(action, key);
       await setActionStatus(action.id, status, blocker, action.version, reviewOn);
       await refreshActions();
       notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: async () => {
         await setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null);
         await refreshActions();
-        setFocusRequestId(action.id);
+        setFocusRequest({ actionId: action.id });
       }});
     });
   };
   const completeAction = (action: GoalAction) => {
-    rememberFocus(action);
     const key = `actions-status:${action.id}`;
-    return mutation.run(key, () => completeActionWithUndo({
-      action,
-      setActionStatus,
-      undoActionCompletion,
-      notifyActionStatus,
-      hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
-      onAddResult: () => setResultActionId(action.id),
-    }));
+    return mutation.run(key, () => {
+      rememberFocus(action, key);
+      return completeActionWithUndo({
+        action,
+        setActionStatus,
+        undoActionCompletion,
+        notifyActionStatus,
+        hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
+        onAddResult: () => setResultActionId(action.id),
+      });
+    });
   };
 
   const changePin = async (action: GoalAction, trigger: HTMLButtonElement) => {
     const restoreFocus = document.activeElement === trigger;
     const pinned = !action.pinnedToToday;
     const staysInList = matchesActionListFilter(state, { ...action, pinnedToToday: pinned }, actionFilter);
-    await mutation.run(`actions-pin:${action.id}`, async () => {
-      if (!staysInList) rememberFocus(action);
+    const key = `actions-pin:${action.id}`;
+    await mutation.run(key, async () => {
+      if (!staysInList) rememberFocus(action, key);
       await setStartPinWithUndo(action, pinned, async (...args) => {
         try {
           await updateAction(...args);
@@ -532,7 +539,7 @@ export function ActionsPage() {
         })}
       </div></section>)}</div> : null}
       {items.length && actionsPage.hasNextPage ? <div className="list-pagination"><Button loading={actionsPage.isFetchingNextPage} onClick={() => void actionsPage.fetchNextPage()}>{t("Pokaż więcej")}</Button></div> : null}
-      {items.length && !actionsPage.hasNextPage && !actionsPage.isFetching ? <p className="muted-copy list-end">{t("To wszystkie Działania w tym widoku.")}</p> : null}
+      {items.length && actionsPage.data && !actionsPage.hasNextPage ? <p className="muted-copy list-end">{t("To wszystkie Działania w tym widoku.")}</p> : null}
       </div>
       {previewAction ? <ActionPreview action={previewAction} today={today} returnTo={listAddress} busy={savingOverdue || mutation.isBusy(`actions-status:${previewAction.id}`) || mutation.isBusy(`actions-pin:${previewAction.id}`)} error={mutation.error(`actions-status:${previewAction.id}`)} onClose={closePreview} onOpenStatus={() => setStatusTarget({ action: previewAction })} onComplete={() => void completeAction(previewAction)} onRetry={() => void mutation.retry(`actions-status:${previewAction.id}`)?.()} /> : null}
       </div>

@@ -6,18 +6,22 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { emptyState } from "../data/empty";
 import { KnowledgeDetailPage } from "./KnowledgeDetailPage";
 
-const mocks = vi.hoisted(() => ({ store: vi.fn(), loadItems: vi.fn(), createKnowledge: vi.fn(), updateKnowledge: vi.fn(), linkKnowledge: vi.fn(), unlinkKnowledge: vi.fn(), setVisibility: vi.fn() }));
+const mocks = vi.hoisted(() => ({ store: vi.fn(), loadItems: vi.fn(), loadPage: vi.fn(), createKnowledge: vi.fn(), updateKnowledge: vi.fn(), linkKnowledge: vi.fn(), unlinkKnowledge: vi.fn(), setVisibility: vi.fn() }));
 vi.mock("../app/useStore", () => ({ useStore: mocks.store }));
 vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode: "supabase" }) }));
-vi.mock("../components/AppShell", async () => ({ AppShell: (await import("../test/CreationTestShell")).CreationTestShell, PageHeading: () => null }));
+vi.mock("../components/AppShell", async () => ({
+  AppShell: (await import("../test/CreationTestShell")).CreationTestShell,
+  PageHeading: ({ action }: { action: import("react").ReactNode }) => action
+}));
 vi.mock("../components/action-feedback-context", async (importOriginal) => ({ ...await importOriginal<typeof import("../components/action-feedback-context")>(), useActionFeedback: () => ({ notifyUndo: vi.fn(), notifySuccess: vi.fn() }) }));
 vi.mock("../data/supabaseWorkspaceRepository", () => ({ createSupabaseWorkspaceRepository: () => ({
   loadKnowledgeItems: mocks.loadItems,
-  loadPage: async () => ({ items: [] })
+  loadPage: mocks.loadPage
 }) }));
 
 beforeEach(() => {
   mocks.loadItems.mockReset();
+  mocks.loadPage.mockReset().mockResolvedValue({ items: [] });
   mocks.createKnowledge.mockReset().mockResolvedValue(undefined);
   mocks.updateKnowledge.mockReset().mockResolvedValue(undefined);
   mocks.linkKnowledge.mockReset().mockResolvedValue(undefined);
@@ -49,6 +53,62 @@ it("po błędzie pozwala ponownie pobrać źródło", async () => {
   const retry = await screen.findByRole("button", { name: "Spróbuj ponownie" });
   await userEvent.click(retry);
   expect(await screen.findByRole("link", { name: "Źródło: Źródłowa książka" })).toBeInTheDocument();
+});
+
+it("odłącza źródło tylko w żądaniu zapisu zmiany rodzaju", async () => {
+  mocks.loadItems.mockResolvedValue([{ id: "book-outside-page", type: "resource", title: "Źródłowa książka", detail: "" }]);
+  mocks.updateKnowledge.mockRejectedValueOnce(new Error("Zapis odrzucony"));
+  renderKnowledge();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Edytuj" }));
+  await user.selectOptions(screen.getByLabelText("Rodzaj"), "resource");
+  const approve = screen.getByRole("checkbox", { name: "Odłącz te powiązania przy zapisie" });
+  expect(screen.getByRole("button", { name: "Zapisz zmiany" })).toBeDisabled();
+  await user.click(approve);
+  await user.click(screen.getByRole("button", { name: "Anuluj" }));
+  expect(screen.getByRole("link", { name: "Źródło: Źródłowa książka" })).toBeInTheDocument();
+  expect(mocks.unlinkKnowledge).not.toHaveBeenCalled();
+  expect(mocks.updateKnowledge).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Edytuj" }));
+  expect(screen.getByRole("checkbox", { name: "Odłącz te powiązania przy zapisie" })).not.toBeChecked();
+  await user.click(screen.getByRole("checkbox", { name: "Odłącz te powiązania przy zapisie" }));
+  await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Zapis odrzucony");
+  expect(mocks.updateKnowledge).toHaveBeenCalledWith("note", expect.objectContaining({ kind: "resource", removeLinkIds: ["source"] }), undefined);
+  expect(mocks.unlinkKnowledge).not.toHaveBeenCalled();
+});
+
+it("pokazuje potwierdzenie decyzji spoza stanu startowego", async () => {
+  const { state, ...store } = mocks.store();
+  mocks.store.mockReturnValue({ ...store, state: {
+    ...state,
+    knowledge: [{ id: "decision", type: "decision", title: "Decyzja", detail: "Uzasadnienie" }],
+    knowledgeLinks: [{ id: "evidence", knowledgeItemId: "older-resource", targetKnowledgeItemId: "decision", meaning: "material", createdAt: "2026-09-26" }]
+  } });
+  mocks.loadItems.mockResolvedValue([{ id: "older-resource", type: "resource", title: "Starszy materiał", detail: "" }]);
+  renderKnowledge("/knowledge/decision");
+  expect(await screen.findByRole("link", { name: "Starszy materiał" })).toHaveAttribute("href", "/knowledge/older-resource");
+  expect(mocks.loadItems).toHaveBeenCalledWith(["older-resource"]);
+});
+
+it("pozwala doładować i dołączyć starszy materiał do decyzji", async () => {
+  const { state, ...store } = mocks.store();
+  mocks.store.mockReturnValue({ ...store, state: {
+    ...state,
+    knowledge: [{ id: "decision", type: "decision", title: "Decyzja", detail: "Uzasadnienie" }],
+    knowledgeLinks: []
+  } });
+  mocks.loadPage.mockResolvedValueOnce({ items: [], nextCursor: { id: "cursor", sortValue: "2026-10-01" } })
+    .mockResolvedValueOnce({ items: [{ id: "older-resource", type: "resource", title: "Starszy materiał", detail: "" }] });
+  renderKnowledge("/knowledge/decision");
+  const user = userEvent.setup();
+  await user.click(screen.getByText("Dodaj potwierdzenie"));
+  await user.click(await screen.findByRole("button", { name: "Wczytaj więcej" }));
+  await screen.findByRole("option", { name: "Materiał · Starszy materiał" });
+  await user.selectOptions(screen.getByRole("combobox", { name: "Materiał potwierdzający decyzję" }), "older-resource");
+  await user.click(screen.getByRole("button", { name: "Dołącz" }));
+  expect(mocks.linkKnowledge).toHaveBeenCalledWith("older-resource", { targetKnowledgeItemId: "decision" }, "material");
 });
 
 it.each([undefined, "2026-11-03"])("dodaje notatkę do książki z samej treści i zachowuje źródło (archiwum: %s)", async (archivedAt) => {

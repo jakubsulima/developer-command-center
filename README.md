@@ -50,7 +50,13 @@ pnpm install --frozen-lockfile
 VITE_DATA_BACKEND=demo pnpm dev
 ```
 
-Open [localhost:5173](http://localhost:5173). The demo includes sample data and runs without a Supabase account, Docker, or AI provider keys.
+Open [localhost:5173](http://localhost:5173). The demo starts with sample projects, actions, and Inbox entries and stores changes in your browser. You can use it without signing in or configuring Supabase. The Inbox Assistant and AI Review simulate their responses locally without AI provider keys.
+
+#### Try the demo workflow
+
+Use **Quick Capture** to save “Check slow queries on `/transactions`.” Open the entry in the **Inbox** and select **Add Action**. Choose **FinTrack API** as the project and save the action as “Inspect the `/transactions` query plan.” Mark it complete when you’re done, then record what you found and plan a follow-up in **Weekly Review**.
+
+![Demo Inbox showing the sample entry about /transactions query performance and the Add Action option.](docs/audits/2026-11-26-ui-ux/screenshots/20-skrzynka-porzadkowanie-desktop.jpg)
 
 ### Supabase mode
 

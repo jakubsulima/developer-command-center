@@ -711,14 +711,19 @@ export async function recordActionResultRemote(workspaceId: string, actionId: st
   }), t("Zapis rezultatu Działania"));
 }
 
-export async function updateKnowledgeRemote(knowledgeId: string, expectedVersion: number, changes: import("../domain/readingProgress").ReadingChanges & { kind?: KnowledgeKind; title?: string; detail?: string; sourceUrl?: string | null; resourceFormat?: "book" | null; resourceAuthor?: string | null; readingStatus?: import("../domain/types").ReadingStatus | null }, goalLinks?: Array<{ id: string; goalId: string }>) {
-  dataOrThrow(await getSupabase().rpc("update_knowledge_item_checked", {
+export async function updateKnowledgeRemote(knowledgeId: string, expectedVersion: number, changes: import("../domain/readingProgress").ReadingChanges & { kind?: KnowledgeKind; title?: string; detail?: string; sourceUrl?: string | null; resourceFormat?: "book" | null; resourceAuthor?: string | null; readingStatus?: import("../domain/types").ReadingStatus | null }, goalLinks?: Array<{ id: string; goalId: string }>, removeLinkIds?: string[]) {
+  const client = getSupabase();
+  const args = {
     target_knowledge_id: knowledgeId,
     expected_version: expectedVersion,
     knowledge_changes: changes,
-    goal_links: goalLinks,
+    goal_links: goalLinks ?? null,
     command_idempotency_key: crypto.randomUUID()
-  }), t("Edycja Wiedzy"));
+  };
+  const result = removeLinkIds?.length
+    ? await client.rpc("update_knowledge_item_with_link_removals_checked", { ...args, remove_link_ids: removeLinkIds })
+    : await client.rpc("update_knowledge_item_checked", args);
+  dataOrThrow(result, t("Edycja Wiedzy"));
 }
 
 export async function triageInboxIntentRemote(workspaceId: string, inboxItemId: string, intent: InboxTriageIntent, idempotencyKey: string) {

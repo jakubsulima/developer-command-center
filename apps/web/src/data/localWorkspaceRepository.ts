@@ -122,7 +122,7 @@ export function pageLocalKnowledge(state: AppState, query: WorkspacePageQuery) {
     goalId: query.knowledgeGoalId,
     visibility: query.knowledgeVisibility
   });
-  const candidates = state.knowledge.filter(filter);
+  const candidates = state.knowledge.filter((item) => (!query.knowledgeItemId || item.id === query.knowledgeItemId) && filter(item));
   const kindCounts: Record<string, number> = {};
   for (const item of candidates) kindCounts[item.type] = (kindCounts[item.type] ?? 0) + 1;
   const filtered = query.knowledgeKind ? candidates.filter((item) => item.type === query.knowledgeKind) : candidates;

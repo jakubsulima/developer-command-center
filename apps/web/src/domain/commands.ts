@@ -4,9 +4,9 @@ import { applyReadingChanges } from "./readingProgress";
 import { validateSavedActionView, type SavedActionView } from "./savedActionViews";
 import { isProjectPreset } from "./projectPresets";
 import { validateProjectParent } from "./projectHierarchy";
-import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, CommitmentStatus, FocusEndReason, GoalKind, InboxStatus, KnowledgeKind, KnowledgeRelationMeaning, KnowledgeRelationTarget, LegacyProjectRecord, ProjectPreset, ReadingStatus, RecurringActionTemplate, Visibility, WeeklyReviewSnapshot, WorkItemStatus } from "./types";
+import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, CommitmentStatus, FocusEndReason, GoalKind, InboxStatus, KnowledgeKind, KnowledgeLink, KnowledgeRelationMeaning, KnowledgeRelationTarget, LegacyProjectRecord, ProjectPreset, ReadingStatus, RecurringActionTemplate, Visibility, WeeklyReviewSnapshot, WorkItemStatus } from "./types";
 import { normalizeHttpUrl } from "./http-url";
-import { validateKnowledgeTarget } from "./knowledge";
+import { blocksKnowledgeKindChange, validateKnowledgeTarget } from "./knowledge";
 import { validateReviewOn } from "./blockerReview";
 
 export type InboxTriageIntent =
@@ -305,6 +305,7 @@ export type DomainCommand =
   resourceAuthor?: string | null;
   readingStatus?: ReadingStatus | null;
   goalLinks?: Array<{ id: string; goalId: string }>;
+  removeLinkIds?: string[];
   changedAt: string;
 } | {
   type: "set_ai_execution_status";
@@ -357,8 +358,8 @@ export function validateKnowledgeRelation(knowledgeType: KnowledgeKind, meaning:
   if (meaning === "source" && (knowledgeType !== "note" || !target.targetKnowledgeItemId)) throw new Error("knowledge_source_requires_note_and_material");
 }
 
-function validateExistingKnowledgeRelations(state: AppState, knowledgeId: string, nextType: KnowledgeKind) {
-  for (const link of state.knowledgeLinks.filter((candidate) => candidate.knowledgeItemId === knowledgeId)) {
+function validateExistingKnowledgeRelations(links: KnowledgeLink[], knowledgeId: string, nextType: KnowledgeKind) {
+  for (const link of links.filter((candidate) => candidate.knowledgeItemId === knowledgeId)) {
     validateKnowledgeRelation(nextType, link.meaning, link);
   }
 }
@@ -937,14 +938,20 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     if (command.expectedVersion !== undefined && command.expectedVersion !== (item.version ?? 1)) throw new Error("knowledge_version_conflict");
     if (command.title !== undefined && !command.title.trim()) throw new Error("knowledge_title_required");
     const nextType = command.kind ?? item.type;
+    const removals = new Set(command.removeLinkIds);
+    if (removals.size) {
+      const allowedRemovals = state.knowledgeLinks.filter((link) => removals.has(link.id) && blocksKnowledgeKindChange(link, item.id, nextType));
+      if (nextType === item.type || allowedRemovals.length !== removals.size) throw new Error("knowledge_link_removal_conflict");
+    }
+    const retainedLinks = removals.size ? state.knowledgeLinks.filter((link) => !removals.has(link.id)) : state.knowledgeLinks;
     const nextFormat = nextType !== "resource" || command.resourceFormat === null ? undefined : command.resourceFormat ?? item.resourceFormat;
     const nextStatus = nextFormat ? command.readingStatus === null ? undefined : command.readingStatus ?? item.readingStatus : nextType === "resource" ? item.readingStatus : undefined;
     const nextAuthor = nextFormat ? command.resourceAuthor === null ? undefined : command.resourceAuthor !== undefined ? command.resourceAuthor.trim() || undefined : item.resourceAuthor : nextType === "resource" ? item.resourceAuthor : undefined;
     if (nextFormat && nextType !== "resource") throw new Error("book_requires_resource");
     if (nextStatus && !["to_read", "reading", "read", "paused", "abandoned"].includes(nextStatus)) throw new Error("reading_status_invalid");
     if (!nextFormat && (command.readingStatus && command.readingStatus !== null || command.resourceAuthor && command.resourceAuthor !== null)) throw new Error("book_fields_require_format");
-    if (nextType !== "resource" && state.knowledgeLinks.some((link) => link.targetKnowledgeItemId === item.id && link.meaning === "source")) throw new Error("knowledge_source_target_must_be_resource");
-    validateExistingKnowledgeRelations(state, item.id, nextType);
+    if (nextType !== "resource" && retainedLinks.some((link) => link.targetKnowledgeItemId === item.id && link.meaning === "source")) throw new Error("knowledge_source_target_must_be_resource");
+    validateExistingKnowledgeRelations(retainedLinks, item.id, nextType);
     const reading = applyReadingChanges({ ...item, type: nextType, resourceFormat: nextFormat }, command);
     const knowledge = state.knowledge.map((candidate) => candidate.id === command.knowledgeId ? {
       ...candidate,
@@ -959,8 +966,8 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       readingStatus: nextFormat ? nextStatus ?? "to_read" : nextStatus,
       updatedAt: command.changedAt
     } : candidate);
-    const knowledgeLinks = command.goalLinks === undefined ? state.knowledgeLinks : [
-      ...state.knowledgeLinks.filter((link) => link.knowledgeItemId !== command.knowledgeId || !link.goalId),
+    const knowledgeLinks = command.goalLinks === undefined ? retainedLinks : [
+      ...retainedLinks.filter((link) => link.knowledgeItemId !== command.knowledgeId || !link.goalId),
       ...command.goalLinks.map((link) => ({
         id: link.id,
         knowledgeItemId: command.knowledgeId,
@@ -1052,7 +1059,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       return { ...state, projects: state.projects.map((item) => item.id === command.entityId ? { ...item, ...visibility } : item) };
     }
     if (!state.knowledge.some((item) => item.id === command.entityId)) throw new Error("knowledge_item_not_found");
-    return { ...state, knowledge: state.knowledge.map((item) => item.id === command.entityId ? { ...item, ...visibility } : item) };
+    return { ...state, knowledge: state.knowledge.map((item) => item.id === command.entityId ? { ...item, ...visibility, version: (item.version ?? 1) + 1 } : item) };
   }
 
   if (command.type === "promote_scratchpad") {

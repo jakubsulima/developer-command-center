@@ -73,18 +73,19 @@ function runScopedCommand(
   key: string,
   command: Parameters<typeof executeDomainCommand>[1],
   scopes: MutationScope[],
-  persist: () => Promise<void>
+  persist: () => Promise<void>,
+  prepare = (state: AppState) => state
 ) {
   let previous: AppState;
   return coordinator.run({
     key,
     apply: () => {
       previous = getState();
-      const nextState = executeDomainCommand(previous, command);
+      const nextState = executeDomainCommand(prepare(previous), command);
       return {
         nextState,
         rollback: (current) => restoreMutationScopes(current, previous, scopes),
-        reapply: (fresh) => executeDomainCommand(fresh, command)
+        reapply: (fresh) => executeDomainCommand(prepare(fresh), command)
       };
     },
     persist
@@ -253,6 +254,8 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       queryClient.invalidateQueries({ queryKey: ["workspace-action"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["knowledge-item"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["knowledge-related"], refetchType: "active" }),
+      queryClient.invalidateQueries({ queryKey: ["inbox-item"], refetchType: "active" }),
+      queryClient.invalidateQueries({ queryKey: ["inbox-result"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["project-knowledge"], refetchType: "active" })
     ]);
   }, [queryClient]);
@@ -1338,7 +1341,10 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     },
     async updateKnowledge(knowledgeId, changes, requestedVersion) {
       await hydrateKnowledge([knowledgeId]);
+      const { goalIds, removeLinkIds, ...knowledgeChanges } = changes;
+      const removedIds = new Set(removeLinkIds);
       let expectedVersion = 1;
+      let goalLinks: Array<{ id: string; goalId: string }> | undefined;
       let failed = false;
       await mutationCoordinator.run({
         key: `knowledge:${knowledgeId}`,
@@ -1347,14 +1353,13 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           const previousItem = previous.knowledge.find((item) => item.id === knowledgeId);
           expectedVersion = requestedVersion ?? previousItem?.version ?? 1;
           const changedAt = new Date().toISOString();
-          const goalLinks = changes.goalIds === undefined ? undefined : [...new Set(changes.goalIds)].map((goalId) => ({
-            id: previous.knowledgeLinks.find((link) => link.knowledgeItemId === knowledgeId && link.goalId === goalId)?.id ?? crypto.randomUUID(),
+          goalLinks = goalIds === undefined ? undefined : [...new Set(goalIds)].map((goalId) => ({
+            id: previous.knowledgeLinks.find((link) => link.knowledgeItemId === knowledgeId && link.goalId === goalId && !removedIds.has(link.id))?.id ?? crypto.randomUUID(),
             goalId
           }));
-          const { goalIds: _goalIds, ...knowledgeChanges } = changes;
-          void _goalIds;
-          const linkIds = [...previous.knowledgeLinks.filter((link) => link.knowledgeItemId === knowledgeId && link.goalId).map((link) => link.id), ...(goalLinks ?? []).map((link) => link.id)];
-          const command = { type: "update_knowledge", knowledgeId, expectedVersion, ...knowledgeChanges, goalLinks, changedAt } as const;
+          const previousGoalLinkIds = goalLinks ? previous.knowledgeLinks.filter((link) => link.knowledgeItemId === knowledgeId && link.goalId).map((link) => link.id) : [];
+          const linkIds = [...removedIds, ...previousGoalLinkIds, ...(goalLinks ?? []).map((link) => link.id)];
+          const command = { type: "update_knowledge", knowledgeId, expectedVersion, ...knowledgeChanges, goalLinks, removeLinkIds, changedAt } as const;
           return {
             nextState: executeDomainCommand(previous, command),
             rollback: (current: AppState) => restoreMutationScopes(current, previous, [{ collection: "knowledge", ids: [knowledgeId] }, { collection: "knowledgeLinks", ids: linkIds }]),
@@ -1364,14 +1369,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         persist: async () => {
           if (mode === "demo") return;
           try {
-            const previous = stateRef.current;
-            const { goalIds: _goalIds, ...knowledgeChanges } = changes;
-            const goalLinks = changes.goalIds === undefined ? undefined : [...new Set(changes.goalIds)].map((goalId) => ({
-              id: previous.knowledgeLinks.find((link) => link.knowledgeItemId === knowledgeId && link.goalId === goalId)?.id ?? crypto.randomUUID(),
-              goalId
-            }));
-            void _goalIds;
-            await runRemote(async () => (await loadRepository()).updateKnowledgeRemote(knowledgeId, expectedVersion, knowledgeChanges, goalLinks), `knowledge:${knowledgeId}`);
+            await runRemote(async () => (await loadRepository()).updateKnowledgeRemote(knowledgeId, expectedVersion, knowledgeChanges, goalLinks, removeLinkIds), `knowledge:${knowledgeId}`);
           } catch (error) {
             failed = true;
             throw error;
@@ -1385,11 +1383,12 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       });
     },
     async setVisibility(entityType, entityId, visibility) {
-      await ensureWorkspaceState();
+      const current = entityType === "knowledge" ? await hydrateKnowledge([entityId]) : await ensureWorkspaceState();
+      const item = entityType === "knowledge" ? current.knowledge.find((entry) => entry.id === entityId) : undefined;
       const command = { type: "set_visibility", entityType, entityId, visibility, changedAt: new Date().toISOString() } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `${entityType}:${entityId}:visibility`, command, [{ collection: entityType === "project" ? "projects" : "knowledge", ids: [entityId] }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).setEntityVisibilityRemote(entityId, visibility), `${entityType}:${entityId}:visibility`);
-      });
+      }, (base) => item && !base.knowledge.some((entry) => entry.id === entityId) ? { ...base, knowledge: [...base.knowledge, item] } : base);
     },
     async setAIProposal(aiProposal) {
       await ensureWorkspaceState();
