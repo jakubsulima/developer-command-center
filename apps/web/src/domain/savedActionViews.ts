@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { isActionListView, type ActionListView } from "./actionsList";
 export interface SavedActionFilters { view: ActionListView; schedule?: "today" | "overdue" | "unscheduled"; projectId?: string; goalId?: string }
 export interface SavedActionView { id: string; name: string; filters: SavedActionFilters; filterVersion: 1; position: number; version: number; createdAt: string; updatedAt: string }
@@ -14,8 +15,8 @@ export function savedActionParams(filters: SavedActionFilters) {
   return params;
 }
 export function validateSavedActionView(view: SavedActionView) {
-  if (!view.name.trim() || view.name.trim().length > 60) throw new Error("Nazwa widoku musi mieć od 1 do 60 znaków.");
-  if (view.filterVersion !== 1 || !isActionListView(view.filters.view) || Object.keys(view.filters).some((key) => !["view", "schedule", "projectId", "goalId"].includes(key))) throw new Error("Nieobsługiwane filtry widoku.");
-  if (view.filters.schedule !== undefined && !["today", "overdue", "unscheduled"].includes(view.filters.schedule)) throw new Error("Nieobsługiwany termin widoku.");
-  for (const key of ["projectId", "goalId"] as const) if (view.filters[key] !== undefined && (typeof view.filters[key] !== "string" || !view.filters[key])) throw new Error("Nieprawidłowy kontekst widoku.");
+  if (!view.name.trim() || view.name.trim().length > 60) throw new Error(t("Nazwa widoku musi mieć od 1 do 60 znaków."));
+  if (view.filterVersion !== 1 || !isActionListView(view.filters.view) || Object.keys(view.filters).some((key) => !["view", "schedule", "projectId", "goalId"].includes(key))) throw new Error(t("Nieobsługiwane filtry widoku."));
+  if (view.filters.schedule !== undefined && !["today", "overdue", "unscheduled"].includes(view.filters.schedule)) throw new Error(t("Nieobsługiwany termin widoku."));
+  for (const key of ["projectId", "goalId"] as const) if (view.filters[key] !== undefined && (typeof view.filters[key] !== "string" || !view.filters[key])) throw new Error(t("Nieprawidłowy kontekst widoku."));
 }

@@ -3,29 +3,37 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emptyState } from "../data/empty";
 import type { AppState, CreateKnowledgeInput, KnowledgeItem } from "../domain/types";
 import { KnowledgePage } from "./KnowledgePage";
 import { draftStorageKey } from "../hooks/usePersistentDraft";
 import { emptyDraft } from "../components/creationDraft";
 
-const mocks = vi.hoisted(() => ({ store: vi.fn(), page: vi.fn(), releaseDueInbox: vi.fn() }));
+const mocks = vi.hoisted(() => ({ store: vi.fn(), page: vi.fn(), loadPage: vi.fn(), releaseDueInbox: vi.fn() }));
 vi.mock("../app/useStore", () => ({ useStore: mocks.store }));
-vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode: "demo" }) }));
+vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode }) }));
+vi.mock("../data/supabaseWorkspaceRepository", () => ({ createSupabaseWorkspaceRepository: () => ({ loadPage: mocks.loadPage }) }));
 vi.mock(import("../hooks/useWorkspaceInfinitePage"), async (original) => ({ ...await original(), useWorkspaceInfinitePage: mocks.page }));
-vi.mock("../components/AppShell", async () => ({ AppShell: (await import("../test/CreationTestShell")).CreationTestShell, PageHeading: () => null }));
+vi.mock("../components/AppShell", async () => ({
+  AppShell: (await import("../test/CreationTestShell")).CreationTestShell,
+  PageHeading: ({ action }: { action: import("react").ReactNode }) => action
+}));
 vi.mock("../components/action-feedback-context", async (original) => ({ ...await original<typeof import("../components/action-feedback-context")>(), useActionFeedback: () => ({ notifyUndo: vi.fn(), notifySuccess: vi.fn() }) }));
 
 let state: AppState;
+let mode: "demo" | "supabase";
 let pageItems: KnowledgeItem[];
 let createdInputs: CreateKnowledgeInput[];
 beforeEach(() => {
   state = { ...structuredClone(emptyState), workspaceId: "workspace" };
+  mode = "demo";
   pageItems = [];
   createdInputs = [];
+  mocks.loadPage.mockReset();
   mocks.page.mockImplementation(() => ({ data: { items: pageItems, totalCount: state.knowledge.length }, isPending: false, isError: false, hasNextPage: true }));
 });
+afterEach(() => vi.unstubAllGlobals());
 
 function Harness() {
   const [current, setCurrent] = useState(state);
@@ -53,6 +61,46 @@ it("pozwala usunąć frazę z bezpośredniego linku do Biblioteki", async () => 
   expect(screen.getByTestId("url")).toHaveTextContent(/^$/);
   expect(screen.queryByRole("button", { name: "Usuń frazę: missing" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Filtry Biblioteki" })).toHaveFocus();
+});
+
+it("otwiera podgląd wpisu spoza załadowanej strony", async () => {
+  state.knowledge = [{ id: "older-note", type: "note", title: "Starsza notatka", detail: "Zachowana treść" }];
+  start("/knowledge?preview=older-note");
+  expect(await screen.findByRole("dialog", { name: "Starsza notatka" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Otwórz pełny widok" })).toHaveAttribute("href", "/knowledge/older-note");
+});
+
+it("zachowuje podgląd po zmianie filtrów, gdy serwer znajduje wpis poza pierwszą stroną", async () => {
+  mode = "supabase";
+  const matchMedia = window.matchMedia.bind(window);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    ...matchMedia(query), matches: query === "(min-width: 1440px)" || query === "(min-width: 1200px)"
+  }));
+  const item: KnowledgeItem = { id: "older-note", type: "note", title: "Starsza notatka", detail: "Zachowana treść" };
+  state.knowledge = [item];
+  state.areas = [{ id: "project", name: "Projekt", visibility: "active", createdAt: "2026-10-01", updatedAt: "2026-10-01" }];
+  state.knowledgeLinks = [{ id: "link", knowledgeItemId: item.id, actionId: "old-action", meaning: "reference", createdAt: "2026-10-01" }];
+  mocks.page.mockImplementation((_collection, _pageSize, options) => ({
+    data: { items: options?.searchText === "starsza" ? [item] : [], totalCount: 2 },
+    isPending: false, isError: false, hasNextPage: true
+  }));
+  mocks.loadPage.mockResolvedValue({ items: [item] });
+  start("/knowledge?area=project&q=starsza&preview=older-note");
+  await userEvent.click(screen.getByRole("button", { name: "Usuń frazę: starsza" }));
+  await waitFor(() => expect(mocks.loadPage).toHaveBeenCalledWith(expect.objectContaining({
+    knowledgeItemId: item.id, projectId: "project", searchText: ""
+  })));
+  expect(await screen.findByText("Tego wpisu obecnie nie widać na liście.")).toBeVisible();
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?area=project&preview=older-note$/);
+  expect(screen.getByRole("complementary", { name: item.title })).toBeVisible();
+
+  mocks.loadPage.mockResolvedValue({ items: [] });
+  await userEvent.click(screen.getByRole("button", { name: /^Filtry Biblioteki/ }));
+  const filters = screen.getByRole("dialog", { name: "Filtry Biblioteki" });
+  await userEvent.selectOptions(within(filters).getByLabelText("Rodzaj Wiedzy"), "decision");
+  await userEvent.click(within(filters).getByRole("button", { name: /^Pokaż/ }));
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: item.title })).not.toBeInTheDocument());
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?area=project&kind=decision$/);
 });
 
 it("przywraca frazę z historii adresu", async () => {

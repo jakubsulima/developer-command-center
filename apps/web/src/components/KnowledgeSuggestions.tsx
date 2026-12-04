@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useLocation } from "react-router-dom";
 import { NavigationLink } from "./ContextNavigation";
 import { locationAddress } from "../domain/navigation";
@@ -32,14 +33,14 @@ export function KnowledgeSuggestions({ url, projectId, target, onUse }: { url?: 
       if (onUse) await onUse(item);
       else if (target) {
         const linkId = await linkKnowledge(item.id, target, "material");
-        notifyUndo({ message: "Materiał powiązany.", undo: () => unlinkKnowledge(linkId) });
+        notifyUndo({ message: t("Materiał powiązany."), undo: () => unlinkKnowledge(linkId) });
       }
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Nie udało się powiązać materiału."); }
+    } catch (caught) { setError(caught instanceof Error ? caught.message : t("Nie udało się powiązać materiału.")); }
     finally { setBusy(undefined); }
   };
   if (searchUrl !== url || !key && !projectId) return null;
-  if (query.isError) return <p className="muted-copy">Nie udało się sprawdzić podpowiedzi. <Button variant="ghost" onClick={() => void query.refetch()}>Ponów</Button></p>;
+  if (query.isError) return <p className="muted-copy">{t("Nie udało się sprawdzić podpowiedzi.")}{" "}<Button variant="ghost" onClick={() => void query.refetch()}>{t("Ponów")}</Button></p>;
   if (!candidates.length) return null;
   const limit = key ? 5 : 3;
-  return <aside className="knowledge-suggestions"><strong>{key ? "Ten materiał jest już w Bibliotece" : "Wiedza z tego samego Projektu"}</strong>{candidates.slice(0, limit).map((item) => <div className="button-row" key={item.id}><NavigationLink to={`/knowledge/${encodeURIComponent(item.id)}`} breadcrumbs={[]} returnTo={locationAddress(location)} returnLabel="Wróć do kontekstu">{item.title}</NavigationLink>{onUse || target && !state.knowledgeLinks.some((link) => link.knowledgeItemId === item.id && Object.entries(target).every(([key,value]) => link[key as keyof typeof link] === value)) ? <Button type="button" loading={busy === item.id} disabled={Boolean(busy)} onClick={() => void use(item)}>Powiąż istniejący</Button> : null}</div>)}{candidates.length > limit ? <Link to={projectId ? `/knowledge?area=${encodeURIComponent(projectId)}` : `/knowledge?q=${encodeURIComponent(url ?? "")}`}>Zobacz więcej w Bibliotece</Link> : null}{key ? <p className="muted-copy">Możesz również zapisać osobny wpis.</p> : null}{error ? <p role="alert">{error}</p> : null}</aside>;
+  return <aside className="knowledge-suggestions"><strong>{key ? t("Ten materiał jest już w Bibliotece") : t("Wiedza z tego samego Projektu")}</strong>{candidates.slice(0, limit).map((item) => <div className="button-row" key={item.id}><NavigationLink to={`/knowledge/${encodeURIComponent(item.id)}`} breadcrumbs={[]} returnTo={locationAddress(location)} returnLabel={t("Wróć do kontekstu")}>{item.title}</NavigationLink>{onUse || target && !state.knowledgeLinks.some((link) => link.knowledgeItemId === item.id && Object.entries(target).every(([key,value]) => link[key as keyof typeof link] === value)) ? <Button type="button" loading={busy === item.id} disabled={Boolean(busy)} onClick={() => void use(item)}>{t("Powiąż istniejący")}</Button> : null}</div>)}{candidates.length > limit ? <Link to={projectId ? `/knowledge?area=${encodeURIComponent(projectId)}` : `/knowledge?q=${encodeURIComponent(url ?? "")}`}>{t("Zobacz więcej w Bibliotece")}</Link> : null}{key ? <p className="muted-copy">{t("Możesz również zapisać osobny wpis.")}</p> : null}{error ? <p role="alert">{error}</p> : null}</aside>;
 }

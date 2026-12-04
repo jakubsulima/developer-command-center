@@ -2,7 +2,7 @@ import { useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyState } from "../data/empty";
 import type { AppState, GoalAction } from "../domain/types";
 import { ActionFeedbackProvider } from "./ActionFeedback";
@@ -27,6 +27,28 @@ function renderPlan(state: AppState, overrides: Partial<WeeklyPlanDraft> = {}, p
 }
 
 describe("WeeklyPlanPanel", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["current", "next"] as const)("pokazuje razem zajęte dni i pozwala zaplanować pracę bez terminu na pusty dzień (%s)", async (period) => {
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) => ({ ...matchMedia(query), matches: true }));
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    state.actions = [action("Poniedziałek", { scheduledFor: week.startDate }), action("Środa", { scheduledFor: week.dates[2] }), action("Bez daty")];
+    const { updateAction } = renderPlan(state, { includeStandalone: true }, { period });
+    const agenda = within(screen.getByRole("region", { name: /Działania na (ten|następny) tydzień/ }));
+    expect(agenda.queryByRole("navigation", { name: "Wybór dnia agendy" })).not.toBeInTheDocument();
+    expect(agenda.getAllByRole("heading", { level: 4 }).map((node) => node.textContent)).toEqual([expect.stringMatching(/5 paź/), expect.stringMatching(/7 paź/)]);
+    expect(agenda.getByRole("link", { name: "Poniedziałek" })).toBeVisible();
+    expect(agenda.getByRole("link", { name: "Środa" })).toBeVisible();
+    const undated = agenda.getByText("Bez terminu (1)");
+    expect(undated.closest("details")).not.toHaveAttribute("open");
+    await user.click(undated);
+    await user.selectOptions(agenda.getByRole("combobox", { name: "Dzień dla Działania: Bez daty" }), week.dates[1]!);
+    await user.click(screen.getByRole("button", { name: /Zapisz (terminy|zmiany)/ }));
+    await waitFor(() => expect(updateAction).toHaveBeenCalledExactlyOnceWith("Bez daty", { scheduledFor: week.dates[1] }, 4));
+  });
+
   it("odróżnia brak daty od daty spoza wybranego tygodnia", async () => {
     const user = userEvent.setup();
     const state = structuredClone(emptyState);

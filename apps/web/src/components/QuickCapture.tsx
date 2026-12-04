@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { Link, useNavigate } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { CaptureComposer } from "./CaptureComposer";
@@ -34,21 +35,21 @@ export function QuickCapture({ onClose, closeGuard, onSavingChange }: { onClose?
   useEffect(() => { if (receipt) receiptRef.current?.focus(); }, [receipt]);
   const address = (item: InboxItem) => `/knowledge?section=inbox&status=${item.status}&item=${item.id}`;
   return <>
-    {previousOpen ? <Suspense fallback={<p role="status">Otwieranie szkicu…</p>}><PreviousQuickAdd open onClose={() => setPreviousOpen(false)} /></Suspense> : null}
-    {hasPreviousDraft && !receipt ? <p>Masz wcześniejszy szkic. <Button variant="ghost" onClick={() => { if (closeGuard?.current && !closeGuard.current()) return; if (onClose) { onClose(); requestAppQuickAdd(); } else setPreviousOpen(true); }}>Otwórz poprzedni formularz</Button></p> : null}
+    {previousOpen ? <Suspense fallback={<p role="status">{t("Otwieranie szkicu…")}</p>}><PreviousQuickAdd open onClose={() => setPreviousOpen(false)} /></Suspense> : null}
+    {hasPreviousDraft && !receipt ? <p>{t("Masz wcześniejszy szkic.")}{" "}<Button variant="ghost" onClick={() => { if (closeGuard?.current && !closeGuard.current()) return; if (onClose) { onClose(); requestAppQuickAdd(); } else setPreviousOpen(true); }}>{t("Otwórz poprzedni formularz")}</Button></p> : null}
     {!receipt && <CaptureComposer id="quick-capture-content" draftKey="quick-capture" closeGuard={closeGuard} onSavingChange={onSavingChange} onSubmit={capture} onClose={onClose} onSuccess={(item) => {
       if (!item) return;
       if (!onClose) { setUndoError(""); setReceipt(item); return; }
-      notifyUndo({ event: "saved", message: "Zapisano w Skrzynce.", undo: () => undoCapture(item.id), action: { label: "Otwórz", onClick: () => navigate(address(item)) } });
+      notifyUndo({ event: "saved", message: t("Zapisano w Skrzynce."), undo: () => undoCapture(item.id), action: { label: t("Otwórz"), onClick: () => navigate(address(item)) } });
       onClose?.();
     }} />}
     {receipt && <div className="capture-receipt">
-      <p role="status" tabIndex={-1} ref={receiptRef}>Zapisano w Skrzynce.</p>
-      <Link className="button button-secondary" to={address(receipt)}>Otwórz zapis</Link>
+      <p role="status" tabIndex={-1} ref={receiptRef}>{t("Zapisano w Skrzynce.")}</p>
+      <Link className="button button-secondary" to={address(receipt)}>{t("Otwórz zapis")}</Link>
       <Button variant="primary" disabled={undoing} onClick={() => {
         setReceipt(undefined);
         requestAnimationFrame(() => document.getElementById("quick-capture-content")?.focus());
-      }}>Zapisz kolejną myśl</Button>
+      }}>{t("Zapisz kolejną myśl")}</Button>
       <Button variant="ghost" loading={undoing} onClick={async () => {
         if (undoLock.current) return;
         undoLock.current = true;
@@ -59,12 +60,12 @@ export function QuickCapture({ onClose, closeGuard, onSavingChange }: { onClose?
           setReceipt(undefined);
           requestAnimationFrame(() => document.getElementById("quick-capture-content")?.focus());
         } catch {
-          setUndoError("Nie udało się cofnąć zapisu. Spróbuj ponownie.");
+          setUndoError(t("Nie udało się cofnąć zapisu. Spróbuj ponownie."));
         } finally {
           undoLock.current = false;
           setUndoing(false);
         }
-      }}>Cofnij zapis</Button>
+      }}>{t("Cofnij zapis")}</Button>
       {undoError && <p role="alert">{undoError}</p>}
     </div>}
   </>;

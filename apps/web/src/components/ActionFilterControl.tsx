@@ -1,9 +1,10 @@
+import { t } from "../i18n/language";
 import type { ReactNode, Ref } from "react";
 import { Check, Filter } from "lucide-react";
 import { Modal } from "./Modal";
 import "./action-filter-control.css";
 
-export function ActionFilterControl({ label, ariaLabel, count, dialogTitle = "Filtry Działań", active, open, onOpenChange, children, footer, inline = false, triggerRef }: {
+export function ActionFilterControl({ label, ariaLabel, count, dialogTitle = t("Filtry Działań"), active, open, onOpenChange, children, footer, inline = false, triggerRef }: {
   label?: string;
   ariaLabel: string;
   count?: number;

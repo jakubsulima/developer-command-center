@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { createSupabaseWorkspaceRepository } from "../data/supabaseWorkspaceRepository";
 import { useEffect, useState } from "react";
 import { History } from "lucide-react";
@@ -36,13 +37,18 @@ export function ReturnToWork() {
     if (!value) return;
     const id = value.path.split("/")[2]!;
     const check = async () => {
-      if (value.path.startsWith("/projects/")) return state.areas.some((item) => item.id === id && item.visibility === "active");
-      if (value.path.startsWith("/actions/")) { const item = mode === "demo" ? state.actions.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadAction(id); return item && !["completed", "cancelled", "skipped"].includes(item.status); }
+      if (value.path.startsWith("/projects/")) {
+        return state.areas.find((item) => item.id === id && item.visibility === "active")?.name;
+      }
+      if (value.path.startsWith("/actions/")) {
+        const item = mode === "demo" ? state.actions.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadAction(id);
+        return item && !["completed", "cancelled", "skipped"].includes(item.status) ? item.title : undefined;
+      }
       const item = mode === "demo" ? state.knowledge.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadKnowledgeItem(id);
-      return item && !item.archivedAt && !item.trashedAt;
+      return item && !item.archivedAt && !item.trashedAt ? item.title : undefined;
     };
-    void check().then((available) => { if (active && available) setRecent(value); }).catch(() => undefined);
+    void check().then((title) => { if (active && title) setRecent({ path: value.path, title }); }).catch(() => undefined);
     return () => { active = false; };
   }, [mode, state.actions, state.areas, state.knowledge, state.workspaceId, user?.id]);
-  return recent ? <Link className="return-to-work" to={recent.path}><History aria-hidden="true" /><span><small>Wróć do pracy</small><strong>{recent.title}</strong></span></Link> : null;
+  return recent ? <Link className="return-to-work" to={recent.path}><History aria-hidden="true" /><span><small>{t("Wróć do pracy")}</small><strong>{recent.title}</strong></span></Link> : null;
 }

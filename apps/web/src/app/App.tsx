@@ -1,3 +1,4 @@
+import { language, t } from "../i18n/language";
 import { RecentWorkTracker } from "../components/ReturnToWork";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
@@ -22,12 +23,12 @@ function LegacyGoalActionRedirect() {
   const currentState = readNavigationState(location.state);
   const goal = goalId ? state.goals.find((item) => item.id === goalId) : undefined;
   const fallbackState = goalId ? {
-    breadcrumbs: [{ label: "Grupy działań", to: "/goals" }, { label: `Grupa: ${goal?.title ?? goalId}`, to: `/goals/${encodeURIComponent(goalId)}` }],
+    breadcrumbs: [{ label: t("Grupy działań"), to: "/goals" }, { label: t("Grupa: {0}", goal?.title ?? goalId), to: `/goals/${encodeURIComponent(goalId)}` }],
     returnTo: `/goals/${encodeURIComponent(goalId)}`,
-    returnLabel: `Grupa: ${goal?.title ?? goalId}`,
+    returnLabel: t("Grupa: {0}", goal?.title ?? goalId),
   } : undefined;
   if (!actionId) return <Navigate to="/goals" replace />;
-  return <Navigate replace to={`/actions/${encodeURIComponent(actionId)}`} state={currentState ?? fallbackState} />;
+  return <Navigate replace to={`/actions/${encodeURIComponent(actionId)}`} state={currentState || fallbackState ? { ...(currentState ?? fallbackState), language } : undefined} />;
 }
 
 function LegacyGoalActionRedirectOrDetail() {
@@ -93,7 +94,7 @@ export function App() {
       <ScrollToTop />
       <RecentWorkTracker />
       <MobileNavPositionContext.Provider value={mobileNavPosition}>
-      <Suspense fallback={location.pathname === "/capture" ? <main className="capture-page" role="status">Otwieranie szybkiego zapisu…</main> : <AppRouteLoading />}><Routes>
+      <Suspense fallback={location.pathname === "/capture" ? <main className="capture-page" role="status">{t("Otwieranie szybkiego zapisu…")}</main> : <AppRouteLoading />}><Routes>
         <Route path="/" element={<StartPage />} />
         <Route path="/capture" element={<CapturePage />} />
         <Route path="/routines" element={<RoutinesPage />} />
@@ -113,7 +114,7 @@ export function App() {
         <Route path="/ai" element={<AIReviewPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/history/focus/:sessionId" element={<LegacyFocusHistoryPage />} />
-        <Route path="*" element={<AppShell><PageHeading title="Nie znaleziono strony" /><EmptyState icon={<SearchX />} title="Sprawdź adres" detail="Możesz też wyszukać element, którego szukasz." action={<div className="button-row"><Link className="button button-primary" to="/">Wróć do Startu</Link><Button onClick={focusWorkspaceSearch}>Wyszukaj</Button></div>} /></AppShell>} />
+        <Route path="*" element={<AppShell><PageHeading title={t("Nie znaleziono strony")} /><EmptyState icon={<SearchX />} title={t("Sprawdź adres")} detail={t("Możesz też wyszukać element, którego szukasz.")} action={<div className="button-row"><Link className="button button-primary" to="/">{t("Wróć do Startu")}</Link><Button onClick={focusWorkspaceSearch}>{t("Wyszukaj")}</Button></div>} /></AppShell>} />
       </Routes></Suspense>
       </MobileNavPositionContext.Provider>
     </ActionFeedbackProvider>

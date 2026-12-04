@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { ProjectCategoryManager } from "../components/ProjectCategoryManager";
 import "../components/ProjectCategories.css";
 import { useMemo, useState, type CSSProperties } from "react";
@@ -14,9 +15,9 @@ import "../components/workspace-list.css";
 import "./projects-workspace.css";
 
 function projectSignalText(signal: ProjectSignal) {
-  if (signal.kind === "blocked") return `${signal.counts.blockedActions} zablokowane`;
-  if (signal.kind === "overdue") return `${signal.counts.overdueActions} zaległe`;
-  if (signal.kind === "today") return `${signal.counts.todayActions} na dziś`;
+  if (signal.kind === "blocked") return t("{0} zablokowane", signal.counts.blockedActions);
+  if (signal.kind === "overdue") return t("{0} zaległe", signal.counts.overdueActions);
+  if (signal.kind === "today") return t("{0} na dziś", signal.counts.todayActions);
   return signal.label;
 }
 
@@ -49,11 +50,11 @@ export function ProjectsPage() {
   const [manageCategories, setManageCategories] = useState(false);
   const categories = state.projectCategories ?? [];
   const filteredProjects = projects.filter((project) => !categoryFilter || (categoryFilter === "uncategorized" ? !project.categoryIds?.length : project.categoryIds?.includes(categoryFilter)));
-  const groups = grouped ? [...categories.filter((category) => !categoryFilter || category.id === categoryFilter).map((category) => ({ ...category, projects: filteredProjects.filter((project) => project.categoryIds?.includes(category.id)) })), ...(!categoryFilter || categoryFilter === "uncategorized" ? [{ id: "uncategorized", name: "Bez kategorii", color: "#94a3b8", projects: filteredProjects.filter((project) => !project.categoryIds?.length) }] : [])].filter((group) => group.projects.length).sort((left, right) => right.projects.length - left.projects.length) : [{ id: "all", name: "", color: "", projects: filteredProjects }];
+  const groups = grouped ? [...categories.filter((category) => !categoryFilter || category.id === categoryFilter).map((category) => ({ ...category, projects: filteredProjects.filter((project) => project.categoryIds?.includes(category.id)) })), ...(!categoryFilter || categoryFilter === "uncategorized" ? [{ id: "uncategorized", name: t("Bez kategorii"), color: "#94a3b8", projects: filteredProjects.filter((project) => !project.categoryIds?.length) }] : [])].filter((group) => group.projects.length).sort((left, right) => right.projects.length - left.projects.length) : [{ id: "all", name: "", color: "", projects: filteredProjects }];
   const closeCategoryMenu = (element: HTMLElement) => { element.closest("details")?.removeAttribute("open"); };
-  const viewLabel = view === "active" ? "Aktywne" : view === "archived" ? "Archiwum" : "Kosz";
-  const selectedCategory = categoryFilter === "uncategorized" ? "Bez kategorii" : categories.find((category) => category.id === categoryFilter)?.name;
-  const viewSummary = `Projekty w widoku: ${filteredProjects.length}${grouped && groups.reduce((sum, group) => sum + group.projects.length, 0) > filteredProjects.length ? " (unikatowe)" : ""}${selectedCategory ? ` · ${selectedCategory}` : ""}`;
+  const viewLabel = view === "active" ? t("Aktywne") : view === "archived" ? t("Archiwum") : t("Kosz");
+  const selectedCategory = categoryFilter === "uncategorized" ? t("Bez kategorii") : categories.find((category) => category.id === categoryFilter)?.name;
+  const viewSummary = t("Projekty w widoku: {0}{1}{2}", filteredProjects.length, grouped && groups.reduce((sum, group) => sum + group.projects.length, 0) > filteredProjects.length ? " (unikatowe)" : "", selectedCategory ? ` · ${selectedCategory}` : "");
 
   const metrics = useMemo(() => new Map(projectProjections(state).map((project) => [project.id, {
     goals: project.goals.filter((goal) => goal.visibility === "active").length,
@@ -61,34 +62,34 @@ export function ProjectsPage() {
     knowledge: project.knowledge.filter((item) => !item.archivedAt && !item.trashedAt).length
   }])), [state]);
 
-  return <AppShell addAction={{ label: "Nowy Projekt", shortLabel: "Projekt", ariaLabel: "Dodaj nowy Projekt", quickAdd: { mode: "project", pinnedToToday: false, draftKey: "projects-list", projectCategoryIds: categoryFilter && categoryFilter !== "uncategorized" ? [categoryFilter] : [] } }}>
-    <PageHeading className="project-page-heading" title="Projekty" eyebrow={viewSummary} action={!desktop ? <div className="project-heading-actions">
-      <span className={`project-view-status project-view-status-${view}`} aria-label={`Widok: ${viewLabel}`}><span aria-hidden="true" />{viewLabel}</span>
+  return <AppShell addAction={{ label: t("Nowy Projekt"), shortLabel: t("Projekt"), ariaLabel: t("Dodaj nowy Projekt"), quickAdd: { mode: "project", pinnedToToday: false, draftKey: "projects-list", projectCategoryIds: categoryFilter && categoryFilter !== "uncategorized" ? [categoryFilter] : [] } }}>
+    <PageHeading className="project-page-heading" title={t("Projekty")} eyebrow={viewSummary} action={!desktop ? <div className="project-heading-actions">
+      <span className={`project-view-status project-view-status-${view}`} aria-label={t("Widok: {0}", viewLabel)}><span aria-hidden="true" />{viewLabel}</span>
       <details className="project-category-menu">
-        <summary aria-label="Więcej opcji widoku" title="Więcej opcji widoku"><MoreHorizontal /><span className="sr-only">Więcej opcji widoku</span></summary>
+        <summary aria-label={t("Więcej opcji widoku")} title={t("Więcej opcji widoku")}><MoreHorizontal /><span className="sr-only">{t("Więcej opcji widoku")}</span></summary>
         <div className="project-options-popover">
-          <label className="project-category-filter"><span>Kategoria</span><span className="project-category-select"><select aria-label="Filtruj po kategorii" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); closeCategoryMenu(event.currentTarget); }}><option value="">Wszystkie kategorie</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">Bez kategorii</option></select><ChevronDown aria-hidden="true" /></span></label>
-          <div role="menu" aria-label="Opcje widoku projektów">
-            <span className="project-menu-label">Opcje widoku</span>
-            <Button role="menuitemradio" aria-checked={view === "active"} aria-pressed={view === "active"} variant={view === "active" ? "primary" : "ghost"} onClick={(event) => { setView("active"); closeCategoryMenu(event.currentTarget); }}>Aktywne</Button>
-            <Button role="menuitemradio" aria-checked={view === "archived"} aria-pressed={view === "archived"} variant={view === "archived" ? "primary" : "ghost"} onClick={(event) => { setView("archived"); closeCategoryMenu(event.currentTarget); }}><Archive />Archiwum</Button>
-            <Button role="menuitemradio" aria-checked={view === "trashed"} aria-pressed={view === "trashed"} variant={view === "trashed" ? "primary" : "ghost"} onClick={(event) => { setView("trashed"); closeCategoryMenu(event.currentTarget); }}><Trash2 />Kosz</Button>
+          <label className="project-category-filter"><span>{t("Kategoria")}</span><span className="project-category-select"><select aria-label={t("Filtruj po kategorii")} value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); closeCategoryMenu(event.currentTarget); }}><option value="">{t("Wszystkie kategorie")}</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">{t("Bez kategorii")}</option></select><ChevronDown aria-hidden="true" /></span></label>
+          <div role="menu" aria-label={t("Opcje widoku projektów")}>
+            <span className="project-menu-label">{t("Opcje widoku")}</span>
+            <Button role="menuitemradio" aria-checked={view === "active"} aria-pressed={view === "active"} variant={view === "active" ? "primary" : "ghost"} onClick={(event) => { setView("active"); closeCategoryMenu(event.currentTarget); }}>{t("Aktywne")}</Button>
+            <Button role="menuitemradio" aria-checked={view === "archived"} aria-pressed={view === "archived"} variant={view === "archived" ? "primary" : "ghost"} onClick={(event) => { setView("archived"); closeCategoryMenu(event.currentTarget); }}><Archive />{t("Archiwum")}</Button>
+            <Button role="menuitemradio" aria-checked={view === "trashed"} aria-pressed={view === "trashed"} variant={view === "trashed" ? "primary" : "ghost"} onClick={(event) => { setView("trashed"); closeCategoryMenu(event.currentTarget); }}><Trash2 />{t("Kosz")}</Button>
             <div className="project-menu-separator" />
-            <Button role="menuitemcheckbox" aria-checked={grouped} aria-pressed={grouped} variant={grouped ? "primary" : "ghost"} onClick={(event) => { setGrouped(!grouped); closeCategoryMenu(event.currentTarget); }}>Grupuj kategoriami</Button>
-            <Button role="menuitem" variant="ghost" onClick={(event) => { setManageCategories(true); closeCategoryMenu(event.currentTarget); }}>Zarządzaj kategoriami</Button>
+            <Button role="menuitemcheckbox" aria-checked={grouped} aria-pressed={grouped} variant={grouped ? "primary" : "ghost"} onClick={(event) => { setGrouped(!grouped); closeCategoryMenu(event.currentTarget); }}>{t("Grupuj kategoriami")}</Button>
+            <Button role="menuitem" variant="ghost" onClick={(event) => { setManageCategories(true); closeCategoryMenu(event.currentTarget); }}>{t("Zarządzaj kategoriami")}</Button>
           </div>
         </div>
       </details>
     </div> : undefined} />
     <div className="projects-index" data-view={view}>
     {desktop ? <div className="projects-index-toolbar">
-      <div className="projects-index-views" role="group" aria-label="Widok Projektów">
-        <Button variant={view === "active" ? "primary" : "ghost"} aria-pressed={view === "active"} onClick={() => setView("active")}>Aktywne</Button>
-        <Button variant={view === "archived" ? "primary" : "ghost"} aria-pressed={view === "archived"} onClick={() => setView("archived")}><Archive />Archiwum</Button>
-        <Button variant={view === "trashed" ? "primary" : "ghost"} aria-pressed={view === "trashed"} onClick={() => setView("trashed")}><Trash2 />Kosz</Button>
+      <div className="projects-index-views" role="group" aria-label={t("Widok Projektów")}>
+        <Button variant={view === "active" ? "primary" : "ghost"} aria-pressed={view === "active"} onClick={() => setView("active")}>{t("Aktywne")}</Button>
+        <Button variant={view === "archived" ? "primary" : "ghost"} aria-pressed={view === "archived"} onClick={() => setView("archived")}><Archive />{t("Archiwum")}</Button>
+        <Button variant={view === "trashed" ? "primary" : "ghost"} aria-pressed={view === "trashed"} onClick={() => setView("trashed")}><Trash2 />{t("Kosz")}</Button>
       </div>
-      <label className="projects-index-category"><span>Kategoria</span><select aria-label="Filtruj po kategorii" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">Wszystkie kategorie</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">Bez kategorii</option></select></label>
-      <div className="projects-index-options"><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>Grupuj kategoriami</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>Zarządzaj kategoriami</Button></div>
+      <label className="projects-index-category"><span>{t("Kategoria")}</span><select aria-label={t("Filtruj po kategorii")} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">{t("Wszystkie kategorie")}</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">{t("Bez kategorii")}</option></select></label>
+      <div className="projects-index-options"><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{t("Grupuj kategoriami")}</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>{t("Zarządzaj kategoriami")}</Button></div>
     </div> : null}
     {groups.length ? groups.map((group) => <section className="project-category-section" key={group.id}
       style={grouped && group.id !== "uncategorized" ? { "--project-category-color": group.color } as CSSProperties : undefined}>
@@ -97,7 +98,7 @@ export function ProjectsPage() {
         <small>{group.projects.length}</small>
       </h2> : null}
       <div className="project-category-items">
-      {group.projects.length ? <div className="project-list-columns" aria-hidden="true"><span>Projekt</span><span>{view === "active" ? "Najbliższy ruch" : "Opis"}</span><span>Powiązania</span>{view !== "active" ? <span /> : null}</div> : null}
+      {group.projects.length ? <div className="project-list-columns" aria-hidden="true"><span>{t("Projekt")}</span><span>{view === "active" ? t("Najbliższy ruch") : t("Opis")}</span><span>{t("Powiązania")}</span>{view !== "active" ? <span /> : null}</div> : null}
       {group.projects.length ? <ul className="workspace-list project-list" role="list">{group.projects.map((project) => {
       const counts = metrics.get(project.id) ?? { goals: 0, actions: 0, knowledge: 0 };
       const signal = view === "active" ? projectSignal(state, project.id) : undefined;
@@ -107,28 +108,28 @@ export function ProjectsPage() {
       return <li className="project-card project-index-row" key={project.id} data-navigation-card-id={cardId} tabIndex={-1}>
         <div className="project-row-identity">
           <Title aria-label={project.name}>
-            <NavigationLink className="project-card-link" to={`/projects/${project.id}`} breadcrumbs={[{ label: "Projekty", to: listAddress }]} returnTo={listAddress} returnLabel="Wszystkie Projekty" sourceCardId={cardId} aria-label={`Otwórz projekt ${project.name}`}>{project.name}</NavigationLink>
+            <NavigationLink className="project-card-link" to={`/projects/${project.id}`} breadcrumbs={[{ label: t("Projekty"), to: listAddress }]} returnTo={listAddress} returnLabel={t("Wszystkie Projekty")} sourceCardId={cardId} aria-label={t("Otwórz projekt {0}", project.name)}>{project.name}</NavigationLink>
           </Title>
           {rowCategories.length ? <div className="project-row-categories">{rowCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}</div> : null}
         </div>
-        {signal ? <div className="project-row-signal" data-signal={signal.kind} aria-label={`Najbliższy ruch: ${projectSignalText(signal)}${signal.actionId ? ` — ${signal.title}` : ""}`}>
+        {signal ? <div className="project-row-signal" data-signal={signal.kind} aria-label={t("Najbliższy ruch: {0}{1}", projectSignalText(signal), signal.actionId ? ` — ${signal.title}` : "")}>
           <ProjectSignalIcon signal={signal} />
           <span>{signal.actionId ? <><strong>{signal.title}</strong><small>{projectSignalText(signal)}</small></> : projectSignalText(signal)}</span>
         </div> : null}
         {view !== "active" && project.description?.trim() ? <p className="project-row-description">{project.description.trim()}</p> : null}
         <div className="project-row-metrics">
-          <span><small>Grupy działań</small><strong>{counts.goals}</strong></span>
-          <span><small>Działania</small><strong>{counts.actions}</strong></span>
-          <span><small>Wiedza</small><strong>{counts.knowledge}</strong></span>
+          <span><small>{t("Grupy działań")}</small><strong>{counts.goals}</strong></span>
+          <span><small>{t("Działania")}</small><strong>{counts.actions}</strong></span>
+          <span><small>{t("Wiedza")}</small><strong>{counts.knowledge}</strong></span>
         </div>
         {view !== "active" ? <div className="project-row-history">
-          <Badge tone="neutral">{view === "archived" ? "Archiwum" : "W koszu"}</Badge>
-          <Button onClick={() => void setAreaVisibility(project.id, "active")}><RotateCcw />Przywróć Projekt</Button>
+          <Badge tone="neutral">{view === "archived" ? t("Archiwum") : t("W koszu")}</Badge>
+          <Button onClick={() => void setAreaVisibility(project.id, "active")}><RotateCcw />{t("Przywróć Projekt")}</Button>
         </div> : null}
       </li>;
-    })}</ul> : <div className="category-empty"><FolderKanban /><p>Brak projektów pasujących do tego widoku.</p></div>}
+    })}</ul> : <div className="category-empty"><FolderKanban /><p>{t("Brak projektów pasujących do tego widoku.")}</p></div>}
       </div>
-    </section>) : <div className="category-empty"><FolderKanban /><p>Brak projektów pasujących do tego widoku.</p></div>}
+    </section>) : <div className="category-empty"><FolderKanban /><p>{t("Brak projektów pasujących do tego widoku.")}</p></div>}
     {manageCategories ? <ProjectCategoryManager onClose={() => { setManageCategories(false); if (categoryFilter !== "uncategorized" && !categories.some((category) => category.id === categoryFilter)) setCategoryFilter(""); }} /> : null}
     </div>
 

@@ -9,7 +9,7 @@ import type { AppState, InboxItem } from "../domain/types";
 import { draftStorageKey } from "../hooks/usePersistentDraft";
 import { KnowledgeInbox } from "./InboxPage";
 
-const mocks = vi.hoisted(() => ({ store: vi.fn(), page: vi.fn(), triage: vi.fn(), status: vi.fn(), release: vi.fn(), proposal: vi.fn(), notifyUndo: vi.fn() }));
+const mocks = vi.hoisted(() => ({ store: vi.fn(), page: vi.fn(), triage: vi.fn(), status: vi.fn(), release: vi.fn(), proposal: vi.fn(), notifyUndo: vi.fn(), inboxItem: vi.fn(), inboxResult: vi.fn() }));
 vi.mock("../app/useStore", () => ({ useStore: mocks.store }));
 vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode: "demo" }) }));
 vi.mock("../hooks/useWorkspaceInfinitePage", async (original) => ({
@@ -17,13 +17,20 @@ vi.mock("../hooks/useWorkspaceInfinitePage", async (original) => ({
   useWorkspaceInfinitePage: mocks.page
 }));
 vi.mock("../components/action-feedback-context", async (original) => ({ ...await original<typeof import("../components/action-feedback-context")>(), useActionFeedback: () => ({ notifyUndo: mocks.notifyUndo }) }));
+vi.mock("../data/supabaseWorkspaceRepository", async (original) => ({
+  ...await original<typeof import("../data/supabaseWorkspaceRepository")>(),
+  loadSupabaseInboxItem: mocks.inboxItem,
+  loadSupabaseInboxResult: mocks.inboxResult
+}));
 
 configure({ asyncUtilTimeout: 5000 });
 let fixture: AppState;
 let desktop: boolean;
+let mode: "demo" | "supabase";
 const mediaListeners = new Set<() => void>();
 beforeEach(() => {
   desktop = true;
+  mode = "demo";
   mediaListeners.clear();
   vi.stubGlobal("matchMedia", vi.fn((media: string) => ({
     matches: media === "(min-width: 1200px)" && desktop, media, onchange: null,
@@ -35,6 +42,8 @@ beforeEach(() => {
   mocks.status.mockReset().mockResolvedValue(undefined);
   mocks.release.mockReset();
   mocks.notifyUndo.mockReset();
+  mocks.inboxItem.mockReset();
+  mocks.inboxResult.mockReset();
   mocks.page.mockReset().mockReturnValue({ data: { items: [] }, isPending: false, isError: false, hasNextPage: false });
   fixture = { ...structuredClone(emptyState), workspaceId: "workspace", inbox: [
     { id: "a", content: "Pierwsza myśl", kind: "text", status: "unprocessed", createdAt: "2026-11-13T10:00:00Z" },
@@ -47,7 +56,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function Harness() {
   const [state, setState] = useState(fixture);
   const location = useLocation();
-  mocks.store.mockReturnValue({ state, mode: "demo", loading: false, releaseDueInbox: mocks.release, requestInboxTriageProposal: mocks.proposal,
+  mocks.store.mockReturnValue({ state, mode, loading: false, releaseDueInbox: mocks.release, requestInboxTriageProposal: mocks.proposal,
     triageInboxIntent: async (id: string, input: unknown) => {
       await mocks.triage(id, input);
       setState((current) => ({ ...current, inbox: current.inbox.map((item) => item.id === id ? { ...item, status: "resolved" } : item) }));
@@ -72,6 +81,36 @@ async function openNote(user: ReturnType<typeof userEvent.setup>, id = "a") {
   await user.click(within(panel()).getByRole("button", { name: "Zapisz notatkę" }));
   return within(panel()).getByLabelText("Treść notatki");
 }
+
+it("otwiera wynik starszego wpisu Skrzynki, gdy żaden rekord nie jest w stanie startowym", async () => {
+  mode = "supabase";
+  const source = fixture.inbox[2]!;
+  fixture.inbox = [];
+  mocks.inboxItem.mockResolvedValue(source);
+  mocks.inboxResult.mockResolvedValue({ id: "older-note", type: "knowledge" });
+  start("/knowledge?section=inbox&status=resolved&item=old");
+  expect(await screen.findByText("Historyczny wpis")).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Otwórz wynik" })).toHaveAttribute("href", "/knowledge/older-note");
+  expect(mocks.inboxItem).toHaveBeenCalledWith("workspace", "old");
+  expect(mocks.inboxResult).toHaveBeenCalledWith("workspace", source);
+});
+
+it("w historii Skrzynki czeka na potwierdzenie dostępności zapisanego wyniku", async () => {
+  mode = "supabase";
+  const goal: AppState["goals"][number] = {
+    id: "removed-goal", title: "Grupa działań", outcome: "", kind: "custom", status: "active", visibility: "active", priority: "normal"
+  };
+  fixture.goals = [goal];
+  fixture.inbox[2] = { ...fixture.inbox[2]!, resolvedToIds: [goal.id] };
+  let resolveResult!: (result: null) => void;
+  mocks.inboxResult.mockReturnValue(new Promise((resolve) => { resolveResult = resolve; }));
+  start("/knowledge?section=inbox&status=resolved&item=old");
+  expect(await screen.findByText("Ładowanie wyniku…")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Otwórz wynik" })).not.toBeInTheDocument();
+  resolveResult(null);
+  expect(await screen.findByText("Wynik jest niedostępny.")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Otwórz wynik" })).not.toBeInTheDocument();
+});
 
 it("pokazuje zastępniki do pierwszego wyniku, a przy odświeżaniu zachowuje pierwszą pozycję", () => {
   const items = fixture.inbox;
@@ -235,14 +274,34 @@ it("bezpiecznie zmienia widoki, pokazuje historię i przywraca jej wpis", async 
   expect(await within(panel()).findByLabelText("Treść notatki")).toHaveValue("Szkic przed filtrowaniem");
 });
 
+it("pozwala odrzucić wpis klawiaturą z menu w widoku mobilnym", async () => {
+  desktop = false;
+  const user = userEvent.setup();
+  start();
+  const trigger = within(row("a")).getByRole("button", { name: "Więcej opcji wpisu" });
+  trigger.focus();
+  await user.keyboard("{ArrowDown}");
+  const menu = screen.getByRole("menu", { name: "Więcej opcji wpisu" });
+  expect(within(menu).getByRole("menuitem", { name: "Odłóż do jutra" })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(menu).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(mocks.status).toHaveBeenCalledWith("a", "discarded");
+  expect(row("a")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("tab", { name: "Odrzucone" }));
+  expect(within(row("a")).getByRole("link", { name: "Pierwsza myśl" })).toBeVisible();
+});
+
 it("ponawia odłożenie wpisu bez zamykania szkicu innego wpisu", async () => {
   let finishStatus!: () => void;
   mocks.status.mockRejectedValueOnce(new Error("Brak połączenia"))
     .mockImplementationOnce(() => new Promise<void>((resolve) => { finishStatus = resolve; }));
   const user = userEvent.setup();
   start();
-  await user.click(within(row("a")).getByLabelText("Więcej opcji wpisu"));
-  await user.click(within(row("a")).getByRole("button", { name: "Odłóż do jutra" }));
+  await user.click(within(row("a")).getByRole("button", { name: "Więcej opcji wpisu" }));
+  await user.click(screen.getByRole("menuitem", { name: "Odłóż do jutra" }));
   await within(row("a")).findByRole("alert");
   const content = await openNote(user, "b");
   await user.clear(content); await user.type(content, "Opracowanie drugiego wpisu");

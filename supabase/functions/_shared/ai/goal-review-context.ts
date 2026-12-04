@@ -1,3 +1,4 @@
+import type { OutputLanguage } from "./language.ts";
 export interface GoalReviewContext {
   workspaceId: string;
   windowDays: 7 | 14 | 28;
@@ -146,9 +147,9 @@ export function contextAllowlists(context: GoalReviewContext) {
   return { goalIds, actionGoal, signalKeys };
 }
 
-export async function hashGoalReviewContext(context: GoalReviewContext) {
+export async function hashGoalReviewContext(context: GoalReviewContext, language: OutputLanguage = "pl") {
   const serialized = JSON.stringify(context);
   const { sourceSnapshotAt: _snapshot, periodStart: _start, periodEnd: _end, ...stableContext } = context;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(stableContext)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(language === "pl" ? stableContext : { language, ...stableContext })));
   return { serialized, hash: [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
 }

@@ -1,3 +1,5 @@
+import { t } from "../i18n/language";
+import { pluralForm } from "./labels";
 import type { AppState, GoalAction, RecurringActionTemplate } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -17,24 +19,17 @@ function addDays(value: string, amount: number) {
   return format(result);
 }
 
-const weekdayLabels = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "So"];
-
-function plural(value: number, singular: string, few: string, many: string) {
-  if (value === 1) return singular;
-  const last = value % 10;
-  const lastTwo = value % 100;
-  return last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14) ? few : many;
-}
+const weekdayLabels = [t("Nd"), t("Pn"), t("Wt"), t("Śr"), t("Cz"), t("Pt"), t("So")];
 
 export function describeRecurringSchedule(template: Pick<RecurringActionTemplate, "startsOn" | "rule">) {
   const interval = Math.max(1, template.rule.interval);
-  if (template.rule.unit === "day") return interval === 1 ? "Codziennie" : `Co ${interval} ${plural(interval, "dzień", "dni", "dni")}`;
+  if (template.rule.unit === "day") return interval === 1 ? t("Codziennie") : t("Co {0} {1}", interval, pluralForm(interval, t("dzień"), t("dni"), t("dni")));
   if (template.rule.unit === "month") {
-    const prefix = interval === 1 ? "Co miesiąc" : `Co ${interval} ${plural(interval, "miesiąc", "miesiące", "miesięcy")}`;
+    const prefix = interval === 1 ? t("Co miesiąc") : t("Co {0} {1}", interval, pluralForm(interval, t("miesiąc"), t("miesiące"), t("miesięcy")));
     const day = template.rule.dayOfMonth ?? Number(template.startsOn.slice(8, 10));
-    return `${prefix} · ${day}. dzień miesiąca`;
+    return t("{0} · {1}. dzień miesiąca", prefix, day);
   }
-  const prefix = interval === 1 ? "Co tydzień" : `Co ${interval} ${plural(interval, "tydzień", "tygodnie", "tygodni")}`;
+  const prefix = interval === 1 ? t("Co tydzień") : t("Co {0} {1}", interval, pluralForm(interval, t("tydzień"), t("tygodnie"), t("tygodni")));
   const weekdays = template.rule.weekdays?.length
     ? [...template.rule.weekdays].sort((a, b) => a - b)
     : [date(template.startsOn).getUTCDay()];

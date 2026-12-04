@@ -43,9 +43,9 @@ beforeEach(() => {
   localStorage.setItem("command-center-state-v1", JSON.stringify(state));
 });
 
-function setDesktop(enabled: boolean) {
+function setDesktop(enabled: boolean, width = 1440) {
   vi.stubGlobal("matchMedia", vi.fn((media: string) => ({
-    matches: enabled && ["(min-width: 1200px)", "(min-width: 1440px)"].includes(media), media, onchange: null,
+    matches: enabled && width >= Number(media.match(/^\(min-width: (\d+)px\)$/)?.[1] ?? Infinity), media, onchange: null,
     addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn()
   })));
 }
@@ -58,25 +58,109 @@ function renderWorkspace(path: string) {
   return render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DemoAuthProvider><StoreProvider><App /><LocationProbe /></StoreProvider></DemoAuthProvider></QueryClientProvider></MemoryRouter>);
 }
 
-it("łączy bieżące Działania, Grupy działań i Wiedzę w Przeglądzie właściwego Projektu", async () => {
+it("łączy Działania, Grupy działań i Wiedzę we właściwym Projekcie", async () => {
   const user = userEvent.setup();
   renderWorkspace("/projects/one");
-  const actions = await screen.findByRole("region", { name: /Działania Projektu/ });
+  const actions = within(await screen.findByRole("region", { name: "Działania" }));
+  const goals = within(screen.getByRole("region", { name: "Grupy działań" }));
+  const knowledge = within(screen.getByRole("region", { name: "Wiedza" }));
   expect(screen.getAllByRole("link", { name: /Bieżący krok/ })).toHaveLength(1);
-  expect(within(actions).getByRole("link", { name: "Bieżący krok" })).toBeInTheDocument();
-  expect(within(actions).queryByText("Historyczny krok")).not.toBeInTheDocument();
-  expect(within(actions).queryByText("Inny Projekt")).not.toBeInTheDocument();
-  const context = screen.getByRole("complementary", { name: "Kontekst Projektu" });
-  expect(within(context).getByRole("link", { name: /Bieżący rezultat/ })).toBeInTheDocument();
-  expect(within(context).queryByText("Dawny rezultat")).not.toBeInTheDocument();
-  expect(await within(context).findByRole("link", { name: /Notatka Projektu/ })).toBeInTheDocument();
-  expect(within(context).queryByText("Wiedza innego Projektu")).not.toBeInTheDocument();
-  expect(screen.queryByRole("navigation", { name: "Zawartość Projektu" })).not.toBeInTheDocument();
-  await user.click(within(context).getByRole("link", { name: "Historia grup" }));
-  expect(screen.getByRole("region", { name: "Grupy działań" })).toHaveTextContent("Dawny rezultat");
-  await user.click(screen.getByRole("link", { name: "Wróć do przeglądu Projektu" }));
-  await user.click(within(screen.getByRole("region", { name: "Działania Projektu" })).getByRole("link", { name: "Historia działań" }));
-  expect(screen.getByRole("region", { name: "Działania" })).toHaveTextContent("Historyczny krok");
+  expect(actions.getByRole("link", { name: "Bieżący krok" })).toBeVisible();
+  expect(actions.getByText("Opis kroku")).toBeVisible();
+  expect(actions.queryByText("Historyczny krok")).not.toBeInTheDocument();
+  expect(actions.queryByText("Inny Projekt")).not.toBeInTheDocument();
+  expect(goals.getByRole("link", { name: /Bieżący rezultat/ })).toBeVisible();
+  expect(goals.queryByText("Dawny rezultat")).not.toBeInTheDocument();
+  expect(await knowledge.findByRole("link", { name: /Notatka Projektu/ })).toBeVisible();
+  expect(knowledge.queryByText("Wiedza innego Projektu")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tablist", { name: "Zawartość Projektu" })).not.toBeInTheDocument();
+
+  await user.selectOptions(goals.getByRole("combobox", { name: "Widok grup działań" }), "history");
+  expect(goals.getByText("Dawny rezultat")).toBeVisible();
+  expect(actions.getByText("Bieżący krok")).toBeVisible();
+  expect(knowledge.getByText("Notatka Projektu")).toBeVisible();
+});
+
+it("przy 1024 px wyświetla wszystkie trzy pełne listy bez przechodzenia do osobnych widoków", async () => {
+  setDesktop(true, 1024);
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  for (let i = 1; i <= 7; i++) {
+    state.actions.push({ ...state.actions[0]!, id: `extra-action-${i}`, title: `Dodatkowy krok ${i}`, position: i, isNext: false });
+    state.goals.push({ ...state.goals[0]!, id: `extra-goal-${i}`, title: `Dodatkowa grupa ${i}` });
+    state.knowledge.push({ ...state.knowledge[0]!, id: `extra-note-${i}`, title: `Dodatkowa notatka ${i}` });
+    state.knowledgeLinks.push({ ...state.knowledgeLinks[0]!, id: `extra-link-${i}`, knowledgeItemId: `extra-note-${i}` });
+  }
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  renderWorkspace("/projects/one");
+  const actions = within(await screen.findByRole("region", { name: "Działania" }));
+  const goals = within(screen.getByRole("region", { name: "Grupy działań" }));
+  const knowledge = within(screen.getByRole("region", { name: "Wiedza" }));
+  expect(screen.queryByRole("tablist", { name: "Zawartość Projektu" })).not.toBeInTheDocument();
+  expect(actions.getAllByRole("link", { name: /Bieżący krok|Dodatkowy krok/ })).toHaveLength(8);
+  expect(goals.getAllByRole("link")).toHaveLength(8);
+  expect(await knowledge.findAllByRole("link", { name: /Notatka Projektu|Dodatkowa notatka/ })).toHaveLength(8);
+  expect(screen.getByTestId("address")).toHaveTextContent("/projects/one");
+});
+
+it("w Czytelni pokazuje status książki i pozwala go filtrować obok Działań i Grup", async () => {
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  state.areas[0]!.preset = "reading";
+  state.knowledgeLinks.push({ ...state.knowledgeLinks[0]!, id: "book-project", knowledgeItemId: "book" });
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderWorkspace("/projects/one");
+  const reading = within(await screen.findByRole("region", { name: "Książki i Wiedza" }));
+  expect(reading.getByText(/Książka · Autor/)).toBeVisible();
+  expect(reading.getByText("Notatka Projektu")).toBeVisible();
+  await user.selectOptions(reading.getByRole("combobox", { name: "Status czytania" }), "reading");
+  expect(reading.queryByText("Notatka Projektu")).not.toBeInTheDocument();
+  expect(reading.getByText("Książka źródłowa")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Działania" })).toHaveTextContent("Bieżący krok");
+  expect(screen.getByRole("region", { name: "Grupy działań" })).toHaveTextContent("Bieżący rezultat");
+});
+
+it.each(["create", "link"] as const)("obsługuje obie sekcje rezultatu bez przełączania i zapisuje wyłącznie wybraną operację (%s)", async (operation) => {
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  state.knowledge.push({ id: "artifact", title: "Gotowy raport", type: "artifact", detail: "", createdAt: "2026-01-01" });
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderWorkspace("/actions/step");
+  await user.click(await screen.findByRole("button", { name: "Dodaj rezultat" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Dodaj rezultat" }));
+  const create = within(dialog.getByRole("form", { name: "Utwórz rezultat" }));
+  const link = within(dialog.getByRole("form", { name: "Połącz istniejący rezultat" }));
+  expect(dialog.queryByRole("tablist")).not.toBeInTheDocument();
+  expect(link.getByRole("button", { name: "Połącz" })).toBeDisabled();
+  await user.clear(create.getByLabelText("Tytuł rezultatu"));
+  expect(create.getByRole("button", { name: "Utwórz" })).toBeDisabled();
+  await user.selectOptions(link.getByRole("combobox"), "artifact");
+  await user.type(create.getByLabelText("Tytuł rezultatu"), "Nowy raport");
+  await user.click(operation === "create" ? create.getByRole("button", { name: "Utwórz" }) : link.getByRole("button", { name: "Połącz" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const saved = await createLocalWorkspaceRepository().load();
+  const results = saved!.knowledge.filter((item) => item.type === "artifact");
+  expect(results).toHaveLength(operation === "create" ? 2 : 1);
+  const expectedId = operation === "create" ? results.find((item) => item.title === "Nowy raport")!.id : "artifact";
+  expect(saved!.knowledgeLinks.filter((entry) => entry.actionId === "step").map((entry) => entry.knowledgeItemId)).toEqual([expectedId]);
+  expect(saved!.actions.find((item) => item.id === "step")?.status).toBe("ready");
+});
+
+it.each([
+  { width: 1440, path: "/projects/one" },
+  { width: 390, path: "/projects/one?view=actions" }
+])("przy $width px ukrywa działania zarchiwizowanej grupy w aktywnym projekcie", async ({ width, path }) => {
+  setDesktop(true, width);
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  state.goals[0]!.visibility = "archived";
+  state.actions.push({ ...state.actions[0]!, id: "standalone", goalId: undefined, title: "Samodzielny krok" });
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderWorkspace(path);
+  const actions = within(await screen.findByRole("region", { name: "Działania" }));
+  expect(actions.queryByRole("link", { name: /Bieżący krok/ })).not.toBeInTheDocument();
+  expect(actions.getByRole("link", { name: /Samodzielny krok/ })).toBeVisible();
+  await user.click(actions.getByRole("button", { name: /Filtruj Działania/ }));
+  expect(screen.getByRole("button", { name: "Otwarte: 1", pressed: true })).toBeVisible();
 });
 
 it.each(["archived", "trashed"] as const)("pokazuje działania projektu %s w trybie odczytu", async (visibility) => {
@@ -85,14 +169,15 @@ it.each(["archived", "trashed"] as const)("pokazuje działania projektu %s w try
   localStorage.setItem("command-center-state-v1", JSON.stringify(state));
   const user = userEvent.setup();
   renderWorkspace("/projects/one");
-  const actions = within(await screen.findByRole("region", { name: "Działania Projektu" }));
-  expect(actions.getByRole("option", { name: "Otwarte (1)" })).toBeInTheDocument();
+  const actions = within(await screen.findByRole("region", { name: "Działania" }));
   expect(actions.getByRole("link", { name: "Bieżący krok" })).toBeVisible();
   expect(actions.getByRole("button", { name: "Ukończ: Bieżący krok" })).toBeDisabled();
-  await user.selectOptions(actions.getByLabelText("Filtr Działań"), "history");
+  await user.click(actions.getByRole("button", { name: /Filtruj Działania/ }));
+  const filters = within(screen.getByRole("dialog", { name: "Filtry Działań" }));
+  expect(filters.getByRole("button", { name: "Otwarte: 1", pressed: true })).toBeVisible();
+  await user.click(filters.getByRole("button", { name: "Historia: 1" }));
   expect(actions.getByRole("link", { name: "Historyczny krok" })).toBeVisible();
-  await user.selectOptions(actions.getByLabelText("Filtr Działań"), "blocked");
-  expect(actions.queryByText(/Dodaj konkretny krok/)).not.toBeInTheDocument();
+  expect(actions.getByRole("button", { name: "Przywróć: Historyczny krok" })).toBeDisabled();
 });
 
 it("zachowuje filtry Biblioteki po powrocie ze Skrzynki przez pasek boczny", async () => {
@@ -113,7 +198,7 @@ it("zachowuje filtry Biblioteki po powrocie ze Skrzynki przez pasek boczny", asy
 it("zmienia status z Przeglądu przez istniejącą komendę i pozwala cofnąć zmianę", async () => {
   const user = userEvent.setup();
   renderWorkspace("/projects/one");
-  const actions = await screen.findByRole("region", { name: /Działania Projektu/ });
+  const actions = await screen.findByRole("region", { name: "Działania" });
   within(actions).getByRole("button", { name: "Ukończ: Bieżący krok" }).focus();
   await user.keyboard("{Shift>}{Enter}{/Shift}");
   const dialog = screen.getByRole("dialog", { name: "Zmień status Działania" });
@@ -124,17 +209,18 @@ it("zmienia status z Przeglądu przez istniejącą komendę i pozwala cofnąć z
   expect(await within(actions).findByRole("button", { name: "Ukończ: Bieżący krok", description: /Status: Do zrobienia\./ })).toBeInTheDocument();
 });
 
-it("filtruje pełną listę Działań w Przeglądzie i zachowuje filtr po przejściu do sekcji", async () => {
+it("honoruje adres sekcji i zachowuje filtry w jednym widoku Projektu", async () => {
   const user = userEvent.setup();
-  renderWorkspace("/projects/one?other=keep");
-  const actions = await screen.findByRole("region", { name: /Działania Projektu/ });
-  await user.selectOptions(within(actions).getByLabelText("Filtr Działań"), "history");
-  expect(within(actions).getByRole("link", { name: "Historyczny krok" })).toBeInTheDocument();
-  expect(within(actions).queryByRole("link", { name: "Bieżący krok" })).not.toBeInTheDocument();
-  expect(screen.getByTestId("address")).toHaveTextContent("other=keep&actions=history");
-  await user.click(within(actions).getByRole("link", { name: "Lista działań" }));
-  expect(screen.getByRole("region", { name: "Działania" })).toHaveTextContent("Historyczny krok");
-  expect(screen.getByTestId("address")).toHaveTextContent("actions=history&view=actions");
+  renderWorkspace("/projects/one?view=actions&actions=history&other=keep");
+  const actions = within(await screen.findByRole("region", { name: "Działania" }));
+  expect(actions.getByRole("link", { name: "Historyczny krok" })).toBeVisible();
+  expect(actions.queryByRole("link", { name: "Bieżący krok" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Grupy działań" })).toHaveTextContent("Bieżący rezultat");
+  expect(await screen.findByRole("region", { name: "Wiedza" })).toHaveTextContent("Notatka Projektu");
+  await user.click(actions.getByRole("button", { name: /Wybrano: Historia/ }));
+  await user.click(within(screen.getByRole("dialog", { name: "Filtry Działań" })).getByRole("button", { name: "Otwarte: 1" }));
+  expect(actions.getByRole("link", { name: "Bieżący krok" })).toBeVisible();
+  expect(screen.getByTestId("address")).toHaveTextContent("view=actions&actions=open&other=keep");
 });
 
 it("menu Projektu otwiera właściwy formularz, zapisuje opis i przywraca fokus", async () => {
@@ -150,16 +236,16 @@ it("menu Projektu otwiera właściwy formularz, zapisuje opis i przywraca fokus"
   await user.click(within(dialog).getByRole("button", { name: "Dodaj Działanie" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(trigger).toHaveFocus();
-  const actions = screen.getByRole("region", { name: /Działania Projektu/ });
+  const actions = screen.getByRole("region", { name: "Działania" });
   expect(within(actions).getByRole("link", { name: "Nowy krok Projektu" })).toBeInTheDocument();
-  expect(screen.getByRole("complementary", { name: "Kontekst Projektu" })).toHaveTextContent("Bieżący rezultat");
+  expect(screen.getByRole("region", { name: "Grupy działań" })).toHaveTextContent("Bieżący rezultat");
 });
 
 it("pokazuje pełną treść Wiedzy w podglądzie, zachowuje filtry i przywraca fokus po Escape", async () => {
   const user = userEvent.setup();
   renderWorkspace("/knowledge?kind=note&area=one&other=keep");
-  const title = await screen.findByRole("link", { name: "Notatka Projektu" });
-  await user.click(title);
+  const previewTrigger = await screen.findByRole("button", { name: "Podejrzyj Wiedzę: Notatka Projektu" });
+  await user.click(previewTrigger);
   const preview = await screen.findByRole("complementary", { name: "Notatka Projektu" });
   expect(within(preview).getByRole("heading", { name: "Notatka Projektu" })).toHaveFocus();
   expect(within(preview).getByRole("region", { name: "Treść Wiedzy" }).textContent).toContain("Pełna treść notatki.\n".repeat(50));
@@ -168,14 +254,14 @@ it("pokazuje pełną treść Wiedzy w podglądzie, zachowuje filtry i przywraca 
   expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?kind=note&area=one&other=keep&preview=note");
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("complementary", { name: "Notatka Projektu" })).not.toBeInTheDocument();
-  expect(title).toHaveFocus();
+  expect(previewTrigger).toHaveFocus();
   expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?kind=note&area=one&other=keep");
 });
 
 it("wraca z pełnego widoku Wiedzy do wybranego podglądu i filtrów", async () => {
   const user = userEvent.setup();
   renderWorkspace("/knowledge?kind=note&area=one");
-  await user.click(await screen.findByRole("link", { name: "Notatka Projektu" }));
+  await user.click(await screen.findByRole("button", { name: "Podejrzyj Wiedzę: Notatka Projektu" }));
   const preview = await screen.findByRole("complementary", { name: "Notatka Projektu" });
   await user.click(within(preview).getByRole("link", { name: "Otwórz pełny widok" }));
   const breadcrumb = await screen.findByRole("navigation", { name: "Ścieżka kontekstu" });
@@ -208,8 +294,8 @@ it("zapisuje kroki samodzielnego Działania w podglądzie i pełnym widoku", asy
   expect(await within(detail).findByText("1 z 2 ukończonych")).toBeVisible();
 });
 
-it("na mobile zachowuje samodzielny ekran Wiedzy", async () => {
-  setDesktop(false);
+it.each([false, true])("tytuł wpisu otwiera pełny widok Wiedzy (desktop: %s)", async (desktop) => {
+  setDesktop(desktop);
   const user = userEvent.setup();
   renderWorkspace("/knowledge");
   await user.click(await screen.findByRole("link", { name: "Notatka Projektu" }));
@@ -240,7 +326,7 @@ it("zamyka podgląd wpisu wykluczonego przez filtry i pokazuje metadane książk
   await user.selectOptions(filters.getByLabelText("Forma materiału"), "book");
   await user.click(filters.getByRole("button", { name: /^Pokaż / }));
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Notatka Projektu" })).not.toBeInTheDocument());
-  await user.click(await screen.findByRole("link", { name: "Książka źródłowa" }));
+  await user.click(await screen.findByRole("button", { name: "Podejrzyj Wiedzę: Książka źródłowa" }));
   const preview = await screen.findByRole("complementary", { name: "Książka źródłowa" });
   expect(within(preview).getByText(/Autor/)).toBeInTheDocument();
   expect(within(preview).getByRole("link", { name: "Otwórz źródło" })).toHaveAttribute("href", "https://example.com/book");
@@ -251,7 +337,8 @@ it("na telefonie zachowuje kontekst Projektu i skrót do Działań pod Przegląd
   setDesktop(false);
   renderWorkspace("/projects/one");
   await screen.findByRole("region", { name: "Co jest teraz najważniejsze" });
-  expect(screen.queryByRole("region", { name: /Działania Projektu/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("tablist", { name: "Zawartość Projektu" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Działania" })).not.toBeInTheDocument();
   expect(screen.getByRole("complementary", { name: "Kontekst Projektu" })).toHaveTextContent("Bieżący rezultat");
 });
 

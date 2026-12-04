@@ -26,7 +26,7 @@ const repository = vi.hoisted(() => ({
 }));
 vi.mock("../data/supabaseRepository", () => repository);
 const goalReviewRepository = vi.hoisted(() => ({
-  getLatestGoalReview: vi.fn(), requestGoalReview: vi.fn(), saveAIReviewSettings: vi.fn(), loadAction: vi.fn()
+  getLatestGoalReview: vi.fn(), requestGoalReview: vi.fn(), saveAIReviewSettings: vi.fn(), loadAction: vi.fn(), loadKnowledgeItems: vi.fn()
 }));
 vi.mock("../data/supabaseWorkspaceRepository", () => ({ createSupabaseWorkspaceRepository: () => goalReviewRepository }));
 
@@ -111,7 +111,21 @@ describe("StoreProvider", () => {
     goalReviewRepository.requestGoalReview.mockReset();
     goalReviewRepository.saveAIReviewSettings.mockReset().mockResolvedValue({ windowDays: 7, cacheHours: 24 });
     goalReviewRepository.loadAction.mockReset();
+    goalReviewRepository.loadKnowledgeItems.mockReset();
     repository.recordActionResultRemote.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("archives Knowledge outside the initial Workspace page", async () => {
+    repository.setEntityVisibilityRemote.mockResolvedValue(undefined);
+    goalReviewRepository.loadKnowledgeItems.mockResolvedValue([{ id: "older-note", type: "note", title: "Starsza notatka", detail: "Treść" }]);
+    function ArchiveOlderNote() {
+      const { state, setVisibility } = useStore();
+      return <><span>{state.workspaceId}</span><button onClick={() => void setVisibility("knowledge", "older-note", "archived").catch(() => undefined)}>Archive older note</button></>;
+    }
+    renderStore(<ArchiveOlderNote />);
+    await screen.findByText("workspace-1");
+    await userEvent.click(screen.getByRole("button", { name: "Archive older note" }));
+    await waitFor(() => expect(repository.setEntityVisibilityRemote).toHaveBeenCalledWith("older-note", "archived"), { timeout: 500 });
   });
 
   it("zapisuje rezultat ukończonego Działania spoza strony danych Workspace", async () => {

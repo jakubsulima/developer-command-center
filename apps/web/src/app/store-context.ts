@@ -121,7 +121,7 @@ export interface AppStore {
   recordActionResult: (actionId: string, result: ActionResultInput) => Promise<string>;
   saveActionView: (view: import("../domain/savedActionViews").SavedActionView, expectedVersion: number) => Promise<void>;
   deleteActionView: (id: string, expectedVersion: number) => Promise<void>;
-  updateKnowledge: (knowledgeId: string, changes: import("../domain/readingProgress").ReadingChanges & { kind?: KnowledgeKind; title?: string; detail?: string; sourceUrl?: string | null; resourceFormat?: "book" | null; resourceAuthor?: string | null; readingStatus?: ReadingStatus | null; goalIds?: string[] }, expectedVersion?: number) => Promise<void>;
+  updateKnowledge: (knowledgeId: string, changes: import("../domain/readingProgress").ReadingChanges & { kind?: KnowledgeKind; title?: string; detail?: string; sourceUrl?: string | null; resourceFormat?: "book" | null; resourceAuthor?: string | null; readingStatus?: ReadingStatus | null; goalIds?: string[]; removeLinkIds?: string[] }, expectedVersion?: number) => Promise<void>;
   setVisibility: (entityType: "project" | "knowledge", entityId: string, visibility: "active" | "archived" | "trashed") => Promise<void>;
   setAIProposal: (status: AppState["aiProposal"]) => Promise<void>;
   completeReview: (summary?: string, type?: "daily" | "weekly", answers?: Record<string, string | string[]>, templateVersion?: number, idempotencyKey?: string, metadata?: WeeklyReviewSaveMetadata) => Promise<boolean>;

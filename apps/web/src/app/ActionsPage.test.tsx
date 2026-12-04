@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DemoAuthProvider from "../auth/DemoAuthProvider";
 import { demoState } from "../data/demo";
+import { emptyState } from "../data/empty";
 import { App } from "./App";
 import { StoreProvider } from "./store";
 import { StoreContext, type AppStore } from "./store-context";
@@ -264,6 +265,36 @@ describe("lista wszystkich Działań", () => {
     expect(await screen.findByText("Działanie ukończone.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Zmień status Działania" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Spisać stałe koszty" })).not.toBeInTheDocument();
+  });
+
+  it.each(["ukończenie", "zmiana statusu"])("utrzymuje miejsce na pogrupowanej liście po usunięciu wiersza: %s", async (operation) => {
+    const state = structuredClone(emptyState);
+    const action = { version: 1, detail: "", status: "ready" as const, position: 0, isNext: false, checklist: [] };
+    state.actions = [
+      { ...action, id: "action-a", title: "Poprzedni krok", pinnedToToday: false },
+      { ...action, id: "action-b", title: "Wybrany krok", pinnedToToday: false },
+      { ...action, id: "action-c", title: "Przypięty krok", pinnedToToday: true },
+    ];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const user = userEvent.setup();
+    renderApp();
+
+    const trigger = await screen.findByRole("button", { name: "Ukończ: Wybrany krok" });
+    const previousRow = screen.getByRole("link", { name: "Poprzedni krok" }).closest<HTMLElement>("[data-action-id]")!;
+    const focusPrevious = vi.spyOn(previousRow, "focus");
+    trigger.focus();
+    if (operation === "ukończenie") {
+      await user.keyboard("{Enter}");
+    } else {
+      await user.keyboard("{Shift>}{Enter}{/Shift}");
+      const dialog = screen.getByRole("dialog", { name: "Zmień status Działania" });
+      await user.click(within(dialog).getByRole("button", { name: /Anulowane/ }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    }
+
+    await waitFor(() => expect(trigger).not.toBeInTheDocument());
+    await waitFor(() => expect(previousRow).toHaveFocus(), { timeout: 1000 });
+    expect(focusPrevious).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it("kończy Działanie przez ikonę statusu i pozwala je przywrócić", async () => {

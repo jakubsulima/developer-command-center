@@ -1,11 +1,12 @@
+import { t } from "../i18n/language";
 import { actionGroupType, categoryConversionBlocker } from "./actionGroups";
 import { applyReadingChanges } from "./readingProgress";
 import { validateSavedActionView, type SavedActionView } from "./savedActionViews";
 import { isProjectPreset } from "./projectPresets";
 import { validateProjectParent } from "./projectHierarchy";
-import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, CommitmentStatus, FocusEndReason, GoalKind, InboxStatus, KnowledgeKind, KnowledgeRelationMeaning, KnowledgeRelationTarget, LegacyProjectRecord, ProjectPreset, ReadingStatus, RecurringActionTemplate, Visibility, WeeklyReviewSnapshot, WorkItemStatus } from "./types";
+import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, CommitmentStatus, FocusEndReason, GoalKind, InboxStatus, KnowledgeKind, KnowledgeLink, KnowledgeRelationMeaning, KnowledgeRelationTarget, LegacyProjectRecord, ProjectPreset, ReadingStatus, RecurringActionTemplate, Visibility, WeeklyReviewSnapshot, WorkItemStatus } from "./types";
 import { normalizeHttpUrl } from "./http-url";
-import { validateKnowledgeTarget } from "./knowledge";
+import { blocksKnowledgeKindChange, validateKnowledgeTarget } from "./knowledge";
 import { validateReviewOn } from "./blockerReview";
 
 export type InboxTriageIntent =
@@ -304,6 +305,7 @@ export type DomainCommand =
   resourceAuthor?: string | null;
   readingStatus?: ReadingStatus | null;
   goalLinks?: Array<{ id: string; goalId: string }>;
+  removeLinkIds?: string[];
   changedAt: string;
 } | {
   type: "set_ai_execution_status";
@@ -356,8 +358,8 @@ export function validateKnowledgeRelation(knowledgeType: KnowledgeKind, meaning:
   if (meaning === "source" && (knowledgeType !== "note" || !target.targetKnowledgeItemId)) throw new Error("knowledge_source_requires_note_and_material");
 }
 
-function validateExistingKnowledgeRelations(state: AppState, knowledgeId: string, nextType: KnowledgeKind) {
-  for (const link of state.knowledgeLinks.filter((candidate) => candidate.knowledgeItemId === knowledgeId)) {
+function validateExistingKnowledgeRelations(links: KnowledgeLink[], knowledgeId: string, nextType: KnowledgeKind) {
+  for (const link of links.filter((candidate) => candidate.knowledgeItemId === knowledgeId)) {
     validateKnowledgeRelation(nextType, link.meaning, link);
   }
 }
@@ -369,14 +371,14 @@ function initials(title: string) {
 export function executeDomainCommand(state: AppState, command: DomainCommand): AppState {
   if (command.type === "save_project_category") {
     const name = command.name.trim();
-    if (!name || name.length > 100) throw new Error("Nazwa kategorii musi mieć od 1 do 100 znaków.");
-    if (!/^#[0-9a-fA-F]{6}$/.test(command.color)) throw new Error("Wybierz poprawny kolor kategorii.");
-    if ((state.projectCategories ?? []).some((category) => category.id !== command.id && category.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error("Kategoria o tej nazwie już istnieje.");
+    if (!name || name.length > 100) throw new Error(t("Nazwa kategorii musi mieć od 1 do 100 znaków."));
+    if (!/^#[0-9a-fA-F]{6}$/.test(command.color)) throw new Error(t("Wybierz poprawny kolor kategorii."));
+    if ((state.projectCategories ?? []).some((category) => category.id !== command.id && category.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error(t("Kategoria o tej nazwie już istnieje."));
     if (command.defaultPreset !== undefined && !isProjectPreset(command.defaultPreset)) throw new Error("project_preset_invalid");
     return { ...state, projectCategories: [...(state.projectCategories ?? []).filter((category) => category.id !== command.id), { id: command.id, name, color: command.color, defaultPreset: command.defaultPreset }] };
   }
   if (command.type === "delete_project_category") return { ...state, projectCategories: (state.projectCategories ?? []).filter((category) => category.id !== command.id), areas: state.areas.map((area) => ({ ...area, categoryIds: area.categoryIds?.filter((id) => id !== command.id) })) };
-  if ((command.type === "create_area" || command.type === "update_area") && command.categoryIds?.some((id) => !(state.projectCategories ?? []).some((category) => category.id === id))) throw new Error("Wybrana kategoria jest niedostępna.");
+  if ((command.type === "create_area" || command.type === "update_area") && command.categoryIds?.some((id) => !(state.projectCategories ?? []).some((category) => category.id === id))) throw new Error(t("Wybrana kategoria jest niedostępna."));
   if (command.type === "update_recurring_template") {
     const template = state.recurringActionTemplates.find((item) => item.id === command.templateId);
     if (!template) throw new Error("recurring_template_not_found");
@@ -572,7 +574,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       next = executeDomainCommand(next, {
         type: "add_progress", id: command.progressId, goalId: action.goalId, actionId: action.id,
         knowledgeItemId: resultKnowledgeId,
-        kind: "result", content: `Rezultat: ${resultTitle}`, createdAt: command.createdAt
+        kind: "result", content: t("Rezultat: {0}", resultTitle), createdAt: command.createdAt
       });
     }
     return next;
@@ -598,7 +600,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       id: command.id,
       name,
       kind: command.kind,
-      outcomePrompt: command.outcomePrompt?.trim() || "Co chcesz osiągnąć?",
+      outcomePrompt: command.outcomePrompt?.trim() || t("Co chcesz osiągnąć?"),
       criterionPrompt: command.criterionPrompt?.trim() || undefined,
       defaultActions: (command.defaultActions ?? []).map((action) => ({ title: action.title.trim(), detail: action.detail?.trim() })).filter((action) => action.title),
       system: false,
@@ -705,7 +707,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
         goalId: action.goalId,
         actionId: action.id,
         kind: "blocker",
-        content: command.status === "blocked" ? `Zablokowano: ${blocker}` : `Odblokowano. Poprzedni powód: ${action.blocker ?? "brak"}`,
+        content: command.status === "blocked" ? t("Zablokowano: {0}", blocker) : t("Odblokowano. Poprzedni powód: {0}", action.blocker ?? "brak"),
         createdAt: command.changedAt
       }, ...state.progressEntries] : state.progressEntries
     };
@@ -735,7 +737,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
           goalId: action.goalId,
           actionId: action.id,
           kind: "blocker" as const,
-          content: command.restoreStatus === "blocked" ? `Zablokowano: ${restoredBlocker}` : `Odblokowano. Poprzedni powód: ${action.blocker ?? "brak"}`,
+          content: command.restoreStatus === "blocked" ? t("Zablokowano: {0}", restoredBlocker) : t("Odblokowano. Poprzedni powód: {0}", action.blocker ?? "brak"),
           createdAt: command.changedAt
         }, ...state.progressEntries]
       : state.progressEntries;
@@ -761,10 +763,10 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     const views = state.savedActionViews ?? [];
     const id = command.type === "save_action_view" ? command.view.id : command.id;
     const previous = views.find((view) => view.id === id);
-    if ((previous?.version ?? 0) !== command.expectedVersion) throw new Error("Widok zmienił się na innym urządzeniu. Odśwież listę i spróbuj ponownie.");
+    if ((previous?.version ?? 0) !== command.expectedVersion) throw new Error(t("Widok zmienił się na innym urządzeniu. Odśwież listę i spróbuj ponownie."));
     if (command.type === "delete_action_view") return { ...state, savedActionViews: views.filter((view) => view.id !== id) };
     validateSavedActionView(command.view);
-    if (!previous && views.length >= 5) throw new Error("Możesz zapisać maksymalnie 5 widoków.");
+    if (!previous && views.length >= 5) throw new Error(t("Możesz zapisać maksymalnie 5 widoków."));
     return { ...state, savedActionViews: [...views.filter((view) => view.id !== id), { ...command.view, name: command.view.name.trim(), version: command.expectedVersion + 1 }] };
   }
 
@@ -897,7 +899,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
         ...item,
         status: command.status,
         completedAt: completed ? command.changedAt : undefined,
-        error: command.status === "failed" ? command.error?.trim() || "Nieznany błąd wykonania" : undefined
+        error: command.status === "failed" ? command.error?.trim() || t("Nieznany błąd wykonania") : undefined
       } : item)
     };
   }
@@ -936,14 +938,20 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     if (command.expectedVersion !== undefined && command.expectedVersion !== (item.version ?? 1)) throw new Error("knowledge_version_conflict");
     if (command.title !== undefined && !command.title.trim()) throw new Error("knowledge_title_required");
     const nextType = command.kind ?? item.type;
+    const removals = new Set(command.removeLinkIds);
+    if (removals.size) {
+      const allowedRemovals = state.knowledgeLinks.filter((link) => removals.has(link.id) && blocksKnowledgeKindChange(link, item.id, nextType));
+      if (nextType === item.type || allowedRemovals.length !== removals.size) throw new Error("knowledge_link_removal_conflict");
+    }
+    const retainedLinks = removals.size ? state.knowledgeLinks.filter((link) => !removals.has(link.id)) : state.knowledgeLinks;
     const nextFormat = nextType !== "resource" || command.resourceFormat === null ? undefined : command.resourceFormat ?? item.resourceFormat;
     const nextStatus = nextFormat ? command.readingStatus === null ? undefined : command.readingStatus ?? item.readingStatus : nextType === "resource" ? item.readingStatus : undefined;
     const nextAuthor = nextFormat ? command.resourceAuthor === null ? undefined : command.resourceAuthor !== undefined ? command.resourceAuthor.trim() || undefined : item.resourceAuthor : nextType === "resource" ? item.resourceAuthor : undefined;
     if (nextFormat && nextType !== "resource") throw new Error("book_requires_resource");
     if (nextStatus && !["to_read", "reading", "read", "paused", "abandoned"].includes(nextStatus)) throw new Error("reading_status_invalid");
     if (!nextFormat && (command.readingStatus && command.readingStatus !== null || command.resourceAuthor && command.resourceAuthor !== null)) throw new Error("book_fields_require_format");
-    if (nextType !== "resource" && state.knowledgeLinks.some((link) => link.targetKnowledgeItemId === item.id && link.meaning === "source")) throw new Error("knowledge_source_target_must_be_resource");
-    validateExistingKnowledgeRelations(state, item.id, nextType);
+    if (nextType !== "resource" && retainedLinks.some((link) => link.targetKnowledgeItemId === item.id && link.meaning === "source")) throw new Error("knowledge_source_target_must_be_resource");
+    validateExistingKnowledgeRelations(retainedLinks, item.id, nextType);
     const reading = applyReadingChanges({ ...item, type: nextType, resourceFormat: nextFormat }, command);
     const knowledge = state.knowledge.map((candidate) => candidate.id === command.knowledgeId ? {
       ...candidate,
@@ -958,8 +966,8 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       readingStatus: nextFormat ? nextStatus ?? "to_read" : nextStatus,
       updatedAt: command.changedAt
     } : candidate);
-    const knowledgeLinks = command.goalLinks === undefined ? state.knowledgeLinks : [
-      ...state.knowledgeLinks.filter((link) => link.knowledgeItemId !== command.knowledgeId || !link.goalId),
+    const knowledgeLinks = command.goalLinks === undefined ? retainedLinks : [
+      ...retainedLinks.filter((link) => link.knowledgeItemId !== command.knowledgeId || !link.goalId),
       ...command.goalLinks.map((link) => ({
         id: link.id,
         knowledgeItemId: command.knowledgeId,
@@ -1051,7 +1059,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       return { ...state, projects: state.projects.map((item) => item.id === command.entityId ? { ...item, ...visibility } : item) };
     }
     if (!state.knowledge.some((item) => item.id === command.entityId)) throw new Error("knowledge_item_not_found");
-    return { ...state, knowledge: state.knowledge.map((item) => item.id === command.entityId ? { ...item, ...visibility } : item) };
+    return { ...state, knowledge: state.knowledge.map((item) => item.id === command.entityId ? { ...item, ...visibility, version: (item.version ?? 1) + 1 } : item) };
   }
 
   if (command.type === "promote_scratchpad") {
@@ -1240,7 +1248,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
           workItems,
           blocker,
           status: blocker ? "Zagrożony" : "W trakcie",
-          nextStep: next?.title ?? "Zdefiniuj następny fizyczny krok"
+          nextStep: next?.title ?? t("Zdefiniuj następny fizyczny krok")
         };
       })
     };
@@ -1275,7 +1283,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     name: command.title.trim(),
     initials: initials(command.title),
     color: (["violet", "orange", "amber"] as const)[state.projects.length % 3] ?? "violet",
-    technology: command.technology.trim() || "Projekt developerski",
+    technology: command.technology.trim() || t("Projekt developerski"),
     outcome: command.outcome.trim(),
     status: "W trakcie",
     domainStatus: "shaped",

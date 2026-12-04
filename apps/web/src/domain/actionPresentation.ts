@@ -1,3 +1,4 @@
+import { locale, t } from "../i18n/language";
 import { localDateForTimeZone } from "./activity";
 import type { GoalAction, RecurringActionTemplate } from "./types";
 
@@ -12,7 +13,7 @@ export function formatActionDate(value: string, timeZone: string, options: { sty
   const style = options.style ?? "compact";
   const today = options.today ?? localDateForTimeZone(new Date(), timeZone);
   const includeYear = style === "detail" || value.slice(0, 4) !== today.slice(0, 4);
-  return new Intl.DateTimeFormat("pl-PL", {
+  return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: style === "detail" ? "long" : "short",
     year: includeYear ? "numeric" : undefined,
@@ -27,25 +28,25 @@ export function shiftActionDate(value: string, amount: number) {
 }
 
 export function describeActionSchedule(action: Pick<GoalAction, "scheduledFor">, today: string, timeZone: string, style: ActionDateStyle = "compact") {
-  if (!action.scheduledFor) return "Bez terminu";
-  if (action.scheduledFor === today) return "Dzisiaj";
-  if (action.scheduledFor === shiftActionDate(today, 1)) return "Jutro";
+  if (!action.scheduledFor) return t("Bez terminu");
+  if (action.scheduledFor === today) return t("Dzisiaj");
+  if (action.scheduledFor === shiftActionDate(today, 1)) return t("Jutro");
   const formatted = formatActionDate(action.scheduledFor, timeZone, { style, today });
-  return action.scheduledFor < today ? `Zaległe · ${formatted}` : formatted;
+  return action.scheduledFor < today ? t("Zaległe · {0}", formatted) : formatted;
 }
 
 export function describeActionOccurrence(action: Pick<GoalAction, "recurringTemplateId" | "occurrenceDate">) {
   if (!action.recurringTemplateId || !action.occurrenceDate) return undefined;
-  return `wystąpienie rutyny z ${formatActionDate(action.occurrenceDate, "UTC", { style: "detail" })}`;
+  return t("wystąpienie rutyny z {0}", formatActionDate(action.occurrenceDate, "UTC", { style: "detail" }));
 }
 
 export function resolveRoutineTitle(action: Pick<GoalAction, "recurringTemplateId">, templates: readonly Pick<RecurringActionTemplate, "id" | "title">[]) {
   if (!action.recurringTemplateId) return undefined;
   const title = templates.find((template) => template.id === action.recurringTemplateId)?.title.trim();
-  return title ? `Rutyna: ${title}` : "Z Rutyny";
+  return title ? t("Rutyna: {0}", title) : t("Z Rutyny");
 }
 
 export function resolveCompactRoutineTitle(action: Pick<GoalAction, "recurringTemplateId" | "title">, templates: Parameters<typeof resolveRoutineTitle>[1]) {
   const label = resolveRoutineTitle(action, templates);
-  return label === `Rutyna: ${action.title.trim()}` ? "Z Rutyny" : label;
+  return label === t("Rutyna: {0}", action.title.trim()) ? t("Z Rutyny") : label;
 }

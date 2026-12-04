@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { getSupabase } from "../lib/supabase";
 import { workspaceWeekBounds } from "../domain/activity";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
@@ -72,18 +73,19 @@ function runScopedCommand(
   key: string,
   command: Parameters<typeof executeDomainCommand>[1],
   scopes: MutationScope[],
-  persist: () => Promise<void>
+  persist: () => Promise<void>,
+  prepare = (state: AppState) => state
 ) {
   let previous: AppState;
   return coordinator.run({
     key,
     apply: () => {
       previous = getState();
-      const nextState = executeDomainCommand(previous, command);
+      const nextState = executeDomainCommand(prepare(previous), command);
       return {
         nextState,
         rollback: (current) => restoreMutationScopes(current, previous, scopes),
-        reapply: (fresh) => executeDomainCommand(fresh, command)
+        reapply: (fresh) => executeDomainCommand(prepare(fresh), command)
       };
     },
     persist
@@ -238,7 +240,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         localStorage.removeItem(STORAGE_KEY);
       })
       .catch((error: unknown) => {
-        mutationCoordinator.recordError("workspace", error, "Nie udało się zapisać lokalnej przestrzeni pracy.");
+        mutationCoordinator.recordError("workspace", error, t("Nie udało się zapisać lokalnej przestrzeni pracy."));
       });
   }, [localHydrated, localRepository, mode, mutationCoordinator, state]);
 
@@ -252,6 +254,8 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       queryClient.invalidateQueries({ queryKey: ["workspace-action"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["knowledge-item"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["knowledge-related"], refetchType: "active" }),
+      queryClient.invalidateQueries({ queryKey: ["inbox-item"], refetchType: "active" }),
+      queryClient.invalidateQueries({ queryKey: ["inbox-result"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["project-knowledge"], refetchType: "active" })
     ]);
   }, [queryClient]);
@@ -288,7 +292,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           await mutationCoordinator.whenIdle();
           continue;
         }
-        if (!result.data) throw new Error("Nie udało się odczytać przestrzeni pracy.");
+        if (!result.data) throw new Error(t("Nie udało się odczytać przestrzeni pracy."));
         const application = applyRemoteSnapshot(result.data, metadata);
         if (application === "rejected") {
           await mutationCoordinator.whenIdle();
@@ -297,7 +301,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         if (application === "applied") await invalidateActiveWorkspaceQueries();
         return result.data;
       }
-      throw new Error("Odświeżanie kolidowało z trwającym zapisem. Spróbuj ponownie.");
+      throw new Error(t("Odświeżanie kolidowało z trwającym zapisem. Spróbuj ponownie."));
     }, force);
   }, [applyRemoteSnapshot, freshness, identityKey, invalidateActiveWorkspaceQueries, localRepository, mode, mutationCoordinator, refetchWorkspace]);
 
@@ -408,7 +412,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       if (requestId !== latestReviewRequestRef.current || generationRevision !== goalReviewGenerationRef.current || identityRef.current !== requestedIdentity) return;
       setAIGoalReviewFreshness("unknown");
       setAIGoalReviewReadStatus("error");
-      setAIGoalReviewReadError(error instanceof Error ? error.message : "Nie udało się sprawdzić aktualności.");
+      setAIGoalReviewReadError(error instanceof Error ? error.message : t("Nie udało się sprawdzić aktualności."));
       setAIGoalReview((current) => current ? { ...current, stale: true } : current);
     }
   }, [identityKey, localRepository, mode]);
@@ -438,7 +442,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     try {
       await operation();
     } catch (error) {
-      mutationCoordinator.recordError(key, error, "Nie udało się zsynchronizować zmiany.");
+      mutationCoordinator.recordError(key, error, t("Nie udało się zsynchronizować zmiany."));
       if (key === "workspace") AppErrorReporter.report(error, "mutation", { operationType: "workspace" });
       throw error;
     }
@@ -451,7 +455,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     const refreshed = await remoteQuery.refetch();
     if (refreshed.error) throw refreshed.error;
     if (!refreshed.data?.workspaceId) {
-      throw new Error("Użytkownik nie ma przypisanej przestrzeni pracy.");
+      throw new Error(t("Użytkownik nie ma przypisanej przestrzeni pracy."));
     }
 
     const hydrated = migrateLegacyWorkspaceState(refreshed.data);
@@ -528,7 +532,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const current = await ensureWorkspaceState();
       if (identityRef.current !== requestedIdentity) return;
       const workspaceId = current.workspaceId ?? (mode === "demo" ? "demo" : undefined);
-      if (!workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (!workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const repository = mode === "demo" ? localRepository : (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository();
       const saved = await repository.saveAIReviewSettings(workspaceId, validated);
       const activeWorkspaceId = stateRef.current.workspaceId ?? (mode === "demo" ? "demo" : undefined);
@@ -544,7 +548,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const current = await ensureWorkspaceState();
       if (identityRef.current !== requestedIdentity) return;
       const workspaceId = current.workspaceId ?? (mode === "demo" ? "demo" : undefined);
-      if (!workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (!workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const generationRevision = ++goalReviewGenerationRef.current;
       setAIGoalReviewStatus(aiGoalReview ? "refreshing" : "loading");
       setAIGoalReviewError(undefined);
@@ -576,7 +580,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         const activeWorkspaceId = stateRef.current.workspaceId ?? (mode === "demo" ? "demo" : undefined);
         if (identityRef.current !== requestedIdentity || activeWorkspaceId !== workspaceId || generationRevision !== goalReviewGenerationRef.current) return;
         const code = error instanceof AIGoalReviewError ? error.code : (error as { code?: string })?.code ?? "PROVIDER_REJECTED";
-        const message = error instanceof Error ? error.message : "Nie udało się wygenerować Przeglądu AI.";
+        const message = error instanceof Error ? error.message : t("Nie udało się wygenerować Przeglądu AI.");
         setAIGoalReviewError({ code, message });
         setAIGoalReviewStatus("error");
       }
@@ -589,7 +593,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     async requestInboxTriageProposal(inboxItemId, forceRefresh = false) {
       const current = await ensureWorkspaceState();
       const workspaceId = current.workspaceId ?? (mode === "demo" ? "demo" : undefined);
-      if (!workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (!workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const repository = mode === "demo" ? localRepository : (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository();
       return repository.requestInboxTriageProposal(workspaceId, inboxItemId, forceRefresh);
     },
@@ -675,7 +679,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = requestedIdempotencyKey ?? crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = stateRef.current;
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const materialKnowledgeLinks = [...new Set(input.materialKnowledgeIds ?? [])].map((knowledgeItemId) => ({ id: crypto.randomUUID(), knowledgeItemId }));
       const command = { type: "create_action", id, ...input, materialKnowledgeLinks, createdAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `action:${id}`, command, [{ collection: "actions", ids: [id] }, { collection: "knowledgeLinks", ids: materialKnowledgeLinks.map((link) => link.id) }], async () => {
@@ -857,7 +861,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = idempotencyKey ?? crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const command = { type: "add_progress", id, goalId, kind, content, actionId, knowledgeItemId, createdAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `progress:${id}`, command, [{ collection: "progressEntries", ids: [id] }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).addProgressRemote(stateRef.current.workspaceId!, id, goalId, kind, content, actionId, knowledgeItemId), `progress:${id}`);
@@ -882,7 +886,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const command = { type: "create_area", id, name, description, parentProjectId, categoryIds, preset, createdAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `area:${id}`, command, [{ collection: "areas", ids: [id] }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).createAreaRemote(stateRef.current.workspaceId!, id, name, description, parentProjectId, categoryIds, preset), `area:${id}`);
@@ -900,7 +904,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const command = { type: "create_goal_template", id, name, kind, defaultActions, createdAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `goal-template:${id}`, command, [{ collection: "goalTemplates", ids: [id] }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).createGoalTemplateRemote(stateRef.current.workspaceId!, id, name, kind, defaultActions), `goal-template:${id}`);
@@ -917,7 +921,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     async setGoalStatus(goalId, status, reason) {
       const changedAt = new Date().toISOString();
       const progressId = crypto.randomUUID();
-      const progressContent = status === "achieved" ? "Zadanie ukończone po świadomym potwierdzeniu." : status === "abandoned" ? `Zadanie porzucone. Powód: ${reason?.trim()}` : status === "paused" ? "Grupa wstrzymana." : "Grupa wznowiona.";
+      const progressContent = status === "achieved" ? t("Zadanie ukończone po świadomym potwierdzeniu.") : status === "abandoned" ? t("Zadanie porzucone. Powód: {0}", reason?.trim()) : status === "paused" ? t("Grupa wstrzymana.") : t("Grupa wznowiona.");
       const command = { type: "set_goal_status", goalId, status, reason, progressId, progressContent, changedAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `goal:${goalId}`, command, [{ collection: "goals", ids: [goalId] }, { collection: "progressEntries", ids: [progressId] }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).setGoalStatusRemote(goalId, status, reason, progressId, progressContent), `goal:${goalId}`);
@@ -971,7 +975,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         updatedAt: now
       };
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `routine:${id}`, { type: "create_recurring_template", template }, [{ collection: "recurringActionTemplates", ids: [id] }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).createRecurringTemplateRemote(stateRef.current.workspaceId!, template), `routine:${id}`);
       });
@@ -982,7 +986,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const previous = stateRef.current;
       const changedAt = new Date().toISOString();
       const current = previous.recurringActionTemplates.find((item) => item.id === templateId);
-      if (!current) throw new Error("Nie znaleziono serii cyklicznej.");
+      if (!current) throw new Error(t("Nie znaleziono serii cyklicznej."));
       const normalized = {
         ...changes,
         checklist: changes.checklist?.filter(Boolean).map((title) => ({ title: title.trim() }))
@@ -1036,7 +1040,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const referencedIds = [knowledgeItemId, ...(target.targetKnowledgeItemId ? [target.targetKnowledgeItemId] : [])];
       const missingIds = referencedIds.filter((itemId) => !current.knowledge.some((item) => item.id === itemId));
       const hydrated = mode === "demo" || !missingIds.length ? [] : await (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository().loadKnowledgeItems(missingIds);
@@ -1065,7 +1069,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         if (mode === "demo") return;
         const { getSupabase } = await import("../lib/supabase");
         const { error } = await getSupabase().rpc("triage_existing_knowledge", { target_inbox_id: inboxId, target_knowledge_id: knowledgeId, target_goal_id: goalId ?? null, target_project_id: projectId ?? null, target_link_id: command.linkId });
-        if (error) throw new Error("Nie udało się powiązać istniejącego materiału.");
+        if (error) throw new Error(t("Nie udało się powiązać istniejącego materiału."));
       });
     },
     async unlinkKnowledge(linkId) {
@@ -1082,7 +1086,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         ...input, knowledgeId: crypto.randomUUID(), linkId: input.goalId || input.projectId ? crypto.randomUUID() : undefined, projectLinkId: input.goalId && input.projectId ? crypto.randomUUID() : undefined, sourceLinkId: input.sourceBookId ? crypto.randomUUID() : undefined
       };
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const scopes: MutationScope[] = [{ collection: "inbox", ids: [inboxItemId] }];
       if (intent.kind === "goal") scopes.push({ collection: "goals", ids: [intent.goalId] }, { collection: "actions", ids: intent.actionId ? [intent.actionId] : [] }, { collection: "goalCriteria", ids: (intent.criteria ?? []).map((item) => item.id) });
       if (intent.kind === "action") scopes.push({ collection: "actions", ids: [intent.actionId] });
@@ -1095,7 +1099,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = crypto.randomUUID();
       const reference: CreatedProjectReference = { projectId: id, workItemId: `${id}-work-item` };
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const command = {
         type: "create_project",
         id,
@@ -1145,7 +1149,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = crypto.randomUUID();
       const goal = { id, title: input.title.trim(), criterion: input.criterion.trim(), status: "shaped" as const, skills: [input.skill.trim()] };
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       await mutationCoordinator.run({
         key: `learning-goal:${id}`,
         apply: () => {
@@ -1181,8 +1185,8 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       let confirmed: InboxItem | undefined;
       const optimisticItem = { id: optimisticId, kind, content: trimmed, createdAt: new Date().toISOString(), status: "unprocessed" as const };
       const current = await ensureWorkspaceState();
-      if (identityRef.current !== captureIdentity) throw new Error("Sesja zmieniła się podczas zapisu.");
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (identityRef.current !== captureIdentity) throw new Error(t("Sesja zmieniła się podczas zapisu."));
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       await mutationCoordinator.run({
         key: `inbox:${optimisticId}`,
         apply: () => {
@@ -1197,7 +1201,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           if (mode !== "demo") await runRemote(async () => { confirmed = await (await loadRepository()).captureRemote(current.workspaceId!, trimmed, kind, optimisticId); }, `inbox:${optimisticId}`);
         }
       });
-      if (identityRef.current !== captureIdentity) throw new Error("Sesja zmieniła się podczas zapisu.");
+      if (identityRef.current !== captureIdentity) throw new Error(t("Sesja zmieniła się podczas zapisu."));
       const receipt = confirmed ?? stateRef.current.inbox.find((item) => item.id === optimisticId) ?? optimisticItem;
       const next = { ...stateRef.current, inbox: [receipt, ...stateRef.current.inbox.filter((item) => item.id !== optimisticId && item.id !== receipt.id)] };
       stateRef.current = next;
@@ -1207,11 +1211,11 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     async undoCapture(id) {
       const current = await ensureWorkspaceState();
       const item = current.inbox.find((entry) => entry.id === id);
-      if ((item && item.status !== "unprocessed") || (!item && mode === "demo")) throw new Error("Wpis został już zmieniony. Otwórz go w Skrzynce.");
+      if ((item && item.status !== "unprocessed") || (!item && mode === "demo")) throw new Error(t("Wpis został już zmieniony. Otwórz go w Skrzynce."));
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `inbox:${id}`, { type: "set_inbox_status", inboxItemId: id, status: "discarded", changedAt: new Date().toISOString() }, [{ collection: "inbox", ids: [id] }], async () => {
         if (mode !== "demo") {
           const { error } = await getSupabase().rpc("undo_capture", { target_id: id });
-          if (error) throw new Error("Wpis został zmieniony lub cofnięcie się nie udało. Otwórz Skrzynkę.");
+          if (error) throw new Error(t("Wpis został zmieniony lub cofnięcie się nie udało. Otwórz Skrzynkę."));
         }
       });
     },
@@ -1251,7 +1255,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const id = input.idempotencyKey ?? crypto.randomUUID();
       const relations = (input.relations ?? []).map((relation) => ({ ...relation, id: relation.id ?? crypto.randomUUID() }));
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const relationTargetIds = relations.flatMap((relation) => relation.target.targetKnowledgeItemId ? [relation.target.targetKnowledgeItemId] : []);
       const missingTargetIds = [...new Set(relationTargetIds)].filter((targetId) => !current.knowledge.some((item) => item.id === targetId));
       const hydratedTargets = mode === "demo" || !missingTargetIds.length ? [] : await (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository().loadKnowledgeItems(missingTargetIds);
@@ -1283,7 +1287,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     async recordActionResult(actionId: string, result: ActionResultInput) {
       const requestedIdentity = identityKey;
       const current = await ensureWorkspaceState();
-      if (mode !== "demo" && !current.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy.");
+      if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const existingLink = current.knowledgeLinks.find((link) => link.actionId === actionId && link.meaning === "result");
       if (existingLink) return existingLink.knowledgeItemId;
       // Completed Actions may be shown by a detail query while absent from
@@ -1322,7 +1326,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       await runScopedCommand(mutationCoordinator, () => stateRef.current, "saved-action-views", command, [{ collection: "savedActionViews", ids: [view.id] }], async () => {
         if (mode !== "demo") {
           const { error } = await getSupabase().rpc("save_action_view", { target_workspace_id: stateRef.current.workspaceId, target_id: view.id, target_name: view.name, target_filters: view.filters, target_position: view.position, expected_version: expectedVersion });
-          if (error) throw new Error(error.message.includes("limit") ? "Możesz zapisać maksymalnie 5 widoków." : error.message.includes("conflict") ? "Widok zmienił się na innym urządzeniu. Odśwież listę." : "Nie udało się zapisać widoku. Sprawdź dostępność migracji i spróbuj ponownie.");
+          if (error) throw new Error(error.message.includes("limit") ? t("Możesz zapisać maksymalnie 5 widoków.") : error.message.includes("conflict") ? t("Widok zmienił się na innym urządzeniu. Odśwież listę.") : t("Nie udało się zapisać widoku. Sprawdź dostępność migracji i spróbuj ponownie."));
         }
       });
     },
@@ -1331,13 +1335,16 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       await runScopedCommand(mutationCoordinator, () => stateRef.current, "saved-action-views", command, [{ collection: "savedActionViews", ids: [id] }], async () => {
         if (mode !== "demo") {
           const { error } = await getSupabase().rpc("delete_action_view", { target_id: id, expected_version: expectedVersion });
-          if (error) throw new Error("Nie udało się usunąć widoku. Odśwież listę i spróbuj ponownie.");
+          if (error) throw new Error(t("Nie udało się usunąć widoku. Odśwież listę i spróbuj ponownie."));
         }
       });
     },
     async updateKnowledge(knowledgeId, changes, requestedVersion) {
       await hydrateKnowledge([knowledgeId]);
+      const { goalIds, removeLinkIds, ...knowledgeChanges } = changes;
+      const removedIds = new Set(removeLinkIds);
       let expectedVersion = 1;
+      let goalLinks: Array<{ id: string; goalId: string }> | undefined;
       let failed = false;
       await mutationCoordinator.run({
         key: `knowledge:${knowledgeId}`,
@@ -1346,14 +1353,13 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           const previousItem = previous.knowledge.find((item) => item.id === knowledgeId);
           expectedVersion = requestedVersion ?? previousItem?.version ?? 1;
           const changedAt = new Date().toISOString();
-          const goalLinks = changes.goalIds === undefined ? undefined : [...new Set(changes.goalIds)].map((goalId) => ({
-            id: previous.knowledgeLinks.find((link) => link.knowledgeItemId === knowledgeId && link.goalId === goalId)?.id ?? crypto.randomUUID(),
+          goalLinks = goalIds === undefined ? undefined : [...new Set(goalIds)].map((goalId) => ({
+            id: previous.knowledgeLinks.find((link) => link.knowledgeItemId === knowledgeId && link.goalId === goalId && !removedIds.has(link.id))?.id ?? crypto.randomUUID(),
             goalId
           }));
-          const { goalIds: _goalIds, ...knowledgeChanges } = changes;
-          void _goalIds;
-          const linkIds = [...previous.knowledgeLinks.filter((link) => link.knowledgeItemId === knowledgeId && link.goalId).map((link) => link.id), ...(goalLinks ?? []).map((link) => link.id)];
-          const command = { type: "update_knowledge", knowledgeId, expectedVersion, ...knowledgeChanges, goalLinks, changedAt } as const;
+          const previousGoalLinkIds = goalLinks ? previous.knowledgeLinks.filter((link) => link.knowledgeItemId === knowledgeId && link.goalId).map((link) => link.id) : [];
+          const linkIds = [...removedIds, ...previousGoalLinkIds, ...(goalLinks ?? []).map((link) => link.id)];
+          const command = { type: "update_knowledge", knowledgeId, expectedVersion, ...knowledgeChanges, goalLinks, removeLinkIds, changedAt } as const;
           return {
             nextState: executeDomainCommand(previous, command),
             rollback: (current: AppState) => restoreMutationScopes(current, previous, [{ collection: "knowledge", ids: [knowledgeId] }, { collection: "knowledgeLinks", ids: linkIds }]),
@@ -1363,14 +1369,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         persist: async () => {
           if (mode === "demo") return;
           try {
-            const previous = stateRef.current;
-            const { goalIds: _goalIds, ...knowledgeChanges } = changes;
-            const goalLinks = changes.goalIds === undefined ? undefined : [...new Set(changes.goalIds)].map((goalId) => ({
-              id: previous.knowledgeLinks.find((link) => link.knowledgeItemId === knowledgeId && link.goalId === goalId)?.id ?? crypto.randomUUID(),
-              goalId
-            }));
-            void _goalIds;
-            await runRemote(async () => (await loadRepository()).updateKnowledgeRemote(knowledgeId, expectedVersion, knowledgeChanges, goalLinks), `knowledge:${knowledgeId}`);
+            await runRemote(async () => (await loadRepository()).updateKnowledgeRemote(knowledgeId, expectedVersion, knowledgeChanges, goalLinks, removeLinkIds), `knowledge:${knowledgeId}`);
           } catch (error) {
             failed = true;
             throw error;
@@ -1384,11 +1383,12 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       });
     },
     async setVisibility(entityType, entityId, visibility) {
-      await ensureWorkspaceState();
+      const current = entityType === "knowledge" ? await hydrateKnowledge([entityId]) : await ensureWorkspaceState();
+      const item = entityType === "knowledge" ? current.knowledge.find((entry) => entry.id === entityId) : undefined;
       const command = { type: "set_visibility", entityType, entityId, visibility, changedAt: new Date().toISOString() } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `${entityType}:${entityId}:visibility`, command, [{ collection: entityType === "project" ? "projects" : "knowledge", ids: [entityId] }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).setEntityVisibilityRemote(entityId, visibility), `${entityType}:${entityId}:visibility`);
-      });
+      }, (base) => item && !base.knowledge.some((entry) => entry.id === entityId) ? { ...base, knowledge: [...base.knowledge, item] } : base);
     },
     async setAIProposal(aiProposal) {
       await ensureWorkspaceState();
@@ -1482,7 +1482,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       if (mode === "demo") {
         return { format: "developer-command-center/export", version: 1, exportedAt: new Date().toISOString(), mode: "demo", state };
       }
-      if (!state.workspaceId) throw new Error("Brak aktywnej przestrzeni pracy do eksportu.");
+      if (!state.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy do eksportu."));
       const repository = await loadRepository();
       return repository.exportWorkspaceRemote(state.workspaceId);
     },
@@ -1503,14 +1503,14 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
   }), [aiGoalReview, aiGoalReviewCheckedAt, aiGoalReviewError, aiGoalReviewFreshness, aiGoalReviewReadError, aiGoalReviewReadStatus, aiGoalReviewStatus, applyRemoteSnapshot, dataFreshness, ensureWorkspaceState, hydrateKnowledge, identityKey, invalidateActiveWorkspaceQueries, localHydrated, localRepository, mode, mutationCoordinator, queryClient, refreshLatestGoalReview, refreshWorkspace, releaseDueInbox, remoteQuery, resolveActionForMutation, runRemote, state, syncState, user]);
 
   if (mode === "supabase" && remoteQuery.isPending) {
-    return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>Ładowanie przestrzeni pracy…</span></div>;
+    return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{t("Ładowanie przestrzeni pracy…")}</span></div>;
   }
   if (mode === "demo" && !localHydrated) {
-    return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>Ładowanie przestrzeni pracy…</span></div>;
+    return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{t("Ładowanie przestrzeni pracy…")}</span></div>;
   }
   if (mode === "supabase" && remoteQuery.isError && !remoteQuery.data) {
-    const message = remoteQuery.error instanceof Error ? remoteQuery.error.message : "Nie udało się załadować przestrzeni pracy.";
-    return <div className="workspace-error" role="alert"><span className="loading-mark">!</span><h1>Nie udało się otworzyć przestrzeni pracy</h1><p>{message}</p><button className="button button-primary" onClick={() => void refreshWorkspace(true).catch(() => undefined)}>Spróbuj ponownie</button></div>;
+    const message = remoteQuery.error instanceof Error ? remoteQuery.error.message : t("Nie udało się załadować przestrzeni pracy.");
+    return <div className="workspace-error" role="alert"><span className="loading-mark">!</span><h1>{t("Nie udało się otworzyć przestrzeni pracy")}</h1><p>{message}</p><button className="button button-primary" onClick={() => void refreshWorkspace(true).catch(() => undefined)}>{t("Spróbuj ponownie")}</button></div>;
   }
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

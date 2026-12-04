@@ -1,3 +1,4 @@
+import { t } from "../../i18n/language";
 import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,7 @@ export function DialogOverlay({ className, ...props }: React.HTMLAttributes<HTML
 export const DialogContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { onClose?: () => void; showClose?: boolean }>(({ className, children, onClose, showClose = true, ...props }, ref) => (
   <div ref={ref} className={cn("relative w-full max-w-lg rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-2xl", className)} {...props}>
     {children}
-    {showClose && onClose ? <button type="button" className="absolute right-4 top-4 rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" onClick={onClose} aria-label="Zamknij okno"><X className="size-4" /></button> : null}
+    {showClose && onClose ? <button type="button" className="absolute right-4 top-4 rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" onClick={onClose} aria-label={t("Zamknij okno")}><X className="size-4" /></button> : null}
   </div>
 ));
 DialogContent.displayName = "DialogContent";

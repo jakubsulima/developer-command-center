@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { InboxItem, InboxKind } from "../domain/types";
 import { normalizeCapture } from "../domain/capture";
@@ -65,7 +66,7 @@ export function CaptureComposer({ draftKey, id, onSubmit, onClose, onSuccess, cl
     closeGuard.current = () => {
       if (locked.current) return false;
       if (flushDraft()) return true;
-      setError("Zachowaj lub skopiuj treść przed zamknięciem.");
+      setError(t("Zachowaj lub skopiuj treść przed zamknięciem."));
       return false;
     };
     return () => { closeGuard.current = null; };
@@ -75,48 +76,48 @@ export function CaptureComposer({ draftKey, id, onSubmit, onClose, onSuccess, cl
     const normalized = normalizeCapture(draft.value.content);
     const previousAttempt = draft.value.attempted;
     draft.setValue((current) => ({ ...current, attempted: true }));
-    if (!draft.flush()) { draft.setValue((current) => ({ ...current, attempted: previousAttempt })); setError("Nie udało się zachować szkicu. Skopiuj treść lub ponów zapis."); return; }
+    if (!draft.flush()) { draft.setValue((current) => ({ ...current, attempted: previousAttempt })); setError(t("Nie udało się zachować szkicu. Skopiuj treść lub ponów zapis.")); return; }
     locked.current = true;
     setSaving(true); onSavingChange?.(true); setError(""); setSaved(false);
     try {
       const receipt = await onSubmit(normalized.content, normalized.kind, draft.value.commandId);
       receiptRef.current = receipt;
-      completion.remember({ id: receipt?.id ?? draft.value.commandId, url: receipt ? `/knowledge?section=inbox&status=${receipt.status}&item=${receipt.id}` : "/knowledge?section=inbox", message: "Zapisano w Skrzynce." });
+      completion.remember({ id: receipt?.id ?? draft.value.commandId, url: receipt ? `/knowledge?section=inbox&status=${receipt.status}&item=${receipt.id}` : "/knowledge?section=inbox", message: t("Zapisano w Skrzynce.") });
       setSaved(true);
       if (!completion.finish(clearConfirmed)) {
         setCleanupFailed(true);
-        setError("Wpis zapisano, ale szkic pozostał na urządzeniu. Usuń zapisany szkic poniżej.");
+        setError(t("Wpis zapisano, ale szkic pozostał na urządzeniu. Usuń zapisany szkic poniżej."));
       } else onSuccess?.(receipt);
     } catch (caught) {
       if (caught instanceof Error && caught.message.includes("capture_payload_conflict")) {
         draft.setValue((current) => ({ ...current, commandId: crypto.randomUUID(), attempted: false }));
         draft.flush();
-        setError("Ten szkic zmienił się w innym oknie. Twoja treść pozostała w polu — zapisz ją ponownie jako osobny wpis.");
+        setError(t("Ten szkic zmienił się w innym oknie. Twoja treść pozostała w polu — zapisz ją ponownie jako osobny wpis."));
       } else if (!previousAttempt && isOperationRejected(caught)) {
         draft.setValue((current) => ({ ...current, commandId: crypto.randomUUID(), attempted: false }));
         draft.flush();
-        setError("Zapis został odrzucony. Treść pozostała na tym urządzeniu. Spróbuj ponownie lub popraw treść.");
-      } else setError("Nie potwierdzono zapisu. Treść pozostała na tym urządzeniu. Ponów tę samą próbę, aby uniknąć duplikatu.");
+        setError(t("Zapis został odrzucony. Treść pozostała na tym urządzeniu. Spróbuj ponownie lub popraw treść."));
+      } else setError(t("Nie potwierdzono zapisu. Treść pozostała na tym urządzeniu. Ponów tę samą próbę, aby uniknąć duplikatu."));
     } finally { locked.current = false; setSaving(false); onSavingChange?.(false); }
   };
   return <div className={`capture-composer ${compact ? "capture-composer-compact" : ""}`}>
     <CreationBody>
     {header}
-    {incomingConflict ? <p role="alert">Masz dwie różne treści. Nowa treść pozostaje w poprzednim formularzu. <Button type="button" onClick={preserveIncoming}>Zachowaj obie wersje</Button></p> : null}
-    <label className="field-label" htmlFor={id}>Co chcesz zapamiętać lub zrobić?</label>
-    <Textarea id={id} rows={compact ? 3 : 5} placeholder="Zapisz myśl, zadanie albo wklej link…" value={draft.value.content} readOnly={draft.value.attempted || saving || cleanupPending} onChange={(event) => { setSaved(false); draft.setValue((current) => ({ ...current, content: event.target.value })); }} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} aria-invalid={Boolean(error)} aria-describedby={`${id}-feedback`} />
+    {incomingConflict ? <p role="alert">{t("Masz dwie różne treści. Nowa treść pozostaje w poprzednim formularzu.")}{" "}<Button type="button" onClick={preserveIncoming}>{t("Zachowaj obie wersje")}</Button></p> : null}
+    <label className="field-label" htmlFor={id}>{t("Co chcesz zapamiętać lub zrobić?")}</label>
+    <Textarea id={id} rows={compact ? 3 : 5} placeholder={t("Zapisz myśl, zadanie albo wklej link…")} value={draft.value.content} readOnly={draft.value.attempted || saving || cleanupPending} onChange={(event) => { setSaved(false); draft.setValue((current) => ({ ...current, content: event.target.value })); }} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} aria-invalid={Boolean(error)} aria-describedby={`${id}-feedback`} />
     <div id={`${id}-feedback`} aria-live="polite">
-      {draft.restored && !saved ? <small>Przywrócono szkic z tego urządzenia.</small> : null}
-      {draft.status === "error" ? <p role="alert">Nie udało się zachować szkicu na urządzeniu.</p> : null}
+      {draft.restored && !saved ? <small>{t("Przywrócono szkic z tego urządzenia.")}</small> : null}
+      {draft.status === "error" ? <p role="alert">{t("Nie udało się zachować szkicu na urządzeniu.")}</p> : null}
       {error ? <p className="auth-message error" role="alert">{error}</p> : null}
-      {saved ? <p className="auth-message success">Zapisano.</p> : null}
-      {completion.receipt ? <p>Zapis jest potwierdzony. <a href={completion.receipt.url}>Otwórz zapis</a></p> : null}
+      {saved ? <p className="auth-message success">{t("Zapisano.")}</p> : null}
+      {completion.receipt ? <p>{t("Zapis jest potwierdzony.")}{" "}<a href={completion.receipt.url}>{t("Otwórz zapis")}</a></p> : null}
     </div>
     <DraftRecovery alternatives={draft.alternatives} recover={draft.recover} disabled={saving || cleanupPending} />
-    {draft.dirty ? <details className="capture-draft-options"><summary>Opcje szkicu</summary><Button disabled={saving} variant="ghost" onClick={() => void (navigator.clipboard ? navigator.clipboard.writeText(draft.value.content) : Promise.reject(new Error("clipboard_unavailable"))).catch(() => setError("Nie udało się skopiować. Zaznacz tekst w polu."))}>Kopiuj treść</Button>{!draft.value.attempted ? <Button disabled={saving || cleanupPending} variant="ghost" onClick={() => { if (draft.clear(newDraft())) setError(""); }}>Odrzuć szkic</Button> : null}</details> : null}
+    {draft.dirty ? <details className="capture-draft-options"><summary>{t("Opcje szkicu")}</summary><Button disabled={saving} variant="ghost" onClick={() => void (navigator.clipboard ? navigator.clipboard.writeText(draft.value.content) : Promise.reject(new Error("clipboard_unavailable"))).catch(() => setError(t("Nie udało się skopiować. Zaznacz tekst w polu.")))}>{t("Kopiuj treść")}</Button>{!draft.value.attempted ? <Button disabled={saving || cleanupPending} variant="ghost" onClick={() => { if (draft.clear(newDraft())) setError(""); }}>{t("Odrzuć szkic")}</Button> : null}</details> : null}
     </CreationBody><CreationFooter><div className="capture-composer-actions">
-      {onClose ? <Button type="button" disabled={saving} onClick={() => { if (draft.flush()) onClose(); else setError("Zachowaj lub skopiuj treść przed zamknięciem."); }}>Zamknij</Button> : null}
-      {cleanupPending ? <Button onClick={() => { if (completion.finish(clearConfirmed)) { setCleanupFailed(false); setError(""); onSuccess?.(receiptRef.current); } }}>Usuń zapisany szkic</Button> : <Button type="button" variant="primary" loading={saving} disabled={!draft.value.content.trim()} onClick={() => void submit()}>{draft.value.attempted ? "Ponów zapis" : "Zapisz"}</Button>}
+      {onClose ? <Button type="button" disabled={saving} onClick={() => { if (draft.flush()) onClose(); else setError(t("Zachowaj lub skopiuj treść przed zamknięciem.")); }}>{t("Zamknij")}</Button> : null}
+      {cleanupPending ? <Button onClick={() => { if (completion.finish(clearConfirmed)) { setCleanupFailed(false); setError(""); onSuccess?.(receiptRef.current); } }}>{t("Usuń zapisany szkic")}</Button> : <Button type="button" variant="primary" loading={saving} disabled={!draft.value.content.trim()} onClick={() => void submit()}>{draft.value.attempted ? t("Ponów zapis") : t("Zapisz")}</Button>}
     </div></CreationFooter>
 
   </div>;

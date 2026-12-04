@@ -1,18 +1,22 @@
+import { t } from "../i18n/language";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
+import { runtimeConfig } from "../lib/runtime";
 import { getSupabase } from "../lib/supabase";
 import { AuthContext, demoUser, type AuthContextValue, type CurrentUser } from "./auth-context";
 import { clearPersistentDrafts, clearUnscopedPrivateBrowserState } from "./private-browser-state";
 import { markStartupPhase, recordStartupTiming } from "../lib/startupMetrics";
 import { clearFirstFlowSnapshot } from "../lib/firstFlow";
 
+const demoSessionKey = "command-center-demo-session";
+
 function mapUser(user: User): CurrentUser {
   const fullName = typeof user.user_metadata.full_name === "string" ? user.user_metadata.full_name.trim() : "";
   return {
     id: user.id,
     email: user.email ?? "",
-    name: fullName || user.email?.split("@")[0] || "Użytkownik"
+    name: fullName || user.email?.split("@")[0] || t("Użytkownik")
   };
 }
 
@@ -20,7 +24,10 @@ export default function SupabaseAuthProvider({ children }: { children: ReactNode
   const queryClient = useQueryClient();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [demoOverride, setDemoOverride] = useState(false);
+  const [demoOverride, setDemoOverride] = useState(() => {
+    try { return runtimeConfig.demoEnabled && sessionStorage.getItem(demoSessionKey) === "active"; }
+    catch { return false; }
+  });
 
   useEffect(() => {
     const client = getSupabase();
@@ -77,6 +84,7 @@ export default function SupabaseAuthProvider({ children }: { children: ReactNode
       if (demoOverride) {
         clearUnscopedPrivateBrowserState();
         clearPersistentDrafts();
+        try { sessionStorage.removeItem(demoSessionKey); } catch { /* Optional tab preference. */ }
         setDemoOverride(false);
         return;
       }
@@ -92,6 +100,7 @@ export default function SupabaseAuthProvider({ children }: { children: ReactNode
     continueInDemo() {
       // AuthPage decides whether this capability is exposed. Keeping the
       // context action deterministic also makes embedded clients predictable.
+      try { sessionStorage.setItem(demoSessionKey, "active"); } catch { /* Demo still works in memory. */ }
       setDemoOverride(true);
     }
   }), [demoOverride, loading, queryClient, user]);

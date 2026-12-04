@@ -193,8 +193,8 @@
   .app-shell .list-pagination { margin-top: var(--space-5); }
   .app-shell .list-end { margin: var(--space-5) 0 0; }
   :root .app-shell.focus-detail .main-content { padding: var(--space-6) var(--desktop-gutter) 48px; }
-  .app-shell.focus-detail :is(.knowledge-detail-head, .goal-overview) { margin-bottom: var(--space-5); }
-  .app-shell.focus-detail :is(.action-detail-layout, .goal-detail-grid, .goal-detail-body, .detail-main, .detail-aside) { gap: var(--space-5); }
+  .app-shell.focus-detail .goal-overview { margin-bottom: var(--space-5); }
+  .app-shell.focus-detail :is(.goal-detail-grid, .goal-detail-body, .detail-main, .detail-aside) { gap: var(--space-5); }
   .actions-toolbar .saved-action-views { margin-left: auto; }
   .actions-collection .actions-list-columns { margin-bottom: var(--space-4); }
   .actions-collection .actions-groups { gap: var(--space-5); }

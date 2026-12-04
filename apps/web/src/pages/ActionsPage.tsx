@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useAuth } from "../auth/useAuth";
 import { ActionFilterControl } from "../components/ActionFilterControl";
 import { SavedActionViews } from "../components/SavedActionViews";
@@ -21,7 +22,7 @@ import { Badge, Button, EmptyState, ListSkeleton, Panel } from "../components/ui
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { actionListViewLabels, matchesActionListFilter, type ActionListFilter, type ActionListView } from "../domain/actionsList";
-import { actionStatusLabels, polishCount } from "../domain/labels";
+import { actionStatusLabels, formatCount } from "../domain/labels";
 import { resolveActionContext } from "../domain/actionContext";
 import { locationAddress } from "../domain/navigation";
 import { localDateForTimeZone } from "../domain/activity";
@@ -41,10 +42,10 @@ type ActionStatusView = typeof actionStatusViews[number];
 type ActionScheduleView = typeof actionScheduleViews[number];
 
 const actionScheduleViewLabels: Record<ActionScheduleView, string> = {
-  open: "Wszystkie",
-  today: "Na dziś lub przypięte",
-  overdue: "Zaległe",
-  unscheduled: "Bez terminu",
+  open: t("Wszystkie"),
+  today: t("Na dziś lub przypięte"),
+  overdue: t("Zaległe"),
+  unscheduled: t("Bez terminu"),
 };
 
 function isActionScheduleView(view: ActionListView): view is ActionScheduleView {
@@ -80,30 +81,30 @@ function restoreActionParams(params: URLSearchParams, key: string) {
 }
 
 function filterLabel(value: string, kind: "project" | "goal", state: ReturnType<typeof useStore>["state"]) {
-  if (kind === "project") return state.areas.find((area) => area.id === value)?.name ?? "Nieaktualny Projekt";
-  return state.goals.find((goal) => goal.id === value)?.title ?? "Nieaktualna grupa";
+  if (kind === "project") return state.areas.find((area) => area.id === value)?.name ?? t("Nieaktualny Projekt");
+  return state.goals.find((goal) => goal.id === value)?.title ?? t("Nieaktualna grupa");
 }
 
 function compactContextLabel(context: ReturnType<typeof resolveActionContext>) {
-  if (context.kind === "goal") return context.name ? `Grupa: ${context.name}` : "Grupa działań";
-  if (context.kind === "project") return context.name ? `Projekt: ${context.name}` : "Projekt";
-  if (context.kind === "missing-project") return "Projekt niedostępny";
-  return "Samodzielne działanie";
+  if (context.kind === "goal") return context.name ? t("Grupa: {0}", context.name) : t("Grupa działań");
+  if (context.kind === "project") return context.name ? t("Projekt: {0}", context.name) : t("Projekt");
+  if (context.kind === "missing-project") return t("Projekt niedostępny");
+  return t("Samodzielne działanie");
 }
 
 function resultCountLabel(count: number, view: ActionListView) {
-  if (view === "open") return polishCount(count, "otwarte działanie", "otwarte działania", "otwartych działań");
-  if (view === "ready") return polishCount(count, "działanie do zrobienia", "działania do zrobienia", "działań do zrobienia");
-  if (view === "in_progress") return polishCount(count, "działanie w toku", "działania w toku", "działań w toku");
-  if (view === "testing") return polishCount(count, "testowane działanie", "testowane działania", "testowanych działań");
-  if (view === "today") return polishCount(count, "działanie na dziś", "działania na dziś", "działań na dziś");
-  if (view === "overdue") return polishCount(count, "zaległe działanie", "zaległe działania", "zaległych działań");
-  if (view === "unscheduled") return polishCount(count, "działanie bez terminu", "działania bez terminu", "działań bez terminu");
-  if (view === "blocked") return polishCount(count, "zablokowane działanie", "zablokowane działania", "zablokowanych działań");
-  if (view === "waiting") return polishCount(count, "blokada do sprawdzenia", "blokady do sprawdzenia", "blokad do sprawdzenia");
-  if (view === "completed") return polishCount(count, "ukończone działanie", "ukończone działania", "ukończonych działań");
-  if (view === "cancelled") return polishCount(count, "anulowane działanie", "anulowane działania", "anulowanych działań");
-  return polishCount(count, "pominięte działanie", "pominięte działania", "pominiętych działań");
+  if (view === "open") return formatCount(count, t("otwarte działanie"), t("otwarte działania"), t("otwartych działań"));
+  if (view === "ready") return formatCount(count, t("działanie do zrobienia"), t("działania do zrobienia"), t("działań do zrobienia"));
+  if (view === "in_progress") return formatCount(count, t("działanie w toku"), t("działania w toku"), t("działań w toku"));
+  if (view === "testing") return formatCount(count, t("testowane działanie"), t("testowane działania"), t("testowanych działań"));
+  if (view === "today") return formatCount(count, t("działanie na dziś"), t("działania na dziś"), t("działań na dziś"));
+  if (view === "overdue") return formatCount(count, t("zaległe działanie"), t("zaległe działania"), t("zaległych działań"));
+  if (view === "unscheduled") return formatCount(count, t("działanie bez terminu"), t("działania bez terminu"), t("działań bez terminu"));
+  if (view === "blocked") return formatCount(count, t("zablokowane działanie"), t("zablokowane działania"), t("zablokowanych działań"));
+  if (view === "waiting") return formatCount(count, t("blokada do sprawdzenia"), t("blokady do sprawdzenia"), t("blokad do sprawdzenia"));
+  if (view === "completed") return formatCount(count, t("ukończone działanie"), t("ukończone działania"), t("ukończonych działań"));
+  if (view === "cancelled") return formatCount(count, t("anulowane działanie"), t("anulowane działania"), t("anulowanych działań"));
+  return formatCount(count, t("pominięte działanie"), t("pominięte działania"), t("pominiętych działań"));
 }
 
 type ActionsGroup = { key: string; label?: string; items: GoalAction[] };
@@ -118,11 +119,11 @@ function canSkipOverdueOccurrence(action: GoalAction, today: string) {
 function groupOpenActions(items: GoalAction[], view: ActionListView, today: string): ActionsGroup[] {
   if (view !== "open") return [{ key: view, items }];
   const groups = [
-    { key: "overdue", label: "Zaległe", items: items.filter((action) => Boolean(action.scheduledFor && action.scheduledFor < today)) },
-    { key: "today", label: "Dzisiaj", items: items.filter((action) => action.scheduledFor === today) },
-    { key: "pinned", label: "Przypięte do Startu", items: items.filter((action) => !action.scheduledFor && action.pinnedToToday) },
-    { key: "upcoming", label: "Nadchodzące", items: items.filter((action) => Boolean(action.scheduledFor && action.scheduledFor > today)) },
-    { key: "unscheduled", label: "Bez terminu", items: items.filter((action) => !action.scheduledFor && !action.pinnedToToday) },
+    { key: "overdue", label: t("Zaległe"), items: items.filter((action) => Boolean(action.scheduledFor && action.scheduledFor < today)) },
+    { key: "today", label: t("Dzisiaj"), items: items.filter((action) => action.scheduledFor === today) },
+    { key: "pinned", label: t("Przypięte do Startu"), items: items.filter((action) => !action.scheduledFor && action.pinnedToToday) },
+    { key: "upcoming", label: t("Nadchodzące"), items: items.filter((action) => Boolean(action.scheduledFor && action.scheduledFor > today)) },
+    { key: "unscheduled", label: t("Bez terminu"), items: items.filter((action) => !action.scheduledFor && !action.pinnedToToday) },
   ];
   return groups.filter((group) => group.items.length > 0);
 }
@@ -156,8 +157,7 @@ export function ActionsPage() {
   const mutation = useKeyedMutation();
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
-  const [focusRequestId, setFocusRequestId] = useState<string>();
-  const [focusEmpty, setFocusEmpty] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ actionId: string; reveal?: boolean }>();
   const [selection, setSelection] = useState<OverdueSelection>();
   const [overdueDialog, setOverdueDialog] = useState<OverdueDialog>();
   const [savingOverdue, setSavingOverdue] = useState(false);
@@ -165,7 +165,7 @@ export function ActionsPage() {
   const selectionToggleRef = useRef<HTMLButtonElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const previewTriggerRef = useRef<HTMLElement | null>(null);
-  const focusAfterMutation = useRef<{ actionId: string; index: number } | undefined>(undefined);
+  const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
   const { view, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
   const [filterDraft, setFilterDraft] = useState<{ baseQuery: string; params: URLSearchParams }>();
   const query = params.toString();
@@ -193,6 +193,7 @@ export function ActionsPage() {
   const hasFilters = filterCount > 0;
   const listView = view === "open" ? scheduleView : view;
   const groupedItems = groupOpenActions(items, scheduleView === "today" ? listView : view, today);
+  const orderedItems = groupedItems.flatMap((group) => group.items);
   const overdueItems = scheduleView === "overdue" ? items.filter(isOpenAction) : [];
   const activeSelection = selection?.scope === selectionScope ? selection : undefined;
   const selectedItems = overdueItems.filter((action) => action.status !== "blocked" && activeSelection?.ids.has(action.id));
@@ -216,8 +217,7 @@ export function ActionsPage() {
 
   useEffect(() => {
     if (!highlightId) return;
-    setFocusRequestId(highlightId);
-    setFocusEmpty(false);
+    setFocusRequest({ actionId: highlightId, reveal: true });
   }, [highlightId]);
 
   useEffect(() => {
@@ -227,31 +227,32 @@ export function ActionsPage() {
 
   useEffect(() => {
     const pending = focusAfterMutation.current;
-    if (pending && !statusTarget?.menu && !items.some((item) => item.id === pending.actionId)) {
+    if (!pending || statusTarget) return;
+    if (pending.scope !== selectionScope) {
       focusAfterMutation.current = undefined;
-      const nextIndex = Math.min(pending.index, items.length - 1);
-      if (items[nextIndex]) {
-        setFocusRequestId(items[nextIndex].id);
-        setFocusEmpty(false);
-      } else {
-        setFocusRequestId(undefined);
-        setFocusEmpty(true);
-      }
-    }
-    const node = focusRequestId ? rowRefs.current.get(focusRequestId) : undefined;
-    if (node) {
-      setFocusRequestId(undefined);
-      requestAnimationFrame(() => { node.focus(); node.scrollIntoView?.({ block: "nearest" }); });
       return;
     }
-    if (focusEmpty && !items.length) {
-      const empty = document.querySelector<HTMLElement>("[data-actions-empty]");
-      if (empty) {
-        setFocusEmpty(false);
-        requestAnimationFrame(() => empty.focus());
-      }
+    if (orderedItems.some((item) => item.id === pending.actionId)) {
+      if (!mutation.isBusy(pending.mutationKey)) focusAfterMutation.current = undefined;
+      return;
     }
-  }, [focusEmpty, focusRequestId, items, statusTarget?.menu]);
+    focusAfterMutation.current = undefined;
+    if (document.activeElement !== document.body) return;
+    const neighbor = pending.neighborIds.map((id) => rowRefs.current.get(id)).find(Boolean);
+    const target = neighbor ?? document.querySelector<HTMLElement>("[data-actions-empty]");
+    target?.focus({ preventScroll: true });
+  }, [mutation, orderedItems, selectionScope, statusTarget]);
+
+  useEffect(() => {
+    const row = focusRequest && rowRefs.current.get(focusRequest.actionId);
+    if (!row) return;
+    setFocusRequest(undefined);
+    requestAnimationFrame(() => {
+      if (!row.isConnected) return;
+      row.focus({ preventScroll: true });
+      if (focusRequest.reveal) row.scrollIntoView?.({ block: "nearest" });
+    });
+  }, [focusRequest, orderedItems]);
 
   const applyFilters = (next: URLSearchParams) => {
     try {
@@ -297,42 +298,49 @@ export function ActionsPage() {
   };
 
   const refreshActions = () => queryClient.invalidateQueries({ queryKey: ["workspace-page", "actions"] });
-  const rememberFocus = (action: GoalAction) => {
-    focusAfterMutation.current = { actionId: action.id, index: Math.max(0, items.findIndex((item) => item.id === action.id)) };
+  const rememberFocus = (action: GoalAction, mutationKey: string) => {
+    const index = orderedItems.findIndex((item) => item.id === action.id);
+    if (index < 0) return;
+    const neighborIds = [orderedItems[index + 1], orderedItems[index - 1]].flatMap((neighbor) => neighbor ? [neighbor.id] : []);
+    focusAfterMutation.current = { actionId: action.id, neighborIds, scope: selectionScope, mutationKey };
   };
 
   const changeActionStatus = async (action: GoalAction, status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => {
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
-    rememberFocus(action);
-    return mutation.run(`actions-status:${action.id}`, async () => {
+    const key = `actions-status:${action.id}`;
+    return mutation.run(key, async () => {
+      rememberFocus(action, key);
       await setActionStatus(action.id, status, blocker, action.version, reviewOn);
       await refreshActions();
-      notifyActionStatus({ status, message: `Status zmieniono na „${actionStatusLabels[status]}”.`, undo: async () => {
+      notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: async () => {
         await setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null);
         await refreshActions();
-        setFocusRequestId(action.id);
+        setFocusRequest({ actionId: action.id });
       }});
     });
   };
   const completeAction = (action: GoalAction) => {
-    rememberFocus(action);
     const key = `actions-status:${action.id}`;
-    return mutation.run(key, () => completeActionWithUndo({
-      action,
-      setActionStatus,
-      undoActionCompletion,
-      notifyActionStatus,
-      hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
-      onAddResult: () => setResultActionId(action.id),
-    }));
+    return mutation.run(key, () => {
+      rememberFocus(action, key);
+      return completeActionWithUndo({
+        action,
+        setActionStatus,
+        undoActionCompletion,
+        notifyActionStatus,
+        hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
+        onAddResult: () => setResultActionId(action.id),
+      });
+    });
   };
 
   const changePin = async (action: GoalAction, trigger: HTMLButtonElement) => {
     const restoreFocus = document.activeElement === trigger;
     const pinned = !action.pinnedToToday;
     const staysInList = matchesActionListFilter(state, { ...action, pinnedToToday: pinned }, actionFilter);
-    await mutation.run(`actions-pin:${action.id}`, async () => {
-      if (!staysInList) rememberFocus(action);
+    const key = `actions-pin:${action.id}`;
+    await mutation.run(key, async () => {
+      if (!staysInList) rememberFocus(action, key);
       await setStartPinWithUndo(action, pinned, async (...args) => {
         try {
           await updateAction(...args);
@@ -397,10 +405,10 @@ export function ActionsPage() {
           notifyActionStatus({
             status: "skipped",
             event: "saved",
-            message: `Pominięto ${polishCount(succeeded.size, "wystąpienie rutyny", "wystąpienia rutyn", "wystąpień rutyn")}.`,
+            message: t("Pominięto {0}.", formatCount(succeeded.size, t("wystąpienie rutyny"), t("wystąpienia rutyn"), t("wystąpień rutyn"))),
           });
         } else {
-          notifySuccess(`Zmieniono termin dla ${polishCount(succeeded.size, "działania", "działań", "działań")}.`);
+          notifySuccess(t("Zmieniono termin dla {0}.", formatCount(succeeded.size, t("działania"), t("działań"), t("działań"))));
         }
         setOverdueDialog((current) => current === dialog ? undefined : current);
         requestAnimationFrame(() => {
@@ -416,35 +424,35 @@ export function ActionsPage() {
 
   const retry = () => void actionsPage.refetch();
   const listAddress = locationAddress(location);
-  const rowNavigation = { breadcrumbs: [{ label: "Działania", to: listAddress }], returnTo: listAddress, returnLabel: "Wszystkie Działania" };
+  const rowNavigation = { breadcrumbs: [{ label: t("Działania"), to: listAddress }], returnTo: listAddress, returnLabel: t("Wszystkie Działania") };
 
   return (
-    <AppShell addAction={{ label: "Dodaj Działanie", shortLabel: "Działanie", ariaLabel: "Dodaj nowe Działanie", quickAdd: { mode: "action", pinnedToToday: false, draftKey: "actions-list" } }}>
-      <PageHeading title="Działania" className="actions-page-heading" />
-      <section className="actions-toolbar" aria-label="Filtry Działań">
+    <AppShell addAction={{ label: t("Dodaj Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj nowe Działanie"), quickAdd: { mode: "action", pinnedToToday: false, draftKey: "actions-list" } }}>
+      <PageHeading title={t("Działania")} className="actions-page-heading" />
+      <section className="actions-toolbar" aria-label={t("Filtry Działań")}>
         <div className="actions-toolbar-topline">
-          <div className="actions-view-tabs" role="group" aria-label="Szybkie widoki Działań">
+          <div className="actions-view-tabs" role="group" aria-label={t("Szybkie widoki Działań")}>
             {actionQuickViews.map((option) => (
               <button key={option} type="button" aria-pressed={scheduleView === option} onClick={() => setScheduleView(option)}>
-                {option === "open" && statusView === "open" ? "Otwarte" : actionScheduleViewLabels[option]}
+                {option === "open" && statusView === "open" ? t("Otwarte") : actionScheduleViewLabels[option]}
               </button>
             ))}
           </div>
           <SavedActionViews params={params} onApply={applyFilters} />
-          <ActionFilterControl inline label="Filtry" ariaLabel={hasFilters ? `Filtry Działań, aktywne: ${filterCount}` : "Filtry Działań"} active={hasFilters} count={filterCount} open={Boolean(draft)}
+          <ActionFilterControl inline label={t("Filtry")} ariaLabel={hasFilters ? t("Filtry Działań, aktywne: {0}", filterCount) : t("Filtry Działań")} active={hasFilters} count={filterCount} open={Boolean(draft)}
             onOpenChange={(open) => setFilterDraft(open ? { baseQuery: query, params } : undefined)}
             footer={<>
-              <Button variant="ghost" disabled={!draftSelection.count} onClick={() => updateDraft(clearFilterParams)}>Wyczyść filtry</Button>
-              <Button variant="primary" onClick={() => { if (draft && draft.toString() !== query) applyFilters(draft); setFilterDraft(undefined); }}>Gotowe</Button>
+              <Button variant="ghost" disabled={!draftSelection.count} onClick={() => updateDraft(clearFilterParams)}>{t("Wyczyść filtry")}</Button>
+              <Button variant="primary" onClick={() => { if (draft && draft.toString() !== query) applyFilters(draft); setFilterDraft(undefined); }}>{t("Gotowe")}</Button>
             </>}>
             <label className="actions-filter-field">
               <span>Status</span>
-              <select aria-label="Status Działań" value={draftSelection.status} onChange={(event) => setStatusView(event.target.value as ActionStatusView)}>
+              <select aria-label={t("Status Działań")} value={draftSelection.status} onChange={(event) => setStatusView(event.target.value as ActionStatusView)}>
                 {actionStatusViews.map((option) => <option key={option} value={option}>{actionListViewLabels[option]}</option>)}
               </select>
             </label>
-            <div className="action-filter-group" role="group" aria-label="Termin Działań">
-              <h3>Termin i przypięcie do Startu</h3>
+            <div className="action-filter-group" role="group" aria-label={t("Termin Działań")}>
+              <h3>{t("Termin i przypięcie do Startu")}</h3>
               <div className="action-filter-options">
                 {actionScheduleViews.map((option) => <button key={option} className="action-filter-option" type="button" aria-pressed={draftSelection.date === option} onClick={() => updateDraft((next) => setScheduleParam(next, option))}>
                   <span className="action-filter-option-icon" aria-hidden="true">{draftSelection.date === option ? <Check /> : null}</span>
@@ -453,17 +461,17 @@ export function ActionsPage() {
               </div>
             </div>
             <div className="actions-filter-context">
-              <label className="actions-filter-field"><span>Projekt</span><select aria-label="Filtr Projektu" value={draftSelection.projectId ?? ""} onChange={(event) => setContextFilter("project", event.target.value)}>
-                <option value="">Wszystkie projekty</option>{state.areas.filter((area) => area.visibility === "active").map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
+              <label className="actions-filter-field"><span>{t("Projekt")}</span><select aria-label={t("Filtr Projektu")} value={draftSelection.projectId ?? ""} onChange={(event) => setContextFilter("project", event.target.value)}>
+                <option value="">{t("Wszystkie projekty")}</option>{state.areas.filter((area) => area.visibility === "active").map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
               </select></label>
-              <label className="actions-filter-field"><span>Grupa działań</span><select aria-label="Filtr grupy" value={draftSelection.goalId ?? ""} onChange={(event) => setContextFilter("goal", event.target.value)}>
-                <option value="">Wszystkie grupy</option>{state.goals.filter((goal) => goal.visibility === "active").map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
+              <label className="actions-filter-field"><span>{t("Grupa działań")}</span><select aria-label={t("Filtr grupy")} value={draftSelection.goalId ?? ""} onChange={(event) => setContextFilter("goal", event.target.value)}>
+                <option value="">{t("Wszystkie grupy")}</option>{state.goals.filter((goal) => goal.visibility === "active").map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
               </select></label>
             </div>
           </ActionFilterControl>
         </div>
-        {hasFilters ? <div className="actions-active-filters" aria-label="Aktywne filtry"><Filter />{view !== "open" ? <Badge>{actionListViewLabels[view]}</Badge> : null}{scheduleView !== "open" && scheduleView !== view ? <Badge>{actionScheduleViewLabels[scheduleView]}</Badge> : null}{projectId ? <Badge>{filterLabel(projectId, "project", state)}</Badge> : null}{goalId ? <Badge>{filterLabel(goalId, "goal", state)}</Badge> : null}<Button variant="ghost" onClick={clearFilters}><X />Wyczyść filtry</Button></div> : null}
-        <div className="actions-results-summary" aria-live="polite"><span>{resultCountLabel(items.length, listView)}</span>{projectId && goalId ? <small>Projekt i grupa muszą pasować jednocześnie.</small> : null}</div>
+        {hasFilters ? <div className="actions-active-filters" aria-label={t("Aktywne filtry")}><Filter />{view !== "open" ? <Badge>{actionListViewLabels[view]}</Badge> : null}{scheduleView !== "open" && scheduleView !== view ? <Badge>{actionScheduleViewLabels[scheduleView]}</Badge> : null}{projectId ? <Badge>{filterLabel(projectId, "project", state)}</Badge> : null}{goalId ? <Badge>{filterLabel(goalId, "goal", state)}</Badge> : null}<Button variant="ghost" onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button></div> : null}
+        <div className="actions-results-summary" aria-live="polite"><span>{resultCountLabel(items.length, listView)}</span>{projectId && goalId ? <small>{t("Projekt i grupa muszą pasować jednocześnie.")}</small> : null}</div>
       </section>
 
       <div className={`actions-workspace${previewAction ? " has-preview" : ""}${activeSelection ? " actions-selecting" : ""}`} onKeyDown={(event) => {
@@ -473,20 +481,20 @@ export function ActionsPage() {
         }
       }}>
       <div className="actions-collection">
-      {overdueItems.length || savingOverdue ? <div className="actions-overdue-toolbar" role="group" aria-label="Operacje na zaległych działaniach">
-        <button className="button button-ghost" ref={selectionToggleRef} type="button" aria-pressed={Boolean(activeSelection)} disabled={savingOverdue} onClick={toggleSelection}>Zaznacz działania</button>
+      {overdueItems.length || savingOverdue ? <div className="actions-overdue-toolbar" role="group" aria-label={t("Operacje na zaległych działaniach")}>
+        <button className="button button-ghost" ref={selectionToggleRef} type="button" aria-pressed={Boolean(activeSelection)} disabled={savingOverdue} onClick={toggleSelection}>{t("Zaznacz działania")}</button>
         {activeSelection ? <>
-          <span className="actions-selection-count" aria-live="polite">Zaznaczono {selectedItems.length}</span>
-          <Button type="button" disabled={savingOverdue || !selectedItems.length || selectedItemsBusy} onClick={() => openOverdueDialog("reschedule")}><CalendarDays aria-hidden="true" />Zmień termin</Button>
-          {selectedOccurrences.length ? <Button type="button" disabled={savingOverdue || selectedItemsBusy} onClick={() => openOverdueDialog("skip")}><SkipForward aria-hidden="true" />Pomiń wystąpienia</Button> : null}
-          {overdueItems.some((action) => action.status === "blocked") ? <small className="actions-selection-help">Działania z blokadą można zaznaczyć po odblokowaniu.</small> : null}
+          <span className="actions-selection-count" aria-live="polite">{t("Zaznaczono")}{" "}{selectedItems.length}</span>
+          <Button type="button" disabled={savingOverdue || !selectedItems.length || selectedItemsBusy} onClick={() => openOverdueDialog("reschedule")}><CalendarDays aria-hidden="true" />{t("Zmień termin")}</Button>
+          {selectedOccurrences.length ? <Button type="button" disabled={savingOverdue || selectedItemsBusy} onClick={() => openOverdueDialog("skip")}><SkipForward aria-hidden="true" />{t("Pomiń wystąpienia")}</Button> : null}
+          {overdueItems.some((action) => action.status === "blocked") ? <small className="actions-selection-help">{t("Działania z blokadą można zaznaczyć po odblokowaniu.")}</small> : null}
         </> : null}
       </div> : null}
-      {items.length ? <>{!desktop && <ActionStatusHoldHint />}<div className="actions-list-columns" aria-hidden="true"><span /><span>Działanie</span><span>Projekt / Grupa działań</span><span>Termin</span></div></> : null}
-      {loading || actionsPage.isPending ? <ListSkeleton rows={5} label="Ładowanie Działań" /> : null}
-      {actionsPage.isError ? <Panel className="actions-error" role="alert"><RefreshCw /><div><strong>Nie udało się pobrać Działań.</strong><p>Spróbuj ponownie; bieżące filtry pozostaną zachowane.</p></div><Button onClick={retry}>Spróbuj ponownie</Button></Panel> : null}
-      {!actionsPage.isPending && !actionsPage.isError && items.length === 0 ? <div data-actions-empty tabIndex={-1}><EmptyState icon={<ListTodo />} title={view === "waiting" ? "Nic nie wymaga dziś sprawdzenia" : listView === "overdue" ? "Brak zaległych Działań" : statusView !== "open" ? `Brak Działań: ${actionListViewLabels[statusView]}` : hasFilters ? "Brak Działań dla tych filtrów" : "Brak otwartych Działań"} detail={view === "waiting" ? "Zablokowane Działania bez daty nadal znajdziesz w widoku Zablokowane." : hasFilters ? "Zmień termin, projekt lub grupę działań albo wyczyść filtry." : statusView === "open" ? "Dodaj pierwszy konkretny krok, aby pojawił się na tej liście." : "Wybierz inny status Działań."} action={statusView !== "open" ? <Button onClick={showOpenActions}>Przejdź do otwartych</Button> : hasFilters ? <Button onClick={clearFilters}><X />Wyczyść filtry</Button> : undefined} /></div> : null}
-      {items.length ? <div className="actions-groups" aria-label={`Lista: ${actionListViewLabels[listView]}`}>
+      {items.length ? <>{!desktop && <ActionStatusHoldHint />}<div className="actions-list-columns" aria-hidden="true"><span /><span>{t("Działanie")}</span><span>{t("Projekt / Grupa działań")}</span><span>{t("Termin")}</span></div></> : null}
+      {loading || actionsPage.isPending ? <ListSkeleton rows={5} label={t("Ładowanie Działań")} /> : null}
+      {actionsPage.isError ? <Panel className="actions-error" role="alert"><RefreshCw /><div><strong>{t("Nie udało się pobrać Działań.")}</strong><p>{t("Spróbuj ponownie; bieżące filtry pozostaną zachowane.")}</p></div><Button onClick={retry}>{t("Spróbuj ponownie")}</Button></Panel> : null}
+      {!actionsPage.isPending && !actionsPage.isError && items.length === 0 ? <div data-actions-empty tabIndex={-1}><EmptyState icon={<ListTodo />} title={view === "waiting" ? t("Nic nie wymaga dziś sprawdzenia") : listView === "overdue" ? t("Brak zaległych Działań") : statusView !== "open" ? t("Brak Działań: {0}", actionListViewLabels[statusView]) : hasFilters ? t("Brak Działań dla tych filtrów") : t("Brak otwartych Działań")} detail={view === "waiting" ? t("Zablokowane Działania bez daty nadal znajdziesz w widoku Zablokowane.") : hasFilters ? t("Zmień termin, projekt lub grupę działań albo wyczyść filtry.") : statusView === "open" ? t("Dodaj pierwszy konkretny krok, aby pojawił się na tej liście.") : t("Wybierz inny status Działań.")} action={statusView !== "open" ? <Button onClick={showOpenActions}>{t("Przejdź do otwartych")}</Button> : hasFilters ? <Button onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button> : undefined} /></div> : null}
+      {items.length ? <div className="actions-groups" aria-label={t("Lista: {0}", actionListViewLabels[listView])}>
         {groupedItems.map((group) => <section className="actions-group" key={group.key} data-schedule-group={group.label ? group.key : undefined} aria-label={group.label}>{group.label ? <h2><span>{group.label}</span><small>{group.items.length}</small></h2> : null}<div className="actions-list workspace-list" role="list">
         {group.items.map((action) => {
           const context = resolveActionContext(action, state);
@@ -498,8 +506,8 @@ export function ActionsPage() {
           const pinnable = (isOpenAction(action) && action.status !== "blocked") || action.pinnedToToday;
           const selectable = Boolean(activeSelection && isOpenAction(action));
           const occurrence = selectable ? describeActionOccurrence(action) : undefined;
-          const selectionLabel = `Zaznacz: ${action.title}${occurrence ? `, ${occurrence}` : ""}`;
-          const pinLabel = action.pinnedToToday ? "Odepnij od Startu" : "Przypnij do Startu";
+          const selectionLabel = t("Zaznacz: {0}{1}", action.title, occurrence ? `, ${occurrence}` : "");
+          const pinLabel = action.pinnedToToday ? t("Odepnij od Startu") : t("Przypnij do Startu");
           const openStatus = () => setStatusTarget({ action, menu: true });
           return <ActionListRow as="section" role="listitem" key={action.id} action={action} navigation={rowNavigation}
             ref={(node) => { if (node) rowRefs.current.set(action.id, node); else rowRefs.current.delete(action.id); }}
@@ -516,8 +524,8 @@ export function ActionsPage() {
               {pinnable ? <button className="icon-button actions-row-pin" type="button" aria-label={`${pinLabel}: ${action.title}`} title={pinLabel} data-pinned={action.pinnedToToday || undefined} disabled={busy} onClick={(event) => void changePin(action, event.currentTarget)}>
                 {action.pinnedToToday ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
               </button> : null}
-              {desktop ? <AddMenu iconOnly label="Opcje działania" ariaLabel={`Opcje działania: ${action.title}`} disabled={busy}
-                items={[{ label: "Zmień status", icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }]} /> : null}
+              {desktop ? <AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
+                items={[{ label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }]} /> : null}
             </> : undefined}
             context={context.kind === "standalone" ? undefined : { label: compactContextLabel(context), to: context.to === "/" ? undefined : context.to }}
             onTitleClick={(event) => {
@@ -526,30 +534,30 @@ export function ActionsPage() {
                 openPreview(action, event.currentTarget);
               }
             }}>
-            {error ? <span className="inline-mutation-error" role="alert">{error} <button type="button" disabled={busy} onClick={(event) => void (pinError ? changePin(action, event.currentTarget) : mutation.retry(statusKey)?.())}>Spróbuj ponownie</button></span> : null}
+            {error ? <span className="inline-mutation-error" role="alert">{error} <button type="button" disabled={busy} onClick={(event) => void (pinError ? changePin(action, event.currentTarget) : mutation.retry(statusKey)?.())}>{t("Spróbuj ponownie")}</button></span> : null}
           </ActionListRow>;
         })}
       </div></section>)}</div> : null}
-      {items.length && actionsPage.hasNextPage ? <div className="list-pagination"><Button loading={actionsPage.isFetchingNextPage} onClick={() => void actionsPage.fetchNextPage()}>Pokaż więcej</Button></div> : null}
-      {items.length && !actionsPage.hasNextPage && !actionsPage.isFetching ? <p className="muted-copy list-end">To wszystkie Działania w tym widoku.</p> : null}
+      {items.length && actionsPage.hasNextPage ? <div className="list-pagination"><Button loading={actionsPage.isFetchingNextPage} onClick={() => void actionsPage.fetchNextPage()}>{t("Pokaż więcej")}</Button></div> : null}
+      {items.length && actionsPage.data && !actionsPage.hasNextPage ? <p className="muted-copy list-end">{t("To wszystkie Działania w tym widoku.")}</p> : null}
       </div>
       {previewAction ? <ActionPreview action={previewAction} today={today} returnTo={listAddress} busy={savingOverdue || mutation.isBusy(`actions-status:${previewAction.id}`) || mutation.isBusy(`actions-pin:${previewAction.id}`)} error={mutation.error(`actions-status:${previewAction.id}`)} onClose={closePreview} onOpenStatus={() => setStatusTarget({ action: previewAction })} onComplete={() => void completeAction(previewAction)} onRetry={() => void mutation.retry(`actions-status:${previewAction.id}`)?.()} /> : null}
       </div>
-      <Modal open={Boolean(dialog)} title={dialog?.operation === "skip" ? "Pomiń zaległe wystąpienia rutyn" : "Zmień termin zaległych działań"} initialFocus="input" closeDisabled={savingOverdue} onClose={() => setOverdueDialog(undefined)}>
+      <Modal open={Boolean(dialog)} title={dialog?.operation === "skip" ? t("Pomiń zaległe wystąpienia rutyn") : t("Zmień termin zaległych działań")} initialFocus="input" closeDisabled={savingOverdue} onClose={() => setOverdueDialog(undefined)}>
         {dialog ? <form className="actions-overdue-form" onSubmit={(event) => { event.preventDefault(); void saveOverdue(); }}>
           {dialog.operation === "reschedule" ? <label className="actions-filter-field">
-            <span>Nowy termin</span>
+            <span>{t("Nowy termin")}</span>
             <input type="date" min={today} required value={dialog.date} disabled={savingOverdue} onChange={(event) => setOverdueDialog({ ...dialog, date: event.target.value })} />
-          </label> : <p>Pominięcie obejmie wybrane zaległe wystąpienia. Przyszłe wystąpienia zachowają swoje terminy.</p>}
+          </label> : <p>{t("Pominięcie obejmie wybrane zaległe wystąpienia. Przyszłe wystąpienia zachowają swoje terminy.")}</p>}
           {dialog.failures ? <div className="actions-batch-error" role="alert">
-            <strong>Udało się zapisać {dialog.failures.succeeded} z {dialog.failures.succeeded + dialog.failures.items.length} zmian.</strong>
+            <strong>{t("Udało się zapisać")}{" "}{dialog.failures.succeeded} {t("z")}{" "}{dialog.failures.succeeded + dialog.failures.items.length} {t("zmian.")}</strong>
             <ul>{dialog.failures.items.map((message, index) => <li key={index}>{message}</li>)}</ul>
-          </div> : <p>Zaznaczono {dialog.operation === "skip"
-            ? polishCount(dialog.count, "wystąpienie rutyny", "wystąpienia rutyn", "wystąpień rutyn")
-            : polishCount(dialog.count, "działanie", "działania", "działań")}.</p>}
+          </div> : <p>{t("Zaznaczono")}{" "}{dialog.operation === "skip"
+            ? formatCount(dialog.count, t("wystąpienie rutyny"), t("wystąpienia rutyn"), t("wystąpień rutyn"))
+            : formatCount(dialog.count, t("działanie"), t("działania"), t("działań"))}.</p>}
           <div className="modal-actions">
-            <Button type="button" disabled={savingOverdue} onClick={() => setOverdueDialog(undefined)}>{dialog.failures ? "Zamknij" : "Anuluj"}</Button>
-            <Button type="submit" variant="primary" loading={savingOverdue} disabled={selectedItemsBusy || (dialog.operation === "skip" ? !selectedOccurrences.length : !selectedItems.length || !dialog.date || dialog.date < today)}>{dialog.operation === "skip" ? "Pomiń wystąpienia" : "Zapisz termin"}</Button>
+            <Button type="button" disabled={savingOverdue} onClick={() => setOverdueDialog(undefined)}>{dialog.failures ? t("Zamknij") : t("Anuluj")}</Button>
+            <Button type="submit" variant="primary" loading={savingOverdue} disabled={selectedItemsBusy || (dialog.operation === "skip" ? !selectedOccurrences.length : !selectedItems.length || !dialog.date || dialog.date < today)}>{dialog.operation === "skip" ? t("Pomiń wystąpienia") : t("Zapisz termin")}</Button>
           </div>
         </form> : null}
       </Modal>

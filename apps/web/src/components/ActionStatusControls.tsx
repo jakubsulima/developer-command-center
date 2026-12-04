@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import "./ActionStatusControls.css";
 import "./action-form-dialog.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -22,23 +23,23 @@ const statusIcons = {
   cancelled: CircleX
 } satisfies Record<ActionStatus, LucideIcon>;
 const statusHints: Record<ProjectActionStatus, string> = {
-  ready: "Można rozpocząć",
-  in_progress: "Praca trwa",
-  testing: "Rezultat jest sprawdzany",
-  blocked: "Wymaga usunięcia przeszkody",
-  completed: "Działanie wykonane",
-  skipped: "Tylko to wystąpienie Rutyny",
-  cancelled: "Nie będzie realizowane"
+  ready: t("Można rozpocząć"),
+  in_progress: t("Praca trwa"),
+  testing: t("Rezultat jest sprawdzany"),
+  blocked: t("Wymaga usunięcia przeszkody"),
+  completed: t("Działanie wykonane"),
+  skipped: t("Tylko to wystąpienie Rutyny"),
+  cancelled: t("Nie będzie realizowane")
 };
 
 export function ActionOriginMarker({ action, verbose = false, routineTitle }: { action: GoalAction; verbose?: boolean; routineTitle?: string }) {
   if (!action.recurringTemplateId) return null;
-  return <span className="action-origin-marker" title="To Działanie zostało utworzone przez Rutynę"><Repeat2 aria-hidden="true" />{routineTitle ?? (verbose ? "Wystąpienie Rutyny" : "Z Rutyny")}</span>;
+  return <span className="action-origin-marker" title={t("To Działanie zostało utworzone przez Rutynę")}><Repeat2 aria-hidden="true" />{routineTitle ?? (verbose ? t("Wystąpienie Rutyny") : t("Z Rutyny"))}</span>;
 }
 
 export function ActionStatusTrigger({ action, disabled = false, density = "list", onClick }: { action: GoalAction; disabled?: boolean; density?: "compact" | "list" | "detail"; onClick: () => void }) {
   const Icon = statusIcons[action.status];
-  return <button type="button" className={`action-status-trigger action-status-${density} ${action.status}`} disabled={disabled} aria-label={`Zmień status: ${actionStatusLabels[action.status]} — ${action.title}`} onClick={onClick}>
+  return <button type="button" className={`action-status-trigger action-status-${density} ${action.status}`} disabled={disabled} aria-label={t("Zmień status: {0} — {1}", actionStatusLabels[action.status], action.title)} onClick={onClick}>
     <Icon className="action-status-glyph" aria-hidden="true" />
     <span>{actionStatusLabels[action.status]}</span><ChevronDown className="action-status-trigger-chevron" aria-hidden="true" />
   </button>;
@@ -47,7 +48,7 @@ export function ActionStatusTrigger({ action, disabled = false, density = "list"
 const statusMenuExitDuration = 160;
 
 export function ActionStatusHoldHint() {
-  return <p className="action-status-hold-hint"><Pointer aria-hidden="true" />Przytrzymaj ikonę, aby zmienić status.</p>;
+  return <p className="action-status-hold-hint"><Pointer aria-hidden="true" />{t("Przytrzymaj ikonę, aby zmienić status.")}</p>;
 }
 
 export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenStatus }: {
@@ -57,8 +58,8 @@ export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenS
   onOpenStatus: () => void;
 }) {
   const Icon = statusIcons[action.status];
-  const label = `${action.status === "completed" ? "Przywróć" : "Ukończ"}: ${action.title}`;
-  const hint = `${action.status === "completed" ? "Przywróć jako otwarte." : "Oznacz jako ukończone."} Status: ${actionStatusLabels[action.status]}. Przytrzymaj wiersz lub użyj Shift+Enter, aby zmienić status.`;
+  const label = `${action.status === "completed" ? t("Przywróć") : t("Ukończ")}: ${action.title}`;
+  const hint = t("{0} Status: {1}. Przytrzymaj wiersz lub użyj Shift+Enter, aby zmienić status.", action.status === "completed" ? t("Przywróć jako otwarte.") : t("Oznacz jako ukończone."), actionStatusLabels[action.status]);
   const occurrence = describeActionOccurrence(action);
 
   return <button
@@ -139,7 +140,7 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
     if (await onChange(status, nextBlocker, nextReviewOn)) closeMenu(onClose);
   };
 
-  const options = !editingBlocker && <div className={`action-status-options${hasMenu ? " action-status-menu-options" : ""}`} role="group" aria-label="Nowy status Działania">
+  const options = !editingBlocker && <div className={`action-status-options${hasMenu ? " action-status-menu-options" : ""}`} role="group" aria-label={t("Nowy status Działania")}>
     {statusOptions.map((status, index) => {
       const Icon = statusIcons[status];
       const current = action.status === status;
@@ -155,24 +156,24 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
         <Icon className="action-status-glyph" aria-hidden="true" />
         <span>
           <strong>{actionStatusLabels[status]}</strong>
-          {hasMenu && current ? <small aria-hidden="true">Aktualny</small> : null}
+          {hasMenu && current ? <small aria-hidden="true">{t("Aktualny")}</small> : null}
           {!hasMenu ? <small>{statusHints[status]}</small> : null}
         </span>
-        {current && !hasMenu ? <em>Aktualny</em> : null}
+        {current && !hasMenu ? <em>{t("Aktualny")}</em> : null}
       </button>;
     })}
   </div>;
   const statusError = error ? <p className="inline-mutation-error" role="alert">{error}</p> : null;
 
-  return <Modal open closeDisabled={busy || closing} scrollLock={menu ? "viewport" : "body"} backdropClassName={hasMenu ? `action-status-menu-backdrop${closing ? " action-status-menu-closing" : ""}` : undefined} className={`action-form-dialog action-status-dialog${compact ? " compact" : ""}${action.recurringTemplateId ? " has-routine-origin" : ""}`} title="Zmień status Działania" onClose={() => closeMenu(onClose)}>
+  return <Modal open closeDisabled={busy || closing} scrollLock={menu ? "viewport" : "body"} backdropClassName={hasMenu ? `action-status-menu-backdrop${closing ? " action-status-menu-closing" : ""}` : undefined} className={`action-form-dialog action-status-dialog${compact ? " compact" : ""}${action.recurringTemplateId ? " has-routine-origin" : ""}`} title={t("Zmień status Działania")} onClose={() => closeMenu(onClose)}>
     {hasMenu ? <div className="action-status-menu-content" data-modal-scroll-body>
       <p className="action-status-menu-subtitle">{action.title}</p>
       {options}{statusError}
     </div> : <div className="action-form-body" data-modal-scroll-body>
       <p className="modal-intro"><strong>{action.title}</strong>{action.recurringTemplateId ? <ActionOriginMarker action={action} verbose /> : null}</p>
-      {editingBlocker ? <div className="action-status-blocker"><label className="field-label" htmlFor={`action-status-blocker-${action.id}`}>Co blokuje to Działanie?</label><textarea id={`action-status-blocker-${action.id}`} rows={3} value={blocker} disabled={busy} onChange={(event) => setBlocker(event.target.value)} placeholder="Np. czekam na decyzję lub dostęp" required /><label className="field-label" htmlFor={`action-status-review-${action.id}`}>Sprawdź ponownie <span className="optional-label">opcjonalnie</span></label><input id={`action-status-review-${action.id}`} type="date" value={reviewOn} disabled={busy} onChange={(event) => setReviewOn(event.target.value)} /><p className="muted-copy">To dzień powrotu do blokady, niezależny od terminu wykonania Działania.</p></div> : options}
+      {editingBlocker ? <div className="action-status-blocker"><label className="field-label" htmlFor={`action-status-blocker-${action.id}`}>{t("Co blokuje to Działanie?")}</label><textarea id={`action-status-blocker-${action.id}`} rows={3} value={blocker} disabled={busy} onChange={(event) => setBlocker(event.target.value)} placeholder={t("Np. czekam na decyzję lub dostęp")} required /><label className="field-label" htmlFor={`action-status-review-${action.id}`}>{t("Sprawdź ponownie")}{" "}<span className="optional-label">{t("opcjonalnie")}</span></label><input id={`action-status-review-${action.id}`} type="date" value={reviewOn} disabled={busy} onChange={(event) => setReviewOn(event.target.value)} /><p className="muted-copy">{t("To dzień powrotu do blokady, niezależny od terminu wykonania Działania.")}</p></div> : options}
       {statusError}
     </div>}
-    {editingBlocker ? <div className="modal-actions"><Button disabled={busy} onClick={() => setEditingBlocker(false)}>Wróć</Button><Button variant="primary" loading={busy} disabled={!blocker.trim()} onClick={() => void decide("blocked", blocker.trim(), reviewOn || null)}>Zapisz blokadę</Button></div> : null}
+    {editingBlocker ? <div className="modal-actions"><Button disabled={busy} onClick={() => setEditingBlocker(false)}>{t("Wróć")}</Button><Button variant="primary" loading={busy} disabled={!blocker.trim()} onClick={() => void decide("blocked", blocker.trim(), reviewOn || null)}>{t("Zapisz blokadę")}</Button></div> : null}
   </Modal>;
 }

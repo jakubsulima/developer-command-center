@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyState } from "../data/empty";
 import type { AppState } from "./types";
 import { deriveWeeklyReview, weekBounds } from "./weeklyReview";
-import { polishCount } from "./labels";
+import { formatCount } from "./labels";
 
 describe("automatyczne podsumowanie tygodnia", () => {
   it("wyznacza tydzień od poniedziałku do poniedziałku", () => {
@@ -91,6 +91,6 @@ describe("automatyczne podsumowanie tygodnia", () => {
     const lastTwo = count % 100;
     const last = count % 10;
     const expected = count === 1 ? "Działanie" : last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "Działania" : "Działań";
-    expect(polishCount(count, "Działanie", "Działania", "Działań")).toBe(`${count} ${expected}`);
+    expect(formatCount(count, "Działanie", "Działania", "Działań")).toBe(`${count} ${expected}`);
   });
 });

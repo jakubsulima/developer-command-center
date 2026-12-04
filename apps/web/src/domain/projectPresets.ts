@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import type { ProjectCategory, ProjectPreset } from "./types";
 
 export interface ProjectPresetDefinition {
@@ -13,38 +14,38 @@ export interface ProjectPresetDefinition {
 export const projectPresets: Record<ProjectPreset, ProjectPresetDefinition> = {
   standard: {
     id: "standard",
-    label: "Standardowy",
-    description: "Grupy działań, Działania i Wiedza we wspólnym kontekście.",
+    label: t("Standardowy"),
+    description: t("Grupy działań, Działania i Wiedza we wspólnym kontekście."),
     defaultView: "overview",
     sectionOrder: ["overview", "goals", "actions", "knowledge"],
-    mainActionLabel: "Dodaj w Projekcie",
+    mainActionLabel: t("Dodaj w Projekcie"),
     emptyState: {
-      title: "Utwórz pierwszą grupę działań",
-      description: "Dodaj kategorię pracy lub zadanie nadrzędne, a pod nim konkretne Działania."
+      title: t("Utwórz pierwszą grupę działań"),
+      description: t("Dodaj kategorię pracy lub zadanie nadrzędne, a pod nim konkretne Działania.")
     }
   },
   reading: {
     id: "reading",
-    label: "Czytelnia",
-    description: "Biblioteka Materiałów z własnym kontekstem czytania.",
+    label: t("Czytelnia"),
+    description: t("Biblioteka Materiałów z własnym kontekstem czytania."),
     defaultView: "knowledge",
     sectionOrder: ["knowledge", "overview", "goals", "actions"],
-    mainActionLabel: "Dodaj książkę",
+    mainActionLabel: t("Dodaj książkę"),
     emptyState: {
-      title: "Czytelnia jest gotowa",
-      description: "Zachowaj tu Materiały, po które chcesz sięgnąć."
+      title: t("Czytelnia jest gotowa"),
+      description: t("Zachowaj tu Materiały, po które chcesz sięgnąć.")
     }
   },
   study: {
     id: "study",
-    label: "Nauka",
-    description: "Zacznij od materiałów i notatek. Grupy działań porządkują tematy do opanowania.",
+    label: t("Nauka"),
+    description: t("Zacznij od materiałów i notatek. Grupy działań porządkują tematy do opanowania."),
     defaultView: "knowledge",
     sectionOrder: ["knowledge", "goals", "actions", "overview"],
-    mainActionLabel: "Dodaj w Projekcie",
+    mainActionLabel: t("Dodaj w Projekcie"),
     emptyState: {
-      title: "Dodaj pierwszy materiał do nauki",
-      description: "Zapisz kurs, artykuł lub notatkę w Wiedzy Projektu."
+      title: t("Dodaj pierwszy materiał do nauki"),
+      description: t("Zapisz kurs, artykuł lub notatkę w Wiedzy Projektu.")
     }
   }
 };

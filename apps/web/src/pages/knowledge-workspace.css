@@ -1,7 +1,7 @@
 .knowledge-view-switcher {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
   margin: 0 0 8px;
   border-bottom: 1px solid var(--border);
 }
@@ -68,6 +68,24 @@
 .knowledge-workspace .knowledge-collection {
   display: block;
   min-width: 0;
+}
+
+.knowledge-save-notice,
+.knowledge-preview-state {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+.knowledge-save-notice {
+  margin-block-end: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.knowledge-save-notice > a {
+  justify-self: start;
+  color: var(--ring);
 }
 
 .inbox-view-tabs button[aria-selected="true"] {
@@ -315,8 +333,7 @@
   gap: 8px;
 }
 
-.knowledge-result-actions :is(.knowledge-row-menu, .knowledge-preview-trigger),
-.inbox-result-menu > summary {
+.knowledge-result-actions :is(.knowledge-row-menu, .knowledge-preview-trigger) {
   display: grid;
   width: 44px;
   min-width: 44px;
@@ -433,58 +450,6 @@
   font-size: 13px;
 }
 
-.inbox-result-actions > .button[aria-expanded="true"] {
-  border-color: var(--selection-border);
-  background: var(--surface-selected);
-}
-
-.inbox-result-menu {
-  position: relative;
-}
-
-.inbox-result-menu > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.inbox-result-menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.inbox-result-menu > summary:focus-visible,
-.inbox-result-menu[open] > summary {
-  background: var(--surface-hover);
-  color: var(--foreground);
-}
-
-@media (hover: hover) {
-  .inbox-result-menu > summary:hover {
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
-}
-
-.inbox-result-menu > div {
-  position: absolute;
-  z-index: 2;
-  inset-block-start: 100%;
-  inset-inline-end: 0;
-  display: grid;
-  min-width: 176px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  box-shadow: var(--shadow);
-}
-
-.inbox-result-menu .button {
-  justify-content: start;
-  min-height: 44px;
-  padding-inline: 8px;
-  white-space: nowrap;
-}
-
 .inbox-finished {
   display: flex;
   flex-wrap: wrap;
@@ -553,11 +518,7 @@
     color: var(--ring);
   }
 
-  .inbox-result-actions:has(.inbox-result-menu) > .button {
-    grid-column: 3;
-  }
-
-  .inbox-result-menu {
+  .inbox-result-actions > .context-add-trigger {
     grid-column: 4;
     grid-row: 1 / 3;
   }

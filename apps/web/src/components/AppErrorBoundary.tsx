@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { Component, type ReactNode } from "react";
 import { AppErrorReporter } from "../lib/appErrorReporter";
 
@@ -17,6 +18,6 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (!this.state.failed) return this.props.children;
-    return <main className="app-error-screen" role="alert"><span className="loading-mark">!</span><h1>Coś przerwało działanie aplikacji</h1><p>Możesz wrócić do Startu albo przeładować aplikację. Dane zapisane wcześniej pozostają w przestrzeni pracy.</p><div className="modal-actions"><button className="button button-secondary" onClick={() => { window.location.assign("/"); }}>Wróć do Startu</button><button className="button button-primary" onClick={() => window.location.reload()}>Przeładuj aplikację</button></div></main>;
+    return <main className="app-error-screen" role="alert"><span className="loading-mark">!</span><h1>{t("Coś przerwało działanie aplikacji")}</h1><p>{t("Możesz wrócić do Startu albo przeładować aplikację. Dane zapisane wcześniej pozostają w przestrzeni pracy.")}</p><div className="modal-actions"><button className="button button-secondary" onClick={() => { window.location.assign("/"); }}>{t("Wróć do Startu")}</button><button className="button button-primary" onClick={() => window.location.reload()}>{t("Przeładuj aplikację")}</button></div></main>;
   }
 }

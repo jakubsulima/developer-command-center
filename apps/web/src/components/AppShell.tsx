@@ -1,3 +1,4 @@
+import { locale, t } from "../i18n/language";
 import { CreationDialog } from "./CreationForm";
 import { AddMenu, type AddMenuItem } from "./AddMenu";
 import { lazy, Suspense, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -28,21 +29,21 @@ const QuickAdd = lazy(() => import("./QuickAdd").then((module) => ({ default: mo
 export type AppShellQuickAddRequest = import("./QuickAdd").QuickAddRequest;
 
 const navigation = [
-  { to: "/", label: "Start", icon: CalendarDays },
-  { to: "/projects", label: "Projekty", icon: FolderKanban },
-  { to: "/routines", label: "Rutyny", icon: Repeat2 },
-  { to: "/goals", label: "Grupy działań", icon: Flag },
-  { to: "/actions", label: "Działania", icon: CheckSquare },
-  { to: "/knowledge", label: "Wiedza", icon: Archive },
-  { to: "/review", label: "Podsumowanie", icon: CalendarCheck },
-  { to: "/ai", label: "Przegląd AI", icon: Sparkles },
+  { to: "/", label: t("Start"), icon: CalendarDays },
+  { to: "/projects", label: t("Projekty"), icon: FolderKanban },
+  { to: "/routines", label: t("Rutyny"), icon: Repeat2 },
+  { to: "/goals", label: t("Grupy działań"), icon: Flag },
+  { to: "/actions", label: t("Działania"), icon: CheckSquare },
+  { to: "/knowledge", label: t("Wiedza"), icon: Archive },
+  { to: "/review", label: t("Podsumowanie"), icon: CalendarCheck },
+  { to: "/ai", label: t("Przegląd AI"), icon: Sparkles },
 ];
 
 const moreWorkspaceLinks = [
-  { path: "/goals", label: "Grupy działań", description: "Powiązane działania", icon: Flag },
-  { path: "/routines", label: "Rutyny", description: "Działania cykliczne", icon: Repeat2 },
-  { path: "/ai", label: "Przegląd AI", description: "Rekomendacje dla grup działań", icon: Sparkles },
-  { path: "/review", label: "Podsumowanie", description: "Przegląd tygodnia", icon: CalendarCheck },
+  { path: "/goals", label: t("Grupy działań"), description: t("Powiązane działania"), icon: Flag },
+  { path: "/routines", label: t("Rutyny"), description: t("Działania cykliczne"), icon: Repeat2 },
+  { path: "/ai", label: t("Przegląd AI"), description: t("Rekomendacje dla grup działań"), icon: Sparkles },
+  { path: "/review", label: t("Podsumowanie"), description: t("Przegląd tygodnia"), icon: CalendarCheck },
 ];
 
 export type AppShellAddAction = {
@@ -69,12 +70,12 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
   const error = Object.values(syncState.errors)[0];
   const freshnessError = dataFreshness.status === "error";
   const dataStatus = dataFreshness.status === "refreshing"
-    ? "Odświeżanie…"
+    ? t("Odświeżanie…")
     : freshnessError
-      ? "Nie udało się odświeżyć — pokazujemy poprzednie dane"
+      ? t("Nie udało się odświeżyć — pokazujemy poprzednie dane")
       : dataFreshness.lastSuccessfulAt
-        ? `Dane odświeżone ${new Date(dataFreshness.lastSuccessfulAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`
-        : "Dane nie zostały jeszcze odświeżone";
+        ? t("Dane odświeżone {0}", new Date(dataFreshness.lastSuccessfulAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }))
+        : t("Dane nie zostały jeszcze odświeżone");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddSession, setQuickAddSession] = useState(0);
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -89,7 +90,7 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
   const [signOutError, setSignOutError] = useState("");
   const leaveAccount = () => {
     setSignOutError("");
-    void signOut().catch((error) => setSignOutError(error instanceof Error ? error.message : "Nie udało się wylogować."));
+    void signOut().catch((error) => setSignOutError(error instanceof Error ? error.message : t("Nie udało się wylogować.")));
   };
   const [exportState, setExportState] = useState<"idle" | "loading" | "error">("idle");
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -245,7 +246,7 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
     };
   }, [profileMenuOpen]);
 
-  if (loading) return <AppLoading label="Ładowanie przestrzeni pracy…" />;
+  if (loading) return <AppLoading label={t("Ładowanie przestrzeni pracy…")} />;
 
   return (
     <PageActionsContext.Provider value={
@@ -255,81 +256,81 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
       <a className="workspace-skip-link" href="#workspace-main" onClick={(event) => {
         event.preventDefault();
         document.getElementById("workspace-main")?.focus();
-      }}>Przejdź do treści</a>
+      }}>{t("Przejdź do treści")}</a>
       <aside className="sidebar">
         <div className="brand"><CommandBrand /></div>
-        <nav className="side-nav" aria-label="Główna nawigacja">
+        <nav className="side-nav" aria-label={t("Główna nawigacja")}>
           {navigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to === "/knowledge" && knowledgeInboxActive ? knowledgeSectionHref("library", knowledgeSearch) : to} end={to === "/"} aria-label={label} title={label} className={({ isActive }) => isActive && !(to === "/knowledge" && knowledgeInboxActive) ? "active" : ""} aria-current={to === "/knowledge" && knowledgeInboxActive ? false : undefined}>
               <Icon aria-hidden="true" /><span>{label}</span>
             </NavLink>
           ))}
-          <Link to={knowledgeSectionHref("inbox", knowledgeSearch)} className={knowledgeInboxActive ? "active" : ""} aria-current={knowledgeInboxActive ? "page" : undefined} title="Skrzynka"><Inbox aria-hidden="true" /><span>Skrzynka</span>{newInboxCount > 0 && <span className="nav-badge">{newInboxCount}<span className="sr-only"> nowych wpisów</span></span>}</Link>
+          <Link to={knowledgeSectionHref("inbox", knowledgeSearch)} className={knowledgeInboxActive ? "active" : ""} aria-current={knowledgeInboxActive ? "page" : undefined} title={t("Skrzynka")}><Inbox aria-hidden="true" /><span>{t("Skrzynka")}</span>{newInboxCount > 0 && <span className="nav-badge">{newInboxCount}<span className="sr-only"> {t("nowych wpisów")}</span></span>}</Link>
         </nav>
         <div className="sidebar-bottom" ref={profileMenuRef}>
-          {profileMenuOpen ? <div className="profile-popover" id="profile-menu" role="menu" aria-label="Opcje profilu">
-            <div className={`profile-menu-status ${error || freshnessError ? "error" : ""}`}>{error || freshnessError ? <CloudOff /> : <Cloud />}<span><strong>{error ? "Błąd synchronizacji" : syncing ? mode === "demo" ? "Zapisywanie…" : "Synchronizacja…" : mode === "demo" ? "Zapisano na tym urządzeniu" : "Zsynchronizowano"}</strong><small>{mode === "demo" ? "Dane tylko w tej przeglądarce" : user?.email}</small></span></div>
+          {profileMenuOpen ? <div className="profile-popover" id="profile-menu" role="menu" aria-label={t("Opcje profilu")}>
+            <div className={`profile-menu-status ${error || freshnessError ? "error" : ""}`}>{error || freshnessError ? <CloudOff /> : <Cloud />}<span><strong>{error ? t("Błąd synchronizacji") : syncing ? mode === "demo" ? t("Zapisywanie…") : t("Synchronizacja…") : mode === "demo" ? t("Zapisano na tym urządzeniu") : t("Zsynchronizowano")}</strong><small>{mode === "demo" ? t("Dane tylko w tej przeglądarce") : user?.email}</small></span></div>
             {mode === "supabase" ? <div className="profile-menu-freshness" data-testid="data-freshness"><small>{dataStatus}</small>{freshnessError ? <small>{dataFreshness.error}</small> : null}</div> : null}
-            {mode === "supabase" ? <button role="menuitem" onClick={() => { setProfileMenuOpen(false); void reload().catch(() => undefined); }}><RotateCcw /><span>{freshnessError || error ? "Spróbuj ponownie" : "Odśwież dane"}</span></button> : null}
-            {mode === "demo" ? <button role="menuitem" onClick={() => { resetDemo(); setProfileMenuOpen(false); }}><RotateCcw /><span>Przywróć dane demo</span></button> : null}
-            <NavLink role="menuitem" className="profile-settings-link" to="/settings" onClick={() => setProfileMenuOpen(false)}><Settings /><span>Ustawienia</span></NavLink>
-            <button role="menuitem" disabled={exportState === "loading"} onClick={() => { setProfileMenuOpen(false); void downloadExport(); }}><Download /><span>{exportState === "loading" ? "Eksportowanie…" : "Eksportuj dane"}</span></button>
-            {exportState === "error" ? <p className="inline-mutation-error" role="alert">Nie udało się wyeksportować danych. Spróbuj ponownie.</p> : null}
-            {mode === "supabase" ? <button className="danger" role="menuitem" onClick={() => { setProfileMenuOpen(false); leaveAccount(); }}><LogOut /><span>Wyloguj się</span></button> : null}
+            {mode === "supabase" ? <button role="menuitem" onClick={() => { setProfileMenuOpen(false); void reload().catch(() => undefined); }}><RotateCcw /><span>{freshnessError || error ? t("Spróbuj ponownie") : t("Odśwież dane")}</span></button> : null}
+            {mode === "demo" ? <button role="menuitem" onClick={() => { resetDemo(); setProfileMenuOpen(false); }}><RotateCcw /><span>{t("Przywróć dane demo")}</span></button> : null}
+            <NavLink role="menuitem" className="profile-settings-link" to="/settings" onClick={() => setProfileMenuOpen(false)}><Settings /><span>{t("Ustawienia")}</span></NavLink>
+            <button role="menuitem" disabled={exportState === "loading"} onClick={() => { setProfileMenuOpen(false); void downloadExport(); }}><Download /><span>{exportState === "loading" ? t("Eksportowanie…") : t("Eksportuj dane")}</span></button>
+            {exportState === "error" ? <p className="inline-mutation-error" role="alert">{t("Nie udało się wyeksportować danych. Spróbuj ponownie.")}</p> : null}
+            {mode === "supabase" ? <button className="danger" role="menuitem" onClick={() => { setProfileMenuOpen(false); leaveAccount(); }}><LogOut /><span>{t("Wyloguj się")}</span></button> : null}
           </div> : null}
-          <button className="profile-row" type="button" disabled={loadingView} aria-disabled={loadingView || undefined} aria-expanded={profileMenuOpen} aria-controls="profile-menu" aria-label="Otwórz menu profilu" onClick={() => setProfileMenuOpen((open) => !open)}><Avatar className="avatar"><AvatarFallback className="bg-transparent text-inherit">{initials}</AvatarFallback></Avatar><span><strong>{user?.name}</strong><small>{mode === "demo" ? "Tryb demonstracyjny" : user?.email}</small></span><ChevronDown /></button>
+          <button className="profile-row" type="button" disabled={loadingView} aria-disabled={loadingView || undefined} aria-expanded={profileMenuOpen} aria-controls="profile-menu" aria-label={t("Otwórz menu profilu")} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar className="avatar"><AvatarFallback className="bg-transparent text-inherit">{initials}</AvatarFallback></Avatar><span><strong>{user?.name}</strong><small>{mode === "demo" ? t("Tryb demonstracyjny") : user?.email}</small></span><ChevronDown /></button>
         </div>
       </aside>
 
       <header className="topbar">
         <div className="desktop-global-search"><GlobalSearch disabled={loadingView} /></div>
         <div className="top-actions">
-          <Button className="desktop-capture-button" disabled={loadingView} onClick={() => setCaptureOpen(true)}><Plus />Szybki zapis<kbd>{isAppleKeyboard ? "⌘J" : "Ctrl+J"}</kbd></Button>
+          <Button className="desktop-capture-button" disabled={loadingView} onClick={() => setCaptureOpen(true)}><Plus />{t("Szybki zapis")}<kbd>{isAppleKeyboard ? "⌘J" : "Ctrl+J"}</kbd></Button>
         </div>
       </header>
 
       <main className="main-content" id="workspace-main" tabIndex={-1}>
         <header className="mobile-shell-heading"><div className="mobile-brand"><CommandBrand /></div></header>
-        {error || freshnessError ? <div className="shell-sync-alert" role="status"><CloudOff /><span>{error ? "Nie udało się zsynchronizować zmian." : "Nie udało się odświeżyć danych."}</span><Button variant="ghost" onClick={() => void reload().catch(() => undefined)}>Spróbuj ponownie</Button></div> : null}
+        {error || freshnessError ? <div className="shell-sync-alert" role="status"><CloudOff /><span>{error ? t("Nie udało się zsynchronizować zmian.") : t("Nie udało się odświeżyć danych.")}</span><Button variant="ghost" onClick={() => void reload().catch(() => undefined)}>{t("Spróbuj ponownie")}</Button></div> : null}
         {signOutError && !profileCenterOpen ? <p role="alert">{signOutError}</p> : null}
         {children}
       </main>
       {aside && <aside className="context-rail">{aside}</aside>}
 
-      <nav className="bottom-nav" aria-label="Nawigacja mobilna" data-compact={(!aiReviewActive && mobileHeaderHidden) || undefined}>
-        <NavLink to="/" end aria-label="Start">
-          <CalendarDays aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">Start</span>
+      <nav className="bottom-nav" aria-label={t("Nawigacja mobilna")} data-compact={(!aiReviewActive && mobileHeaderHidden) || undefined}>
+        <NavLink to="/" end aria-label={t("Start")}>
+          <CalendarDays aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">{t("Start")}</span>
         </NavLink>
-        <NavLink to="/projects" aria-label="Projekty">
-          <FolderKanban aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">Projekty</span>
+        <NavLink to="/projects" aria-label={t("Projekty")}>
+          <FolderKanban aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">{t("Projekty")}</span>
         </NavLink>
-        <NavLink to="/knowledge" aria-label="Wiedza">
-          <Archive aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">Wiedza</span>
+        <NavLink to="/knowledge" aria-label={t("Wiedza")}>
+          <Archive aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">{t("Wiedza")}</span>
         </NavLink>
-        <NavLink to="/actions" aria-label="Działania">
-          <CheckSquare aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">Działania</span>
+        <NavLink to="/actions" aria-label={t("Działania")}>
+          <CheckSquare aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">{t("Działania")}</span>
         </NavLink>
-        <button type="button" className="mobile-more-trigger" disabled={loadingView} aria-disabled={loadingView || undefined} aria-current={moreActive ? "page" : undefined} aria-haspopup="dialog" aria-expanded={profileCenterOpen} onClick={() => setProfileCenterOpen(true)} aria-label="Otwórz menu Więcej">
-          <Menu aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">Więcej</span>
+        <button type="button" className="mobile-more-trigger" disabled={loadingView} aria-disabled={loadingView || undefined} aria-current={moreActive ? "page" : undefined} aria-haspopup="dialog" aria-expanded={profileCenterOpen} onClick={() => setProfileCenterOpen(true)} aria-label={t("Otwórz menu Więcej")}>
+          <Menu aria-hidden="true" /><span className="bottom-nav-label" aria-hidden="true">{t("Więcej")}</span>
         </button>
         <span ref={mobileNavIndicator} className="bottom-nav-indicator" aria-hidden="true" />
       </nav>
-      <CreationDialog open={captureOpen} closeDisabled={captureSaving} title="Szybki zapis" className="quick-capture-modal" onClose={() => { if (!captureCloseGuard.current || captureCloseGuard.current()) setCaptureOpen(false); }}><QuickCapture onSavingChange={setCaptureSaving} closeGuard={captureCloseGuard} onClose={() => setCaptureOpen(false)} /></CreationDialog>
-      {quickAddSession ? <Suspense fallback={<CreationDialog open={quickAddOpen} title="Dodaj" initialFocus="none" onClose={closeQuickAdd}><p role="status">Otwieranie formularza…</p></CreationDialog>}><QuickAdd key={quickAddSession} open={quickAddOpen} request={quickAddRequest} onClose={closeQuickAdd} /></Suspense> : null}
-      <Modal open={mobileSearchOpen} title="Wyszukiwanie globalne" className="search-modal" backdropClassName="search-backdrop" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></Modal>
-      <Sheet open={profileCenterOpen} title="Więcej" onOpenChange={setProfileCenterOpen} className="mobile-more-sheet">
+      <CreationDialog open={captureOpen} closeDisabled={captureSaving} title={t("Szybki zapis")} className="quick-capture-modal" onClose={() => { if (!captureCloseGuard.current || captureCloseGuard.current()) setCaptureOpen(false); }}><QuickCapture onSavingChange={setCaptureSaving} closeGuard={captureCloseGuard} onClose={() => setCaptureOpen(false)} /></CreationDialog>
+      {quickAddSession ? <Suspense fallback={<CreationDialog open={quickAddOpen} title={t("Dodaj")} initialFocus="none" onClose={closeQuickAdd}><p role="status">{t("Otwieranie formularza…")}</p></CreationDialog>}><QuickAdd key={quickAddSession} open={quickAddOpen} request={quickAddRequest} onClose={closeQuickAdd} /></Suspense> : null}
+      <Modal open={mobileSearchOpen} title={t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></Modal>
+      <Sheet open={profileCenterOpen} title={t("Więcej")} onOpenChange={setProfileCenterOpen} className="mobile-more-sheet">
         <div className="mobile-more-content">
-          <div className="mobile-more-tools" role="group" aria-label="Szybkie narzędzia">
+          <div className="mobile-more-tools" role="group" aria-label={t("Szybkie narzędzia")}>
             <button type="button" onClick={() => { setProfileCenterOpen(false); setMobileSearchOpen(true); }}>
-              <Search aria-hidden="true" /> Wyszukaj
+              <Search aria-hidden="true" /> {t("Wyszukaj")}
             </button>
             <button type="button" onClick={() => { setProfileCenterOpen(false); openQuickAdd(); }}>
-              <Plus aria-hidden="true" /> Dodaj
+              <Plus aria-hidden="true" /> {t("Dodaj")}
             </button>
           </div>
 
           <section>
-            <h3 id="mobile-more-work-heading">Przestrzeń pracy</h3>
+            <h3 id="mobile-more-work-heading">{t("Przestrzeń pracy")}</h3>
             <nav className="mobile-more-group" aria-labelledby="mobile-more-work-heading">
               {moreWorkspaceLinks.map(({ path, label, description, icon: Icon }) => {
                 const current = matchPath({ path, end: false }, location.pathname);
@@ -338,7 +339,7 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
                   <Link key={path} className="mobile-more-row" to={path} aria-current={current ? "page" : undefined} onClick={() => setProfileCenterOpen(false)}>
                     <span className="mobile-more-icon"><Icon aria-hidden="true" /></span>
                     <span className="mobile-more-copy"><strong>{label}</strong><small>{description}</small></span>
-                    {count !== undefined && <span className="mobile-more-count">{count}<span className="sr-only">{path === "/goals" ? " aktywnych grup" : " aktywnych rutyn"}</span></span>}
+                    {count !== undefined && <span className="mobile-more-count">{count}<span className="sr-only">{path === "/goals" ? t(" aktywnych grup") : t(" aktywnych rutyn")}</span></span>}
                     <ChevronRight className="mobile-more-chevron" aria-hidden="true" />
                   </Link>
                 );
@@ -347,42 +348,42 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
           </section>
 
           <section aria-labelledby="mobile-more-account-heading">
-            <h3 id="mobile-more-account-heading">Konto i dane</h3>
+            <h3 id="mobile-more-account-heading">{t("Konto i dane")}</h3>
             <div className="mobile-more-group">
               <div className="mobile-more-profile">
                 <Avatar className="avatar" aria-hidden="true"><AvatarFallback className="bg-transparent text-inherit">{initials}</AvatarFallback></Avatar>
-                <span className="mobile-more-copy"><strong>{user?.name}</strong><small>{mode === "demo" ? "Tryb demonstracyjny" : user?.email}</small></span>
+                <span className="mobile-more-copy"><strong>{user?.name}</strong><small>{mode === "demo" ? t("Tryb demonstracyjny") : user?.email}</small></span>
               </div>
               {mode === "supabase" && (
                 <div className="mobile-more-status" data-error={Boolean(error || freshnessError)} data-testid="data-freshness" role="status">
                   {error || freshnessError ? <CloudOff aria-hidden="true" /> : <Cloud aria-hidden="true" />}
                   <span className="mobile-more-copy">
-                    <strong>{error ? "Błąd synchronizacji" : syncing && !freshnessError ? "Synchronizowanie…" : dataStatus}</strong>
+                    <strong>{error ? t("Błąd synchronizacji") : syncing && !freshnessError ? t("Synchronizowanie…") : dataStatus}</strong>
                     {error && freshnessError && <small>{dataStatus}</small>}
                     {freshnessError && dataFreshness.error && <small>{dataFreshness.error}</small>}
                   </span>
                 </div>
               )}
               <NavLink className="mobile-more-row" to="/settings" onClick={() => setProfileCenterOpen(false)}>
-                <Settings aria-hidden="true" /> <span>Ustawienia</span><ChevronRight className="mobile-more-chevron" aria-hidden="true" />
+                <Settings aria-hidden="true" /> <span>{t("Ustawienia")}</span><ChevronRight className="mobile-more-chevron" aria-hidden="true" />
               </NavLink>
               {mode === "supabase" && (
                 <button className="mobile-more-row" type="button" disabled={dataFreshness.status === "refreshing"} onClick={() => void reload().catch(() => undefined)}>
-                  <RotateCcw aria-hidden="true" /> {freshnessError || error ? "Spróbuj ponownie" : "Odśwież dane"}
+                  <RotateCcw aria-hidden="true" /> {freshnessError || error ? t("Spróbuj ponownie") : t("Odśwież dane")}
                 </button>
               )}
               <button className="mobile-more-row" type="button" disabled={exportState === "loading"} onClick={() => void downloadExport()}>
-                <Download aria-hidden="true" /> {exportState === "loading" ? "Eksportowanie…" : "Eksport danych"}
+                <Download aria-hidden="true" /> {exportState === "loading" ? t("Eksportowanie…") : t("Eksport danych")}
               </button>
-              {exportState === "error" && <p className="mobile-more-error" role="alert">Nie udało się wyeksportować danych. Spróbuj ponownie.</p>}
+              {exportState === "error" && <p className="mobile-more-error" role="alert">{t("Nie udało się wyeksportować danych. Spróbuj ponownie.")}</p>}
               {mode === "demo" && (
                 <button className="mobile-more-row" type="button" onClick={() => { resetDemo(); setProfileCenterOpen(false); }}>
-                  <RotateCcw aria-hidden="true" /> Przywróć dane demo
+                  <RotateCcw aria-hidden="true" /> {t("Przywróć dane demo")}
                 </button>
               )}
               {mode === "supabase" && (
                 <button className="mobile-more-row mobile-more-sign-out" type="button" onClick={leaveAccount}>
-                  <LogOut aria-hidden="true" /> Wyloguj się
+                  <LogOut aria-hidden="true" /> {t("Wyloguj się")}
                 </button>
               )}
               {signOutError && <p className="mobile-more-error" role="alert">{signOutError}</p>}
@@ -434,7 +435,7 @@ export function PageHeading({ title, eyebrow, context, action, className = "" }:
         <div className="mobile-brand"><CommandBrand compact={searchOpen} /></div>
         {eyebrow && !searchOpen && <span className="eyebrow">{eyebrow}</span>}
       </div>
-      {searchOpen ? <div ref={searchPanelRef} id="page-inline-search-panel" className="page-inline-search" role="search" aria-label="Wyszukiwanie globalne" onBlur={(event) => {
+      {searchOpen ? <div ref={searchPanelRef} id="page-inline-search-panel" className="page-inline-search" role="search" aria-label={t("Wyszukiwanie globalne")} onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false);
       }} onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -442,10 +443,10 @@ export function PageHeading({ title, eyebrow, context, action, className = "" }:
         closeSearch();
       }}>
         <GlobalSearch id="page-inline-search" autoFocus onNavigate={() => setSearchOpen(false)} />
-        <button className="page-inline-search-close" type="button" onClick={closeSearch}>Zamknij</button>
+        <button className="page-inline-search-close" type="button" onClick={closeSearch}>{t("Zamknij")}</button>
       </div> : <>
         <PageActions>
-          <button ref={searchTriggerRef} id="page-inline-search-trigger" type="button" className="icon-button page-search-button" aria-label="Otwórz wyszukiwanie" onClick={() => setSearchOpen(true)}><Search aria-hidden="true" /></button>
+          <button ref={searchTriggerRef} id="page-inline-search-trigger" type="button" className="icon-button page-search-button" aria-label={t("Otwórz wyszukiwanie")} onClick={() => setSearchOpen(true)}><Search aria-hidden="true" /></button>
         </PageActions>
       </>}
       {context ? <div className="page-heading-context">{context}</div> : null}

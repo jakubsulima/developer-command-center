@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { polishCount } from "./labels";
+import { formatCount } from "./labels";
 
 describe("odmiana polskich liczników", () => {
   it.each([
@@ -9,6 +9,6 @@ describe("odmiana polskich liczników", () => {
     [5, "5 grup działań"],
     [12, "12 grup działań"],
   ])("odmienia licznik dla %i", (count, expected) => {
-    expect(polishCount(count, "grupa działań", "grupy działań", "grup działań")).toBe(expected);
+    expect(formatCount(count, "grupa działań", "grupy działań", "grup działań")).toBe(expected);
   });
 });

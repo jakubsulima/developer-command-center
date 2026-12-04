@@ -12,6 +12,15 @@ export interface KnowledgeProjectContext {
   sourceId: string;
 }
 
+export function blocksKnowledgeKindChange(link: KnowledgeLink, itemId: string, nextKind: KnowledgeKind) {
+  if (link.knowledgeItemId === itemId) {
+    return (link.meaning === "source" && nextKind !== "note")
+      || (link.meaning === "decision" && nextKind !== "decision")
+      || (link.meaning === "result" && nextKind !== "artifact");
+  }
+  return link.targetKnowledgeItemId === itemId && link.meaning === "source" && nextKind !== "resource";
+}
+
 function targetFromLink(link: KnowledgeLink): KnowledgeTarget {
   if (link.targetKnowledgeItemId) return { kind: "knowledge", id: link.targetKnowledgeItemId };
   if (link.areaId) return { kind: "project", id: link.areaId };

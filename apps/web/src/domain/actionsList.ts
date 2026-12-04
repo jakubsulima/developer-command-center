@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import type { AppState, GoalAction } from "./types";
 import { isActionInTodayProjection, localDateForTimeZone } from "./activity";
 import { actionStatusLabels } from "./labels";
@@ -15,12 +16,12 @@ export interface ActionListFilter {
 }
 
 export const actionListViewLabels: Record<ActionListView, string> = {
-  open: "Otwarte",
+  open: t("Otwarte"),
   ...actionStatusLabels,
-  today: "Na dziś",
-  overdue: "Zaległe",
-  unscheduled: "Bez terminu",
-  waiting: "Oczekujące",
+  today: t("Na dziś"),
+  overdue: t("Zaległe"),
+  unscheduled: t("Bez terminu"),
+  waiting: t("Oczekujące"),
 };
 
 export const actionListViewValues = actionListViews;

@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { FileText, GitBranch, Library } from "lucide-react";
 import { creatableKnowledgeKinds, knowledgeKindGuidance, type CreatableKnowledgeKind } from "../domain/knowledge-kinds";
 
@@ -10,7 +11,7 @@ export function KnowledgeKindPicker({ value, onChange, name = "knowledge-kind", 
   disabled?: boolean;
 }) {
   return <fieldset className="knowledge-kind-picker">
-    <legend>Co zapisujesz?</legend>
+    <legend>{t("Co zapisujesz?")}</legend>
     <div>
       {creatableKnowledgeKinds.map((kind) => {
         const Icon = icons[kind];

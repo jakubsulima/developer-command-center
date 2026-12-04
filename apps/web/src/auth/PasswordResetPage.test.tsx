@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,8 +36,9 @@ describe("strona zmiany hasła", () => {
     renderCallback("/reset-password?code=valid-code&sb_flow_id=flow-id");
     const password = await screen.findByLabelText("Nowe hasło", { exact: true });
     const confirmation = screen.getByLabelText("Powtórz nowe hasło");
+    expect(screen.queryByRole("combobox", { name: "Język aplikacji" })).not.toBeInTheDocument();
     expect(openPasswordRecovery).toHaveBeenCalledExactlyOnceWith("valid-code", "flow-id");
-    expect(screen.getByTestId("location")).toHaveTextContent(/^\/reset-password$/);
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/reset-password$/));
     expect(screen.queryByText("Private workspace")).not.toBeInTheDocument();
     expect(password).toHaveFocus();
     await user.type(password, "nowe-bezpieczne-haslo");
@@ -51,6 +52,7 @@ describe("strona zmiany hasła", () => {
     await user.click(submit);
     expect(updatePassword).toHaveBeenCalledExactlyOnceWith("nowe-bezpieczne-haslo");
     expect(await screen.findByRole("heading", { name: "Hasło zostało zmienione" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Język aplikacji" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Wróć do logowania" })).toHaveAttribute("href", "/");
   });
 
@@ -58,7 +60,7 @@ describe("strona zmiany hasła", () => {
     openPasswordRecovery.mockRejectedValue(new Error("expired"));
     renderCallback("/reset-password?code=expired");
     expect(await screen.findByRole("alert")).toHaveTextContent("Link wygasł");
-    expect(screen.getByTestId("location")).toHaveTextContent(/^\/reset-password$/);
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/reset-password$/));
     expect(screen.queryByLabelText("Nowe hasło", { exact: true })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Wróć do logowania" })).toBeInTheDocument();
   });

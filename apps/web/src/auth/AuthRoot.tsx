@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { lazy, Suspense, type ReactNode } from "react";
 import { isSupabaseConfigured, runtimeConfig } from "../lib/runtime";
 import { markStartupPhase } from "../lib/startupMetrics";
@@ -16,9 +17,9 @@ export function AuthRoot({ children }: { children: ReactNode }) {
     return (
       <main className="workspace-error" role="alert">
         <span className="loading-mark">!</span>
-        <h1>Backend nie jest skonfigurowany</h1>
+        <h1>{t("Backend nie jest skonfigurowany")}</h1>
         <p>{runtimeConfig.configurationError}</p>
-        <p>Uzupełnij zmienne środowiskowe zgodnie z <code>apps/web/.env.example</code> i uruchom aplikację ponownie.</p>
+        <p>{t("Uzupełnij zmienne środowiskowe zgodnie z")}{" "}<code>apps/web/.env.example</code> {t("i uruchom aplikację ponownie.")}</p>
       </main>
     );
   }
@@ -27,12 +28,12 @@ export function AuthRoot({ children }: { children: ReactNode }) {
     return <DemoAuthProvider>{children}</DemoAuthProvider>;
   }
   return (
-    <Suspense fallback={<AppLoading label="Przygotowanie logowania…" />}>
+    <Suspense fallback={<AppLoading label={t("Przygotowanie logowania…")} />}>
       <SupabaseAuthProvider>{children}</SupabaseAuthProvider>
     </Suspense>
   );
 }
 
-export function AppLoading({ label = "Ładowanie Command…" }: { label?: string }) {
+export function AppLoading({ label = t("Ładowanie Command…") }: { label?: string }) {
   return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{label}</span></div>;
 }

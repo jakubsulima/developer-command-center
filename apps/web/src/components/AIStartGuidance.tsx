@@ -1,3 +1,4 @@
+import { locale, t } from "../i18n/language";
 import { WeeklyMetricsNotice } from "./WeeklyMetricsNotice";
 import { Activity, AlertTriangle, ArrowRight, Bot, CalendarClock, ChevronDown, CircleAlert, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -7,13 +8,13 @@ import { formatInclusiveDateRange, formatWorkspaceDateRange } from "../domain/ac
 import { aiGoalReviewErrorCopy, aiGoalReviewFreshnessCopy, aiGoalStatusLabels, aiReviewHorizonLabels, selectAIStartGuidance, shortenAIStartSummary } from "../domain/aiStartGuidance";
 import type { HomeSummary } from "../domain/homeSummary";
 import { humanizeEntityReferences } from "../domain/humanizeAIText";
-import { polishCount, polishPluralForm } from "../domain/labels";
+import { formatCount, pluralForm } from "../domain/labels";
 import type { GoalAction } from "../domain/types";
 import { AIGoalReviewConsentModal, AIGoalReviewDraftModal, type AIGoalReviewDraft } from "./AIGoalReviewShared";
 import { useActionFeedback } from "./action-feedback-context";
 import { Badge, Button, Panel } from "./ui";
 
-const generatedFormatter = new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeStyle: "short" });
+const generatedFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 const terminalErrors = new Set(["AI_NOT_CONFIGURED", "NO_ACTIVE_GOALS"]);
 
 export function AIStartGuidance({ homeSummary, renderUpcomingAction }: { homeSummary: HomeSummary; renderUpcomingAction: (action: GoalAction) => ReactNode }) {
@@ -57,7 +58,7 @@ export function AIStartGuidance({ homeSummary, renderUpcomingAction }: { homeSum
     setFeedbackError("");
     setRatings((current) => ({ ...current, [recommendationId]: rating }));
     try { await submitGoalReviewFeedback(recommendationId, rating); }
-    catch { setRatings((current) => ({ ...current, [recommendationId]: previous })); setFeedbackError("Nie udało się zapisać oceny."); }
+    catch { setRatings((current) => ({ ...current, [recommendationId]: previous })); setFeedbackError(t("Nie udało się zapisać oceny.")); }
   };
   const saveDraft = async () => {
     if (!draft || draftSavingRef.current) return;
@@ -66,12 +67,12 @@ export function AIStartGuidance({ homeSummary, renderUpcomingAction }: { homeSum
     setDraftError("");
     try {
       const goal = state.goals.find((candidate) => candidate.id === draft.goalId);
-      if (!goal || goal.status !== "active" || goal.visibility !== "active") throw new Error("Grupa tej propozycji nie jest już aktywna. Odśwież analizę.");
+      if (!goal || goal.status !== "active" || goal.visibility !== "active") throw new Error(t("Grupa tej propozycji nie jest już aktywna. Odśwież analizę."));
       await createAction({ goalId: draft.goalId, title: draft.title, detail: draft.detail, pinnedToToday: true });
-      notifySuccess("Działanie dodane po Twoim zatwierdzeniu.");
+      notifySuccess(t("Działanie dodane po Twoim zatwierdzeniu."));
       setDraft(undefined);
     } catch (error) {
-      setDraftError(error instanceof Error ? error.message : "Nie udało się zapisać Działania.");
+      setDraftError(error instanceof Error ? error.message : t("Nie udało się zapisać Działania."));
     } finally {
       draftSavingRef.current = false;
       setDraftSaving(false);
@@ -80,52 +81,52 @@ export function AIStartGuidance({ homeSummary, renderUpcomingAction }: { homeSum
 
   const selectedDraft = selection?.cta.kind === "draft" ? selection.cta.draft : undefined;
   const primaryCTA = selectedDraft
-    ? <Button className="ai-start-primary-cta" variant="primary" onClick={() => { setDraftError(""); setDraft({ ...selectedDraft }); }}><Plus />Dodaj proponowane Działanie</Button>
+    ? <Button className="ai-start-primary-cta" variant="primary" onClick={() => { setDraftError(""); setDraft({ ...selectedDraft }); }}><Plus />{t("Dodaj proponowane Działanie")}</Button>
     : selection?.cta.kind === "action"
-      ? <Link className="button button-primary ai-start-primary-cta" to={selection.cta.to}>Otwórz Działanie</Link>
+      ? <Link className="button button-primary ai-start-primary-cta" to={selection.cta.to}>{t("Otwórz Działanie")}</Link>
       : selection?.cta.kind === "goal"
-        ? <Link className="button button-primary ai-start-primary-cta" to={selection.cta.to}>Przejdź do grupy</Link>
+        ? <Link className="button button-primary ai-start-primary-cta" to={selection.cta.to}>{t("Przejdź do grupy")}</Link>
         : null;
 
   return <>
     <Panel className="ai-start-guidance" aria-labelledby="ai-start-guidance-title">
       <div className="ai-start-heading">
-        <div><span className="eyebrow"><Bot />Kierunek od AI {mode === "demo" ? <Badge tone="neutral">Symulacja</Badge> : null}</span><h2 id="ai-start-guidance-title" className="sr-only">Kierunek od AI</h2></div>
-        {aiGoalReview ? <Button variant="ghost" loading={busy} disabled={busy} onClick={begin}><RefreshCw />Odśwież</Button> : null}
+        <div><span className="eyebrow"><Bot />{t("Kierunek od AI")}{" "}{mode === "demo" ? <Badge tone="neutral">{t("Symulacja")}</Badge> : null}</span><h2 id="ai-start-guidance-title" className="sr-only">{t("Kierunek od AI")}</h2></div>
+        {aiGoalReview ? <Button variant="ghost" loading={busy} disabled={busy} onClick={begin}><RefreshCw />{t("Odśwież")}</Button> : null}
       </div>
 
-      {!aiGoalReview && !busy ? <div className="ai-start-empty"><p>AI może podsumować aktywne grupy i wskazać następny krok.</p>{activeGoals.length ? <Button variant="primary" onClick={begin}><Sparkles />Przeanalizuj moje grupy działań</Button> : <><Button variant="primary" disabled><Sparkles />Przeanalizuj moje grupy działań</Button><Link className="section-link" to="/goals?create=true">Utwórz aktywną grupę</Link></>}</div> : null}
-      {!aiGoalReview && aiGoalReviewReadStatus === "checking" ? <p className="muted-copy" role="status">Sprawdzam zapisaną analizę. Ten odczyt nie uruchamia modelu.</p> : null}
-      {!aiGoalReview && busy ? <div className="ai-review-loading" role="status"><span className="ai-review-pulse"><Bot /></span><div><strong>Analizuję aktywne grupy…</strong><small>Możesz nadal korzystać ze Startu.</small></div></div> : null}
-      {aiGoalReview && busy ? <div className="ai-start-refreshing" role="status"><RefreshCw className="spin" />Odświeżam analizę…</div> : null}
-      {aiGoalReviewError ? <div className="ai-review-error" role="alert"><AlertTriangle /><div><strong>{aiGoalReviewErrorCopy(aiGoalReviewError.code)}</strong><small>{aiGoalReviewError.message}</small></div>{aiGoalReviewError.code === "AI_GENERATION_IN_PROGRESS" ? <Button variant="ghost" onClick={() => void refreshLatestGoalReview()}>Sprawdź status</Button> : !terminalErrors.has(aiGoalReviewError.code) ? <Button variant="ghost" disabled={busy} onClick={() => void requestGoalReview(false)}>Spróbuj ponownie</Button> : null}</div> : null}
-      {aiGoalReviewReadError ? <div className="ai-review-error" role="alert"><AlertTriangle /><div><strong>Nie udało się sprawdzić aktualności.</strong><small>{aiGoalReviewReadError}</small></div><Button variant="ghost" onClick={() => void refreshLatestGoalReview()}>Ponów odczyt</Button></div> : null}
+      {!aiGoalReview && !busy ? <div className="ai-start-empty"><p>{t("AI może podsumować aktywne grupy i wskazać następny krok.")}</p>{activeGoals.length ? <Button variant="primary" onClick={begin}><Sparkles />{t("Przeanalizuj moje grupy działań")}</Button> : <><Button variant="primary" disabled><Sparkles />{t("Przeanalizuj moje grupy działań")}</Button><Link className="section-link" to="/goals?create=true">{t("Utwórz aktywną grupę")}</Link></>}</div> : null}
+      {!aiGoalReview && aiGoalReviewReadStatus === "checking" ? <p className="muted-copy" role="status">{t("Sprawdzam zapisaną analizę. Ten odczyt nie uruchamia modelu.")}</p> : null}
+      {!aiGoalReview && busy ? <div className="ai-review-loading" role="status"><span className="ai-review-pulse"><Bot /></span><div><strong>{t("Analizuję aktywne grupy…")}</strong><small>{t("Możesz nadal korzystać ze Startu.")}</small></div></div> : null}
+      {aiGoalReview && busy ? <div className="ai-start-refreshing" role="status"><RefreshCw className="spin" />{t("Odświeżam analizę…")}</div> : null}
+      {aiGoalReviewError ? <div className="ai-review-error" role="alert"><AlertTriangle /><div><strong>{aiGoalReviewErrorCopy(aiGoalReviewError.code)}</strong><small>{aiGoalReviewError.message}</small></div>{aiGoalReviewError.code === "AI_GENERATION_IN_PROGRESS" ? <Button variant="ghost" onClick={() => void refreshLatestGoalReview()}>{t("Sprawdź status")}</Button> : !terminalErrors.has(aiGoalReviewError.code) ? <Button variant="ghost" disabled={busy} onClick={() => void requestGoalReview(false)}>{t("Spróbuj ponownie")}</Button> : null}</div> : null}
+      {aiGoalReviewReadError ? <div className="ai-review-error" role="alert"><AlertTriangle /><div><strong>{t("Nie udało się sprawdzić aktualności.")}</strong><small>{aiGoalReviewReadError}</small></div><Button variant="ghost" onClick={() => void refreshLatestGoalReview()}>{t("Ponów odczyt")}</Button></div> : null}
 
-      {aiGoalReview && (aiGoalReview.stale || aiGoalReviewFreshness !== "current") ? <div className="ai-start-stale-summary" role="status"><CalendarClock /><div><strong>Analiza z {new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", timeZone: state.workspaceTimezone }).format(new Date(aiGoalReview.generatedAt))} jest nieaktualna</strong><span>{aiGoalReviewFreshnessCopy(aiGoalReviewFreshness)}</span><Link to="/ai">Zobacz poprzednią analizę</Link><details><summary>Szczegóły analizy</summary><span>Ostatnie {aiGoalReview.windowDays} dni · {formatInclusiveDateRange(aiGoalReview.periodStart, aiGoalReview.periodEnd)}{aiGoalReviewCheckedAt ? ` · sprawdzono ${generatedFormatter.format(new Date(aiGoalReviewCheckedAt))}` : ""}</span><Link to="/settings">Ustawienia</Link></details></div></div> : null}
+      {aiGoalReview && (aiGoalReview.stale || aiGoalReviewFreshness !== "current") ? <div className="ai-start-stale-summary" role="status"><CalendarClock /><div><strong>{t("Analiza z")}{" "}{new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: state.workspaceTimezone }).format(new Date(aiGoalReview.generatedAt))} {t("jest nieaktualna")}</strong><span>{aiGoalReviewFreshnessCopy(aiGoalReviewFreshness)}</span><Link to="/ai">{t("Zobacz poprzednią analizę")}</Link><details><summary>{t("Szczegóły analizy")}</summary><span>{t("Ostatnie")}{" "}{aiGoalReview.windowDays} {t("dni ·")}{" "}{formatInclusiveDateRange(aiGoalReview.periodStart, aiGoalReview.periodEnd)}{aiGoalReviewCheckedAt ? t(" · sprawdzono {0}", generatedFormatter.format(new Date(aiGoalReviewCheckedAt))) : ""}</span><Link to="/settings">{t("Ustawienia")}</Link></details></div></div> : null}
       {aiGoalReview && !aiGoalReview.stale && aiGoalReviewFreshness === "current" ? <div className="ai-start-result">
-        <div className="ai-start-status"><Badge tone={aiGoalReview.review.overallStatus === "on_track" ? "success" : aiGoalReview.review.overallStatus === "stuck" ? "danger" : "warning"}>{aiGoalStatusLabels[aiGoalReview.review.overallStatus]}</Badge><span>{polishCount(aiGoalReview.analyzedGoalIds.length, "przeanalizowana grupa działań", "przeanalizowane grupy działań", "przeanalizowanych grup działań")}</span></div>
+        <div className="ai-start-status"><Badge tone={aiGoalReview.review.overallStatus === "on_track" ? "success" : aiGoalReview.review.overallStatus === "stuck" ? "danger" : "warning"}>{aiGoalStatusLabels[aiGoalReview.review.overallStatus]}</Badge><span>{formatCount(aiGoalReview.analyzedGoalIds.length, t("przeanalizowana grupa działań"), t("przeanalizowane grupy działań"), t("przeanalizowanych grup działań"))}</span></div>
         <div className="ai-start-direction"><h3>{humanize(aiGoalReview.review.headline)}</h3>{summary ? <p aria-label={summary.truncated ? summary.full : undefined}>{summary.visible}</p> : null}</div>
         {selection?.recommendation ? <article className="ai-start-recommendation">
-          <div className="ai-start-recommendation-heading"><span>Główna rekomendacja</span><Badge tone={selection.recommendation.horizon === "now" ? "danger" : "neutral"}>{aiReviewHorizonLabels[selection.recommendation.horizon]}</Badge></div>
+          <div className="ai-start-recommendation-heading"><span>{t("Główna rekomendacja")}</span><Badge tone={selection.recommendation.horizon === "now" ? "danger" : "neutral"}>{aiReviewHorizonLabels[selection.recommendation.horizon]}</Badge></div>
           <h3>{humanize(selection.recommendation.title)}</h3>
-          <div className="ai-start-next-step"><span><ArrowRight />Następny krok</span><strong>{humanize(selection.recommendation.suggestedNextStep)}</strong></div>
-          {selection.signalLabels.length ? <div className="ai-start-evidence" aria-label="Sygnały z danych"><Activity />{selection.signalLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div> : null}
-          <div className="ai-start-actions">{primaryCTA}<Link className="ai-start-full-link" to="/ai">Zobacz pełną analizę</Link></div>
-          <div className="ai-feedback" role="group" aria-label={`Oceń zalecenie: ${humanize(selection.recommendation.title)}`}><span>Czy to pomocne?</span><button type="button" aria-pressed={ratings[selection.recommendation.id] === "helpful"} aria-label="Pomocne" onClick={() => void rate(selection.recommendation!.id, "helpful")}><ThumbsUp /></button><button type="button" aria-pressed={ratings[selection.recommendation.id] === "not_helpful"} aria-label="Niepomocne" onClick={() => void rate(selection.recommendation!.id, "not_helpful")}><ThumbsDown /></button></div>
+          <div className="ai-start-next-step"><span><ArrowRight />{t("Następny krok")}</span><strong>{humanize(selection.recommendation.suggestedNextStep)}</strong></div>
+          {selection.signalLabels.length ? <div className="ai-start-evidence" aria-label={t("Sygnały z danych")}><Activity />{selection.signalLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div> : null}
+          <div className="ai-start-actions">{primaryCTA}<Link className="ai-start-full-link" to="/ai">{t("Zobacz pełną analizę")}</Link></div>
+          <div className="ai-feedback" role="group" aria-label={t("Oceń zalecenie: {0}", humanize(selection.recommendation.title))}><span>{t("Czy to pomocne?")}</span><button type="button" aria-pressed={ratings[selection.recommendation.id] === "helpful"} aria-label={t("Pomocne")} onClick={() => void rate(selection.recommendation!.id, "helpful")}><ThumbsUp /></button><button type="button" aria-pressed={ratings[selection.recommendation.id] === "not_helpful"} aria-label={t("Niepomocne")} onClick={() => void rate(selection.recommendation!.id, "not_helpful")}><ThumbsDown /></button></div>
           {feedbackError ? <p className="inline-mutation-error" role="alert">{feedbackError}</p> : null}
-        </article> : <div className="ai-start-actions"><Link className="ai-start-full-link" to="/ai">Zobacz pełną analizę</Link></div>}
-        <footer className="muted-copy">Przegląd grup działań · ostatnie {aiGoalReview.windowDays} dni · {formatInclusiveDateRange(aiGoalReview.periodStart, aiGoalReview.periodEnd)} · wygenerowano {generatedFormatter.format(new Date(aiGoalReview.generatedAt))}{aiGoalReviewCheckedAt ? ` · sprawdzono ${generatedFormatter.format(new Date(aiGoalReviewCheckedAt))}` : ""}{aiGoalReview.cached ? " · wynik z cache" : ""} · <Link to="/settings">Ustawienia</Link></footer>
+        </article> : <div className="ai-start-actions"><Link className="ai-start-full-link" to="/ai">{t("Zobacz pełną analizę")}</Link></div>}
+        <footer className="muted-copy">{t("Przegląd grup działań · ostatnie")}{" "}{aiGoalReview.windowDays} {t("dni ·")}{" "}{formatInclusiveDateRange(aiGoalReview.periodStart, aiGoalReview.periodEnd)} {t("· wygenerowano")}{" "}{generatedFormatter.format(new Date(aiGoalReview.generatedAt))}{aiGoalReviewCheckedAt ? t(" · sprawdzono {0}", generatedFormatter.format(new Date(aiGoalReviewCheckedAt))) : ""}{aiGoalReview.cached ? t(" · wynik z cache") : ""} · <Link to="/settings">{t("Ustawienia")}</Link></footer>
       </div> : null}
 
-      <section className="start-overview ai-start-signals" aria-label="Sygnały i dalszy plan">
+      <section className="start-overview ai-start-signals" aria-label={t("Sygnały i dalszy plan")}>
         <button className="start-overview-toggle" type="button" aria-expanded={signalsOpen} aria-controls="ai-start-signals-content" onClick={() => setSignalsOpen((current) => !current)}>
-          <span><strong>Sygnały i dalszy plan</strong><small>{polishCount(homeSummary.upcomingActions.length, "nadchodzące Działanie", "nadchodzące Działania", "nadchodzących Działań")} · {polishCount(homeSummary.attentionCount, "sprawa wymaga uwagi", "sprawy wymagają uwagi", "spraw wymaga uwagi")} · {homeSummary.metricsAvailable ? polishCount(homeSummary.activity.completedActions, "ukończone Działanie w tygodniu", "ukończone Działania w tygodniu", "ukończonych Działań w tygodniu") : "Metryki tygodnia niedostępne"}</small></span>
+          <span><strong>{t("Sygnały i dalszy plan")}</strong><small>{formatCount(homeSummary.upcomingActions.length, t("nadchodzące Działanie"), t("nadchodzące Działania"), t("nadchodzących Działań"))} · {formatCount(homeSummary.attentionCount, t("sprawa wymaga uwagi"), t("sprawy wymagają uwagi"), t("spraw wymaga uwagi"))} · {homeSummary.metricsAvailable ? formatCount(homeSummary.activity.completedActions, t("ukończone Działanie w tygodniu"), t("ukończone Działania w tygodniu"), t("ukończonych Działań w tygodniu")) : t("Metryki tygodnia niedostępne")}</small></span>
           <ChevronDown aria-hidden="true" />
         </button>
         <div className="start-overview-content" id="ai-start-signals-content" hidden={!signalsOpen}>
-          <Panel aria-labelledby="start-upcoming-title"><div className="start-section-heading"><div><span className="eyebrow"><CalendarClock />Horyzont</span><h3 id="start-upcoming-title">Nadchodzące</h3></div><span className="count-chip" aria-label={polishCount(homeSummary.upcomingActions.length, "nadchodzące Działanie", "nadchodzące Działania", "nadchodzących Działań")}>{homeSummary.upcomingActions.length}</span></div>{upcomingItems.length ? <ul className="workspace-list" role="list">{upcomingItems.map(renderUpcomingAction)}</ul> : <p className="muted-copy">Brak zaplanowanych Działań w najbliższych 7 dniach.</p>}{homeSummary.upcomingActions.length > 5 ? <Link className="section-link" to="/?show=upcoming">{showAll("upcoming") ? "Zwiń listę" : "Zobacz wszystkie"}</Link> : null}</Panel>
-          <Panel aria-labelledby="start-activity-title"><div className="start-section-heading"><div><span className="eyebrow"><TrendingUp />Rytm pracy</span><h3 id="start-activity-title">Bieżący tydzień</h3></div></div><p className="activity-period">{formatWorkspaceDateRange(homeSummary.activity.periodStart, homeSummary.activity.periodEnd)}</p><WeeklyMetricsNotice available={homeSummary.metricsAvailable} /><div className="activity-grid"><div><strong>{homeSummary.metricsAvailable ? homeSummary.activity.completedActions : "—"}</strong><span>{polishPluralForm(homeSummary.activity.completedActions, "ukończone Działanie", "ukończone Działania", "ukończonych Działań")}</span></div><div><strong>{homeSummary.metricsAvailable ? homeSummary.activity.progressUpdates : "—"}</strong><span>{polishPluralForm(homeSummary.activity.progressUpdates, "aktualizacja postępu", "aktualizacje postępu", "aktualizacji postępu")}</span></div><div><strong>{homeSummary.metricsAvailable ? homeSummary.activity.knowledgeAdded : "—"}</strong><span>{polishPluralForm(homeSummary.activity.knowledgeAdded, "dodany element Wiedzy", "dodane elementy Wiedzy", "dodanych elementów Wiedzy")}</span></div></div></Panel>
-          <Panel className="start-attention" aria-labelledby="start-attention-title"><div className="start-section-heading"><div><span className="eyebrow"><CircleAlert />Do sprawdzenia</span><h3 id="start-attention-title">Wymaga uwagi</h3></div><span className="count-chip" aria-label={polishCount(homeSummary.attentionCount, "sprawa wymaga uwagi", "sprawy wymagają uwagi", "spraw wymaga uwagi")}>{homeSummary.attentionCount}</span></div>{attentionItems.length ? <div className="attention-list" id="start-attention-list">{attentionItems.map((signal) => <Link key={signal.id} to={signal.to}><span className={`attention-marker attention-${signal.kind}`} aria-hidden="true" /><span><strong>{signal.title}</strong><small>{signal.detail}</small></span></Link>)}</div> : <p className="muted-copy">Brak blokad, zaległości i decyzji czekających na Ciebie.</p>}{homeSummary.attentionCount > 2 ? <Link className="section-link" to={showAll("attention") ? "/" : "/?show=attention"} aria-expanded={showAll("attention")} aria-controls="start-attention-list">{showAll("attention") ? "Zwiń listę" : "Zobacz wszystkie"}</Link> : null}</Panel>
+          <Panel aria-labelledby="start-upcoming-title"><div className="start-section-heading"><div><span className="eyebrow"><CalendarClock />{t("Horyzont")}</span><h3 id="start-upcoming-title">{t("Nadchodzące")}</h3></div><span className="count-chip" aria-label={formatCount(homeSummary.upcomingActions.length, t("nadchodzące Działanie"), t("nadchodzące Działania"), t("nadchodzących Działań"))}>{homeSummary.upcomingActions.length}</span></div>{upcomingItems.length ? <ul className="workspace-list" role="list">{upcomingItems.map(renderUpcomingAction)}</ul> : <p className="muted-copy">{t("Brak zaplanowanych Działań w najbliższych 7 dniach.")}</p>}{homeSummary.upcomingActions.length > 5 ? <Link className="section-link" to="/?show=upcoming">{showAll("upcoming") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}</Panel>
+          <Panel aria-labelledby="start-activity-title"><div className="start-section-heading"><div><span className="eyebrow"><TrendingUp />{t("Rytm pracy")}</span><h3 id="start-activity-title">{t("Bieżący tydzień")}</h3></div></div><p className="activity-period">{formatWorkspaceDateRange(homeSummary.activity.periodStart, homeSummary.activity.periodEnd)}</p><WeeklyMetricsNotice available={homeSummary.metricsAvailable} /><div className="activity-grid"><div><strong>{homeSummary.metricsAvailable ? homeSummary.activity.completedActions : "—"}</strong><span>{pluralForm(homeSummary.activity.completedActions, t("ukończone Działanie"), t("ukończone Działania"), t("ukończonych Działań"))}</span></div><div><strong>{homeSummary.metricsAvailable ? homeSummary.activity.progressUpdates : "—"}</strong><span>{pluralForm(homeSummary.activity.progressUpdates, t("aktualizacja postępu"), t("aktualizacje postępu"), t("aktualizacji postępu"))}</span></div><div><strong>{homeSummary.metricsAvailable ? homeSummary.activity.knowledgeAdded : "—"}</strong><span>{pluralForm(homeSummary.activity.knowledgeAdded, t("dodany element Wiedzy"), t("dodane elementy Wiedzy"), t("dodanych elementów Wiedzy"))}</span></div></div></Panel>
+          <Panel className="start-attention" aria-labelledby="start-attention-title"><div className="start-section-heading"><div><span className="eyebrow"><CircleAlert />{t("Do sprawdzenia")}</span><h3 id="start-attention-title">{t("Wymaga uwagi")}</h3></div><span className="count-chip" aria-label={formatCount(homeSummary.attentionCount, t("sprawa wymaga uwagi"), t("sprawy wymagają uwagi"), t("spraw wymaga uwagi"))}>{homeSummary.attentionCount}</span></div>{attentionItems.length ? <div className="attention-list" id="start-attention-list">{attentionItems.map((signal) => <Link key={signal.id} to={signal.to}><span className={`attention-marker attention-${signal.kind}`} aria-hidden="true" /><span><strong>{signal.title}</strong><small>{signal.detail}</small></span></Link>)}</div> : <p className="muted-copy">{t("Brak blokad, zaległości i decyzji czekających na Ciebie.")}</p>}{homeSummary.attentionCount > 2 ? <Link className="section-link" to={showAll("attention") ? "/" : "/?show=attention"} aria-expanded={showAll("attention")} aria-controls="start-attention-list">{showAll("attention") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}</Panel>
         </div>
       </section>
     </Panel>

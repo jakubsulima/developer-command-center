@@ -45,6 +45,8 @@ describe("AI Edge Function building blocks", () => {
     const later = await hashGoalReviewContext({ ...context, sourceSnapshotAt: "2026-08-26T00:00:00Z", periodStart: "2026-08-19", periodEnd: "2026-08-26" });
     const changed = await hashGoalReviewContext({ ...context, goals: [{ ...context.goals[0]!, id: "goal-2" }] });
     const changedWindow = await hashGoalReviewContext({ ...context, windowDays: 14 });
+    expect((await hashGoalReviewContext(context, "pl")).hash).toBe(initial.hash);
+    expect((await hashGoalReviewContext(context, "en")).hash).not.toBe(initial.hash);
     expect(later.hash).toBe(initial.hash);
     expect(later.serialized).not.toBe(initial.serialized);
     expect(changed.hash).not.toBe(initial.hash);

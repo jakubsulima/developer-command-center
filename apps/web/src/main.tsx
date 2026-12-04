@@ -9,10 +9,23 @@ import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { AppErrorReporter } from "./lib/appErrorReporter";
 import { AuthGate } from "./auth/AuthGate";
 import { AuthRoot } from "./auth/AuthRoot";
+import { language, t } from "./i18n/language";
 import { installPerformanceMetrics } from "./lib/performanceMetrics";
 import "./styles.css";
 import "./polish.css";
 import "./desktop.css";
+
+document.documentElement.lang = language;
+document.querySelector('meta[name="description"]')?.setAttribute("content", t("Spokojne centrum prowadzenia pracy i nauki"));
+if (language === "en") {
+  const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (manifest) manifest.href = "/manifest-en.webmanifest";
+}
+if ("caches" in window) {
+  void window.caches.open("command-preferences").then((cache) =>
+    cache.put("/__command_language__", new Response(language)),
+  ).catch(() => undefined);
+}
 
 AppErrorReporter.install();
 installPerformanceMetrics();

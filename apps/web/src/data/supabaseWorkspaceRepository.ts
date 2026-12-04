@@ -1,4 +1,7 @@
-import type { FocusSessionRecord, GoalAction, KnowledgeItem } from "../domain/types";
+import { language, t } from "../i18n/language";
+import type { FocusSessionRecord, GoalAction, InboxItem, KnowledgeItem } from "../domain/types";
+import { isFilterableKnowledgeKind } from "../domain/knowledge-kinds";
+import type { EntityRoute } from "../domain/routes";
 import { isProjectPreset, normalizeProjectPreset } from "../domain/projectPresets";
 import { getSupabase } from "../lib/supabase";
 import type { Page, PageCursor, SearchResult, WorkspaceCore, WorkspaceExport, WorkspacePageItem, WorkspacePageQuery, WorkspaceRepository } from "./workspaceRepository";
@@ -7,17 +10,17 @@ import { AIInboxTriageError, decodeAIInboxTriageProposal, type AIInboxTriageFeed
 import { decodeAIReviewSettings } from "../domain/aiReviewSettings";
 
 function objectPayload(value: unknown, label: string): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label}: nieprawidłowy JSON`);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(t("{0}: nieprawidłowy JSON", label));
   return value as Record<string, unknown>;
 }
 
 function arrayPayload<T>(value: unknown, label: string): T[] {
-  if (!Array.isArray(value)) throw new Error(`${label}: oczekiwano tablicy`);
+  if (!Array.isArray(value)) throw new Error(t("{0}: oczekiwano tablicy", label));
   return value as T[];
 }
 
 function stringPayload(value: unknown, label: string) {
-  if (typeof value !== "string") throw new Error(`${label}: oczekiwano tekstu`);
+  if (typeof value !== "string") throw new Error(t("{0}: oczekiwano tekstu", label));
   return value;
 }
 
@@ -41,7 +44,7 @@ export function decodeWeeklySummary(value: unknown, label = "WorkspaceCore.weekl
   const weeklySummary = objectPayload(value, label);
   const count = (key: string) => {
     const value = weeklySummary[key];
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error(`${label}.${key}: nieprawidłowy licznik`);
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error(t("{0}.{1}: nieprawidłowy licznik", label, key));
     return value;
   };
   return {
@@ -102,11 +105,11 @@ function decodeLatestGoalReview(payload: unknown) {
   const root = objectPayload(payload, "AIGoalReviewLatest");
   const freshness = root.freshness;
   if (!(["none", "current", "source_changed", "expired", "configuration_changed", "unknown"] as unknown[]).includes(freshness)) {
-    throw new AIGoalReviewError("INVALID_MODEL_OUTPUT", "Nieprawidłowy status aktualności Przeglądu AI.");
+    throw new AIGoalReviewError("INVALID_MODEL_OUTPUT", t("Nieprawidłowy status aktualności Przeglądu AI."));
   }
-  if (typeof root.checkedAt !== "string") throw new AIGoalReviewError("INVALID_MODEL_OUTPUT", "Brak czasu sprawdzenia Przeglądu AI.");
+  if (typeof root.checkedAt !== "string") throw new AIGoalReviewError("INVALID_MODEL_OUTPUT", t("Brak czasu sprawdzenia Przeglądu AI."));
   const review = root.review === null ? null : decodeAIGoalReview(root.review);
-  if ((freshness === "none") !== (review === null)) throw new AIGoalReviewError("INVALID_MODEL_OUTPUT", "Status Przeglądu AI nie pasuje do wyniku.");
+  if ((freshness === "none") !== (review === null)) throw new AIGoalReviewError("INVALID_MODEL_OUTPUT", t("Status Przeglądu AI nie pasuje do wyniku."));
   return { review: review ? { ...review, stale: freshness !== "current" } : null, freshness: freshness as AIGoalReviewFreshness, checkedAt: root.checkedAt };
 }
 
@@ -124,8 +127,48 @@ const pageRpc: Record<WorkspacePageQuery["collection"], string> = {
   "weekly-activity": "get_weekly_activity_page"
 };
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: string | undefined) => !value || uuidPattern.test(value);
+
+export async function loadSupabaseInboxItem(workspaceId: string, id: string) {
+  if (!isUuid(id)) return null;
+  const { data, error } = await getSupabase().rpc("get_inbox_filtered_page", {
+    target_workspace_id: workspaceId, target_item_id: id, page_size: 1
+  });
+  if (error) throw new Error(t("Nie udało się otworzyć zapisu."));
+  return decodePage<InboxItem>(data, "InboxItem").items[0] ?? null;
+}
+
+export async function loadSupabaseInboxResult(workspaceId: string, source: InboxItem): Promise<Exclude<EntityRoute, { type: "inbox" }> | null> {
+  const client = getSupabase();
+  // Triage into a new entry historically wrote its destination to the activity event.
+  const [created, reused] = await Promise.all([
+    client.from("activity_events").select("entity_ids,occurred_at").eq("workspace_id", workspaceId)
+      .eq("command_name", "triage_inbox_intent").eq("summary_diff->>inboxItemId", source.id)
+      .order("occurred_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
+    client.from("activity_events").select("entity_ids,occurred_at").eq("workspace_id", workspaceId)
+      .eq("command_name", "triage_existing_knowledge").contains("entity_ids", [source.id])
+      .order("occurred_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle()
+  ]);
+  if (created.error || reused.error) throw new Error(t("Nie udało się wczytać wyniku ze Skrzynki."));
+  const useReused = reused.data && (!created.data || new Date(reused.data.occurred_at) >= new Date(created.data.occurred_at));
+  const id = (useReused ? reused.data?.entity_ids[1] : created.data?.entity_ids[0]) ?? source.resolvedToIds?.at(-1);
+  if (!id || !isUuid(id)) return null;
+  const [knowledge, action, goal] = await Promise.all([
+    client.from("entities").select("type").eq("workspace_id", workspaceId).eq("id", id).maybeSingle(),
+    client.from("actions").select("id").eq("workspace_id", workspaceId).eq("id", id).maybeSingle(),
+    client.from("goals").select("id").eq("workspace_id", workspaceId).eq("id", id).is("trashed_at", null).maybeSingle()
+  ]);
+  if (knowledge.error || action.error || goal.error) throw new Error(t("Nie udało się wczytać wyniku ze Skrzynki."));
+  if (knowledge.data && isFilterableKnowledgeKind(knowledge.data.type)) return { type: "knowledge", id };
+  if (action.data) {
+    const { data, error } = await client.rpc("get_action_item", { target_action_id: id });
+    if (error) throw new Error(t("Nie udało się wczytać wyniku ze Skrzynki."));
+    if (data) return { type: "action", id };
+  }
+  if (goal.data) return { type: "goal", id };
+  return null;
+}
 
 export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
   return {
@@ -152,7 +195,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
         if (settingsResult.error.code === "42703") core.aiReviewSettings = decodeAIReviewSettings(undefined);
         else throw new Error(`WorkspaceSettings: ${settingsResult.error.message}`);
       } else {
-        if (!settingsResult.data) throw new Error("WorkspaceSettings: brak dostępnego Workspace.");
+        if (!settingsResult.data) throw new Error(t("WorkspaceSettings: brak dostępnego Workspace."));
         core.aiReviewSettings = decodeAIReviewSettings(settingsResult.data);
       }
       core.actions = await withActionReviewDates(core.actions);
@@ -173,13 +216,14 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
         .eq("id", workspaceId)
         .select("ai_review_window_days,ai_review_cache_hours")
         .single();
-      if (error || !data) throw new Error(`WorkspaceSettings: ${error?.message ?? "brak dostępnego Workspace"}`);
+      if (error || !data) throw new Error(`WorkspaceSettings: ${error?.message ?? t("brak dostępnego Workspace")}`);
       return decodeAIReviewSettings(data);
     },
     async loadPage(query) {
       if (query.collection === "actions" && (!isUuid(query.actionFilter?.projectId) || !isUuid(query.actionFilter?.goalId))) {
         return { items: [], nextCursor: undefined } as Page<WorkspacePageItem>;
       }
+      if (query.collection === "knowledge" && !isUuid(query.knowledgeItemId)) return { items: [], totalCount: 0 };
       const { data, error } = await getSupabase().rpc(query.collection === "inbox" && query.inboxStatus ? "get_inbox_filtered_page" : query.collection === "actions" && query.actionFilter?.schedule ? "get_actions_filtered_page" : query.collection === "actions" && query.actionFilter?.view === "waiting" ? "get_waiting_actions_page" : pageRpc[query.collection], {
         target_workspace_id: query.workspaceId,
         ...(query.collection === "inbox" && query.inboxStatus ? { target_status: query.inboxStatus } : {}),
@@ -199,6 +243,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
           target_project_id: query.activityProjectId ?? null,
           target_goal_id: query.activityGoalId ?? null
         } : {}),
+        ...(query.collection === "knowledge" && query.knowledgeItemId ? { target_item_id: query.knowledgeItemId } : {}),
         ...(query.collection === "knowledge" && (query.revisitOnOrBefore || query.resourceFormat || query.readingStatus || query.knowledgeKind || query.searchText?.trim() || query.projectId || query.knowledgeGoalId || query.knowledgeVisibility) ? {
           target_resource_format: query.resourceFormat ?? null,
           target_reading_status: query.readingStatus ?? null,
@@ -212,7 +257,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
         page_size: query.pageSize,
         ...cursorParams(query.cursor)
       });
-      if (error?.code === "PGRST202" && query.collection === "knowledge") throw new Error("Filtry Wiedzy wymagają aktualizacji bazy danych. Zastosuj migrację knowledge_filtered_page.");
+      if (error?.code === "PGRST202" && query.collection === "knowledge") throw new Error(t("Filtry Wiedzy wymagają aktualizacji bazy danych. Zastosuj migrację knowledge_filtered_page."));
       if (error) throw new Error(`WorkspacePage: ${error.message}`);
       const page = decodePage<WorkspacePageItem>(data, `WorkspacePage.${query.collection}`);
       if (query.collection === "actions") return { ...page, items: await withActionReviewDates(page.items as GoalAction[]) };
@@ -226,6 +271,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       return page;
     },
     async loadKnowledgeItem(id): Promise<KnowledgeItem | undefined> {
+      if (!isUuid(id)) return undefined;
       const { data, error } = await getSupabase().rpc("get_knowledge_item", { target_item_id: id });
       if (error) throw new Error(`KnowledgeItem: ${error.message}`);
       return (data ?? undefined) as KnowledgeItem | undefined;
@@ -265,31 +311,31 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       return exportWorkspaceRemote(workspaceId) as Promise<WorkspaceExport>;
     },
     async getLatestGoalReview(workspaceId) {
-      const { data, error } = await getSupabase().functions.invoke("ai-goal-review", { body: { workspaceId, operation: "latest" } });
+      const { data, error } = await getSupabase().functions.invoke("ai-goal-review", { body: { workspaceId, operation: "latest", ...(language === "en" ? { language } : {}) } });
       if (error) {
         const context = (error as { context?: Response }).context;
         let code = "WORKSPACE_NOT_AVAILABLE";
-        let message = "Nie udało się sprawdzić aktualności Przeglądu AI.";
+        let message = t("Nie udało się sprawdzić aktualności Przeglądu AI.");
         if (context) try {
           const payload = await context.clone().json() as { error?: { code?: string; message?: string } };
           code = payload.error?.code ?? code;
-          message = payload.error?.message ?? message;
+          if (language === "pl") message = payload.error?.message ?? message;
         } catch { /* zachowaj stabilny błąd odczytu */ }
         throw new AIGoalReviewError(code, message);
       }
       return decodeLatestGoalReview(data);
     },
     async requestGoalReview(workspaceId, forceRefresh = false) {
-      const { data, error } = await getSupabase().functions.invoke("ai-goal-review", { body: { workspaceId, forceRefresh } });
+      const { data, error } = await getSupabase().functions.invoke("ai-goal-review", { body: { workspaceId, forceRefresh, ...(language === "en" ? { language } : {}) } });
       if (error) {
         const context = (error as { context?: Response }).context;
         let code = "PROVIDER_REJECTED";
-        let message = "Nie udało się wygenerować Przeglądu AI.";
+        let message = t("Nie udało się wygenerować Przeglądu AI.");
         if (context) {
           try {
             const payload = await context.clone().json() as { error?: { code?: string; message?: string } };
             code = payload.error?.code ?? code;
-            message = payload.error?.message ?? message;
+            if (language === "pl") message = payload.error?.message ?? message;
           } catch { /* zachowaj stabilny błąd */ }
         }
         throw new AIGoalReviewError(code, message);
@@ -298,26 +344,26 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
     },
     async submitGoalReviewFeedback(workspaceId, reviewId, recommendationId, rating: AIGoalReviewFeedbackRating) {
       const { error } = await getSupabase().rpc("set_ai_goal_review_feedback", { target_workspace_id: workspaceId, target_review_id: reviewId, target_recommendation_id: recommendationId, target_rating: rating });
-      if (error) throw new AIGoalReviewError("WORKSPACE_NOT_AVAILABLE", "Nie udało się zapisać oceny.");
+      if (error) throw new AIGoalReviewError("WORKSPACE_NOT_AVAILABLE", t("Nie udało się zapisać oceny."));
     },
     async getLatestInboxTriageProposal(workspaceId, inboxItemId) {
       const { data, error } = await getSupabase().from("ai_inbox_triage_proposals")
         .select("id,inbox_item_id,provider,model,proposal_json,created_at")
-        .eq("workspace_id", workspaceId).eq("inbox_item_id", inboxItemId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        .eq("workspace_id", workspaceId).eq("inbox_item_id", inboxItemId).eq("language", language).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (error) {
         if (error.code === "42P01" || /ai_inbox_triage_proposals.*does not exist/i.test(error.message)) return undefined;
-        throw new AIInboxTriageError("WORKSPACE_NOT_AVAILABLE", "Nie udało się pobrać propozycji AI.");
+        throw new AIInboxTriageError("WORKSPACE_NOT_AVAILABLE", t("Nie udało się pobrać propozycji AI."));
       }
       if (!data) return undefined;
       return decodeAIInboxTriageProposal({ proposalId: data.id, inboxItemId: data.inbox_item_id, status: "ready", cached: true, generatedAt: data.created_at, provider: data.provider, model: data.model, proposal: data.proposal_json });
     },
     async requestInboxTriageProposal(workspaceId, inboxItemId, forceRefresh = false) {
-      const { data, error } = await getSupabase().functions.invoke("ai-inbox-triage", { body: { workspaceId, inboxItemId, forceRefresh } });
+      const { data, error } = await getSupabase().functions.invoke("ai-inbox-triage", { body: { workspaceId, inboxItemId, forceRefresh, ...(language === "en" ? { language } : {}) } });
       if (error) {
         const context = (error as { context?: Response }).context;
-        let code = "PROVIDER_REJECTED"; let message = "Nie udało się przygotować propozycji AI.";
+        let code = "PROVIDER_REJECTED"; let message = t("Nie udało się przygotować propozycji AI.");
         if (context) {
-          try { const payload = await context.clone().json() as { error?: { code?: string; message?: string } }; code = payload.error?.code ?? code; message = payload.error?.message ?? message; } catch { /* stabilny błąd */ }
+          try { const payload = await context.clone().json() as { error?: { code?: string; message?: string } }; code = payload.error?.code ?? code; if (language === "pl") message = payload.error?.message ?? message; } catch { /* stabilny błąd */ }
         }
         throw new AIInboxTriageError(code, message);
       }
@@ -325,7 +371,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
     },
     async submitInboxTriageFeedback(workspaceId, proposalId, rating: AIInboxTriageFeedbackRating) {
       const { error } = await getSupabase().rpc("set_ai_inbox_triage_feedback", { target_workspace_id: workspaceId, target_proposal_id: proposalId, target_rating: rating });
-      if (error) throw new AIInboxTriageError("WORKSPACE_NOT_AVAILABLE", "Nie udało się zapisać oceny propozycji.");
+      if (error) throw new AIInboxTriageError("WORKSPACE_NOT_AVAILABLE", t("Nie udało się zapisać oceny propozycji."));
     }
   };
 }

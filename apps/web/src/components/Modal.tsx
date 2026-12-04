@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -219,7 +220,7 @@ export function Modal({ open, title, ariaLabel, onClose, children, role = "dialo
         {showHeader ? <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
           {headingAction}
-          <button className="icon-button" disabled={closeDisabled} onClick={onClose} aria-label="Zamknij okno"><X /></button>
+          <button className="icon-button" disabled={closeDisabled} onClick={onClose} aria-label={t("Zamknij okno")}><X /></button>
         </div> : null}
         {children}
       </DialogContent>

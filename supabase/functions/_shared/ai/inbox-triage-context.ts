@@ -1,3 +1,4 @@
+import type { OutputLanguage } from "./language.ts";
 export interface InboxTriageContext {
   workspaceId: string;
   sourceSnapshotAt: string;
@@ -25,9 +26,9 @@ export function contextAllowlists(context: InboxTriageContext) {
   return { goalIds: new Set(context.goals.map((goal) => goal.id)), projectIds: new Set(context.projects.map((project) => project.id)) };
 }
 
-export async function hashInboxTriageContext(context: InboxTriageContext) {
+export async function hashInboxTriageContext(context: InboxTriageContext, language: OutputLanguage = "pl") {
   const serialized = JSON.stringify(context);
   const { sourceSnapshotAt: _snapshot, ...stableContext } = context;
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(stableContext)));
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(language === "pl" ? stableContext : { language, ...stableContext })));
   return { serialized, hash: [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
 }

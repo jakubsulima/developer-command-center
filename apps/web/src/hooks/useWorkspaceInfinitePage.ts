@@ -58,7 +58,7 @@ export function workspacePageQueryKey(collection: WorkspacePageCollection, mode:
   return ["workspace-page", collection, mode, workspaceId, options.goalId, options.actionFilter?.view, options.actionFilter?.projectId, options.actionFilter?.goalId, options.actionFilter?.today, options.resourceFormat, options.readingStatus, options.revisitOnOrBefore, options.knowledgeKind, options.searchText, options.projectId, options.knowledgeGoalId, options.knowledgeVisibility, options.activityKind, options.periodStart, options.periodEndExclusive, options.periodTimeZone, options.activityProjectId, options.activityGoalId, options.inboxStatus, options.actionFilter?.schedule] as const;
 }
 
-export function useWorkspaceInfinitePage<T extends WorkspacePageItem>(collection: WorkspacePageCollection, pageSize = defaultPageSize[collection], options: WorkspacePageOptions = {}) {
+export function useWorkspaceInfinitePage<T extends WorkspacePageItem>(collection: WorkspacePageCollection, pageSize = defaultPageSize[collection], options: WorkspacePageOptions = {}, enabled = true) {
   const { mode, state, loading } = useStore();
   const localRepository = useMemo(() => createLocalWorkspaceRepository(), []);
   const localRevision = mode !== "demo" ? undefined : collection === "knowledge"
@@ -68,7 +68,7 @@ export function useWorkspaceInfinitePage<T extends WorkspacePageItem>(collection
     queryKey: localRevision === undefined
       ? workspacePageQueryKey(collection, mode, state.workspaceId, options)
       : [...workspacePageQueryKey(collection, mode, state.workspaceId, options), localRevision],
-    enabled: !loading && (collection !== "weekly-activity" || Boolean(options.activityKind && options.periodStart && options.periodEndExclusive && options.periodTimeZone)),
+    enabled: enabled && !loading && (collection !== "weekly-activity" || Boolean(options.activityKind && options.periodStart && options.periodEndExclusive && options.periodTimeZone)),
     initialPageParam: undefined as PageCursor | undefined,
     queryFn: async ({ pageParam }): Promise<Page<WorkspacePageItem>> => {
       const query: WorkspacePageQuery = { workspaceId: state.workspaceId ?? "demo", collection, pageSize, inboxStatus: options.inboxStatus, goalId: options.goalId, actionFilter: options.actionFilter, resourceFormat: options.resourceFormat, readingStatus: options.readingStatus,

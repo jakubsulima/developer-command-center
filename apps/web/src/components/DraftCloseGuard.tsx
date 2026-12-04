@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useState } from "react";
 import type { DraftSaveStatus } from "../hooks/usePersistentDraft";
 import { AlertDialog } from "./AlertDialog";
@@ -19,6 +20,6 @@ export function useDraftCloseGuard({ dirty, status, formName, discard, onClose, 
   };
   return {
     requestClose,
-    dialog: <AlertDialog open={open} title="Opuścić niezapisany przepływ?" objectName={formName} consequence="Szkic pozostanie na tym urządzeniu. Jeśli go odrzucisz, wpisana treść zostanie usunięta bez zmiany danych przestrzeni pracy." preserved="Wcześniej zapisane dane przestrzeni pracy pozostaną bez zmian." recovery="Wybierz Anuluj, skopiuj treść lub odrzuć szkic przed zamknięciem." confirmLabel="Odrzuć i zamknij" onCancel={() => setOpen(false)} onConfirm={discardAndClose} extraAction={copyText ? { label: "Kopiuj treść", onClick: copy } : undefined} />
+    dialog: <AlertDialog open={open} title={t("Opuścić niezapisany przepływ?")} objectName={formName} consequence={t("Szkic pozostanie na tym urządzeniu. Jeśli go odrzucisz, wpisana treść zostanie usunięta bez zmiany danych przestrzeni pracy.")} preserved={t("Wcześniej zapisane dane przestrzeni pracy pozostaną bez zmian.")} recovery={t("Wybierz Anuluj, skopiuj treść lub odrzuć szkic przed zamknięciem.")} confirmLabel={t("Odrzuć i zamknij")} onCancel={() => setOpen(false)} onConfirm={discardAndClose} extraAction={copyText ? { label: t("Kopiuj treść"), onClick: copy } : undefined} />
   };
 }
