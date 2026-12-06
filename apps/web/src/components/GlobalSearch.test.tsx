@@ -98,4 +98,15 @@ describe("GlobalSearch", () => {
     fireEvent.focus(input); await debounce(); fireEvent.keyDown(input, { key: "Escape" });
     expect(input).toHaveValue("inna fraza"); expect(input).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("pomija powtórzony tytuł w opisie wyniku i zachowuje dalszą treść", async () => {
+    store.search.mockResolvedValue([
+      { id: "book", type: "knowledge", title: "Władza i postęp", detail: "Władza i postęp\nOpis książki", route: "/knowledge/book" },
+      { id: "note", type: "knowledge", title: "Władza i postęp", detail: "Władza i postęp", route: "/knowledge/note" }
+    ]);
+    render(view()); type("wła"); await debounce();
+    const [book, note] = screen.getAllByRole("option");
+    expect(book?.querySelector("small")).toHaveTextContent(/^Wiedza · Opis książki$/);
+    expect(note?.querySelector("small")).toHaveTextContent(/^Wiedza$/);
+  });
 });
