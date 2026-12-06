@@ -325,12 +325,18 @@ export function createLocalWorkspaceRepository(options: LocalRepositoryOptions =
       const normalized = query.trim().toLocaleLowerCase();
       if (normalized.length < 2) return [];
       const state = await load() ?? structuredClone(emptyState);
+      const knowledgeMatches = state.knowledge.filter((item) => `${item.title} ${item.detail} ${item.resourceAuthor ?? ""}`.toLocaleLowerCase().includes(normalized));
+      const matchingKnowledgeIds = new Set(knowledgeMatches.map((item) => item.id));
+      const matchingKnowledgeSources = new Set(knowledgeMatches.map((item) => item.sourceInboxItemId));
+      const inboxMatches = state.inbox.filter((item) => item.content.toLocaleLowerCase().includes(normalized)
+        && (item.status !== "resolved" || (!matchingKnowledgeSources.has(item.id)
+          && !item.resolvedToIds?.some((id) => matchingKnowledgeIds.has(id)))));
       const results: SearchResult[] = [
         ...state.goals.filter((item) => `${item.title} ${item.outcome}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "goal" as const, title: item.title, detail: item.outcome, route: `/goals/${item.id}` })),
         ...state.actions.filter((item) => `${item.title} ${item.detail}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "action" as const, title: item.title, detail: item.detail, route: `/actions/${item.id}` })),
-        ...state.knowledge.filter((item) => `${item.title} ${item.detail} ${item.resourceAuthor ?? ""}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "knowledge" as const, title: item.title, detail: item.detail, route: `/knowledge/${item.id}` })),
+        ...knowledgeMatches.map((item) => ({ id: item.id, type: "knowledge" as const, title: item.title, detail: item.detail, route: `/knowledge/${item.id}` })),
         ...state.areas.filter((item) => item.visibility === "active" && `${item.name} ${item.description ?? ""}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "project" as const, title: item.name, detail: item.description, route: `/projects/${item.id}` })),
-        ...state.inbox.filter((item) => item.content.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "inbox" as const, title: item.content, route: routeForEntity({ type: "inbox", id: item.id, status: item.status }) }))
+        ...inboxMatches.map((item) => ({ id: item.id, type: "inbox" as const, title: item.content, route: routeForEntity({ type: "inbox", id: item.id, status: item.status }) }))
       ];
       return results.slice(0, Math.min(20, Math.max(1, limit)));
     },

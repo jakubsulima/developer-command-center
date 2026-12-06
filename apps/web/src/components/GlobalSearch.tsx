@@ -22,6 +22,13 @@ type SearchState = { query: string; search: ReturnType<typeof useStore>["search"
   | { status: "success"; results: SearchResult[] }
 );
 
+function searchResultDetail(title: string, detail = "") {
+  const heading = title.trim().replace(/\s+/g, " ");
+  const description = detail.trim().replace(/\s+/g, " ");
+  if (description === heading) return "";
+  return description.startsWith(`${heading} `) ? description.slice(heading.length + 1) : description;
+}
+
 export function GlobalSearch({ id = "global-search", onNavigate, visible = true, disabled = false, autoFocus = false }: { id?: string; onNavigate?: () => void; visible?: boolean; disabled?: boolean; autoFocus?: boolean }) {
   const { search } = useStore();
   const navigate = useNavigate();
@@ -83,9 +90,10 @@ export function GlobalSearch({ id = "global-search", onNavigate, visible = true,
       {results.length ? <>
         <div className="search-results-summary" role="status"><span>{t("Wyniki")}</span><strong>{results.length}</strong></div>
         <div id={resultsId} className="search-result-list" role="listbox" aria-label={t("Wyniki wyszukiwania")}>
-          {results.map(({ icon: Icon, ...result }) => {
+          {results.map(({ icon: Icon, detail: description, ...result }) => {
+            const detail = searchResultDetail(result.title, description);
             const index = resultIndex++;
-            return <button type="button" tabIndex={-1} id={`${id}-${result.id}`} key={result.id} role="option" aria-label={`${result.title} — ${result.group}`} aria-selected={index === active} onMouseEnter={() => setActive(index)} onClick={() => choose({ ...result, icon: Icon })}><span className="search-result-icon"><Icon /></span><span className="search-result-copy"><strong>{result.title}</strong><small>{result.group}{result.detail ? ` · ${result.detail}` : ""}</small></span></button>;
+            return <button type="button" tabIndex={-1} id={`${id}-${result.id}`} key={result.id} role="option" aria-label={`${result.title} — ${result.group}`} aria-selected={index === active} onMouseEnter={() => setActive(index)} onClick={() => choose({ ...result, icon: Icon, detail: description })}><span className="search-result-icon"><Icon /></span><span className="search-result-copy"><strong>{result.title}</strong><small>{result.group}{detail ? ` · ${detail}` : ""}</small></span></button>;
           })}
         </div>
       </> : <div className="search-empty">

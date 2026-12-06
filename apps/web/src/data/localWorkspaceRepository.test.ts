@@ -51,6 +51,28 @@ describe("lokalne repozytorium Workspace", () => {
     await expect(repository.search("historyczny")).resolves.toEqual([]);
   });
 
+  it("ukrywa przechwycenia dopasowane razem z ich wpisem Wiedzy i zachowuje niezależne wyniki", async () => {
+    const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
+    const state = structuredClone(emptyState);
+    const title = "Władza i postęp";
+    state.knowledge = [
+      { id: "book", type: "resource", title, detail: "", sourceInboxItemId: "source" },
+      { id: "same-title", type: "note", title, detail: "Osobny wpis" },
+      { id: "renamed", type: "resource", title: "Nowa nazwa", detail: "", sourceInboxItemId: "only-source" }
+    ];
+    state.inbox = [
+      { id: "source", kind: "text", content: title, status: "resolved", createdAt: "" },
+      { id: "linked", kind: "text", content: title, status: "resolved", resolvedToIds: ["book"], createdAt: "" },
+      { id: "only-source", kind: "text", content: title, status: "resolved", createdAt: "" },
+      { id: "unprocessed", kind: "text", content: title, status: "unprocessed", createdAt: "" }
+    ];
+    await repository.save(state);
+
+    expect((await repository.search("wła", 4)).map(({ type, id }) => [type, id])).toEqual([
+      ["knowledge", "book"], ["knowledge", "same-title"], ["inbox", "only-source"], ["inbox", "unprocessed"]
+    ]);
+  });
+
   it("filtruje i stronicuje całą kolekcję Działań przed utworzeniem strony", async () => {
     const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
     const state = structuredClone(emptyState);

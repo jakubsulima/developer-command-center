@@ -85,6 +85,8 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261128131639_knowledge_library_facets.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261201200531_add_ai_result_language.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261204092447_knowledge_edit_and_preview.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261206062841_knowledge_grouped_library.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261206072336_deduplicate_knowledge_search_sources.sql", import.meta.url), "utf8"));
     for (const [index, table] of preservedTables.entries()) {
       expect(await scalar(`select jsonb_agg(to_jsonb(item)-'group_type' order by (to_jsonb(item)-'group_type')::text) from public.${table} item`)).toEqual(snapshots[index]);
     }
@@ -611,6 +613,31 @@ describe("migracje Supabase", () => {
     expect(archivePage.items.map((item) => item.id)).toEqual([archivedNote]);
     expect(archivePage.totalCount).toBe(1);
     expect(projectSearch.items.map((item) => item.id).sort()).toEqual([projectNote, sourceBook, goalNote, actionNote].sort());
+  });
+
+  it("w wyszukiwaniu pokazuje Wiedzę bez powtarzania jej dopasowanego źródła ze Skrzynki", async () => {
+    const user = crypto.randomUUID();
+    const outsider = crypto.randomUUID();
+    const [book, sameTitle, renamed, source, linked, onlySource, unprocessed] = Array.from({ length: 7 }, () => crypto.randomUUID());
+    const title = "Władza i postęp";
+    await database.query("insert into auth.users(id) values ($1), ($2)", [user, outsider]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id = $1", [user]);
+    await database.query(`
+      insert into public.inbox_items(id, workspace_id, raw_content, status, idempotency_key, created_by, resolved_to_ids)
+      values ($1, $5, $6, 'resolved', $1, $7, '{}'), ($2, $5, $6, 'resolved', $2, $7, array[$8::uuid]),
+        ($3, $5, $6, 'resolved', $3, $7, '{}'), ($4, $5, $6, 'unprocessed', $4, $7, '{}')`,
+    [source, linked, onlySource, unprocessed, workspace, title, user, book]);
+    await database.query("insert into public.entities(id, workspace_id, type, title) values ($1, $4, 'resource', $5), ($2, $4, 'note', $5), ($3, $4, 'resource', 'Nowa nazwa')", [book, sameTitle, renamed, workspace, title]);
+    await database.query("insert into public.knowledge_items(entity_id, workspace_id, source_inbox_item_id) values ($1, $4, $5), ($2, $4, null), ($3, $4, $6)", [book, sameTitle, renamed, workspace, source, onlySource]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+
+    const search = () => scalar<{ id: string; type: string }[]>("select public.search_workspace('wła', 4)");
+    const results = await search();
+    expect(results.map(({ id }) => id).sort()).toEqual([book, sameTitle, onlySource, unprocessed].sort());
+    expect(results.find(({ id }) => id === book)).toMatchObject({ type: "knowledge", route: `/knowledge/${book}` });
+    await database.query("select set_config('request.jwt.claim.sub', $1, false)", [outsider]);
+    expect(await search()).toEqual([]);
   });
 
   it("znajduje Kurs JS po projekcie i rozpoznaje rezultaty o tym samym tytule na różnych stronach", async () => {
