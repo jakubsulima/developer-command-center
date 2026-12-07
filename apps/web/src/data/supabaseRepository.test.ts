@@ -5,7 +5,7 @@ import {
   decideAIProposalRemote, endFocusRemote, exportWorkspaceRemote, loadSupabaseState,
   recordLearningEvidenceRemote, resolveInboxRemote, setActionStatusRemote, undoActionCompletionRemote, setCommitmentStatusRemote, setEntityVisibilityRemote,
   setGoalVisibilityRemote, setInboxStatusRemote, setLearningGoalStatusRemote, setNextActionRemote, setRecurringStatusRemote,
-  startFocusRemote, updateRecurringTemplateRemote, updateScratchpadRemote
+  startFocusRemote, updateActionRemote, updateRecurringTemplateRemote, updateScratchpadRemote
 } from "./supabaseRepository";
 
 const { getClient } = vi.hoisted(() => ({ getClient: vi.fn() }));
@@ -48,6 +48,29 @@ const workItemId = "10000000-0000-0000-0000-000000000011";
 
 describe("repozytorium Supabase", () => {
   beforeEach(() => { getClient.mockReset(); });
+
+  it("przed migracją odrzuca zapis priorytetu bez wywołania starego polecenia edycji", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "PGRST202", message: "missing function" } });
+    getClient.mockReturnValue({ rpc });
+
+    await expect(updateActionRemote(workItemId, 2, { priority: "high" })).rejects.toMatchObject({
+      code: "PGRST202", message: "Priorytet Działania wymaga aktualizacji bazy danych."
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("update_action_with_priority_checked", {
+      target_action_id: workItemId, expected_version: 2,
+      action_changes: { priority: "high" }, command_idempotency_key: expect.any(String)
+    });
+  });
+
+  it("zachowuje poprzednie polecenie dla edycji bez zmiany priorytetu", async () => {
+    const client = fakeClient();
+    getClient.mockReturnValue(client);
+
+    await updateActionRemote(workItemId, 2, { title: "Nowy tytuł" });
+    expect(client.rpc).toHaveBeenCalledExactlyOnceWith("update_action_checked", expect.objectContaining({
+      target_action_id: workItemId, expected_version: 2, action_changes: { title: "Nowy tytuł" }
+    }));
+  });
 
   it.each([
     ["P0001", "goal_not_found", true],

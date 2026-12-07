@@ -23,8 +23,8 @@ describe("adapter listy Działań Supabase", () => {
     });
     const action = await repository.loadAction("action-1");
 
-    expect(page).toEqual({ items: [{ id: "action-1", title: "Krok", status: "ready" }], nextCursor: { sortValue: "2026-09-08", id: "action-1" } });
-    expect(action).toMatchObject({ id: "action-1", title: "Krok" });
+    expect(page).toEqual({ items: [{ id: "action-1", title: "Krok", status: "ready", priority: "normal" }], nextCursor: { sortValue: "2026-09-08", id: "action-1" } });
+    expect(action).toMatchObject({ id: "action-1", title: "Krok", priority: "normal" });
     expect(rpc).toHaveBeenNthCalledWith(1, "get_actions_page", {
       target_workspace_id: "workspace-1",
       target_view: "overdue",
@@ -42,13 +42,13 @@ describe("adapter listy Działań Supabase", () => {
     const maybeSingle = vi.fn().mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: { id: "action-1" }, error: null });
     const eqId = vi.fn(() => ({ maybeSingle }));
     const eqWorkspace = vi.fn(() => ({ eq: eqId }));
-    const rpc = vi.fn().mockResolvedValue({ data: { id: "action-1", status: "completed" }, error: null });
+    const rpc = vi.fn().mockResolvedValue({ data: { id: "action-1", status: "completed", priority: "high" }, error: null });
     getClient.mockReturnValue({ rpc, from: vi.fn(() => ({ select: () => ({ eq: eqWorkspace }) })) });
     const repository = createSupabaseWorkspaceRepository();
 
     await expect(repository.loadAction("action-1", "other-workspace")).resolves.toBeUndefined();
     expect(rpc).not.toHaveBeenCalled();
-    await expect(repository.loadAction("action-1", "workspace-1")).resolves.toMatchObject({ id: "action-1" });
+    await expect(repository.loadAction("action-1", "workspace-1")).resolves.toMatchObject({ id: "action-1", priority: "high" });
     expect(eqWorkspace).toHaveBeenLastCalledWith("workspace_id", "workspace-1");
     expect(eqId).toHaveBeenLastCalledWith("id", "action-1");
     expect(rpc).toHaveBeenCalledWith("get_action_item", { target_action_id: "action-1" });
@@ -102,6 +102,50 @@ describe("adapter listy Działań Supabase", () => {
 
 describe("adapter Biblioteki Wiedzy Supabase", () => {
   beforeEach(() => getClient.mockReset());
+
+  it("pobiera ograniczone sekcje z licznikami w jednym odczycie", async () => {
+    const items = [{ id: "note", type: "note", title: "Notatka" }, { id: "result", type: "artifact", title: "Wynik" }];
+    const rpc = vi.fn(async () => ({ data: { items, nextCursor: null, totalCount: 65, kindCounts: { note: 60, artifact: 5 }, duplicateResultIds: ["result"] }, error: null }));
+    getClient.mockReturnValue({ rpc });
+    const page = await createSupabaseWorkspaceRepository().loadPage({
+      workspaceId: "workspace-1", collection: "knowledge", pageSize: 50, knowledgeGrouped: true, projectId: "project-1", knowledgeGoalId: "goal-1"
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("get_knowledge_sections", {
+      target_workspace_id: "workspace-1", target_project_id: "project-1", target_goal_id: "goal-1"
+    });
+    expect(page).toEqual({ items, nextCursor: undefined, totalCount: 65, kindCounts: { note: 60, artifact: 5 }, duplicateResultIds: ["result"], knowledgeGrouped: true });
+  });
+
+  it("przed migracją pobiera zwykłą listę Biblioteki i utrzymuje jej kursor po udostępnieniu sekcji", async () => {
+    const cursor = { sortValue: "0|20261206100000000000", id: "first" };
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "missing function" } })
+      .mockResolvedValueOnce({ data: { items: [{ id: "first" }], nextCursor: cursor, totalCount: 2 }, error: null })
+      .mockResolvedValueOnce({ data: { items: [{ id: "second" }], nextCursor: null, totalCount: 2 }, error: null })
+      .mockResolvedValueOnce({ data: { items: [{ id: "first" }, { id: "second" }], nextCursor: null, totalCount: 2 }, error: null });
+    getClient.mockReturnValue({ rpc });
+    const repository = createSupabaseWorkspaceRepository();
+    const query = { workspaceId: "workspace-1", collection: "knowledge", pageSize: 1, knowledgeGrouped: true, projectId: "project-1" } as const;
+    const first = await repository.loadPage(query);
+    expect(first).toMatchObject({ items: [{ id: "first" }], nextCursor: cursor, knowledgeGrouped: false, totalCount: 2 });
+    expect(await repository.loadPage({ ...query, cursor: first.nextCursor })).toMatchObject({ items: [{ id: "second" }], knowledgeGrouped: false });
+    expect(await repository.loadPage(query)).toMatchObject({ items: [{ id: "first" }, { id: "second" }], knowledgeGrouped: true });
+
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["get_knowledge_sections", "get_knowledge_page", "get_knowledge_page", "get_knowledge_sections"]);
+    expect(rpc).toHaveBeenNthCalledWith(2, "get_knowledge_page", expect.objectContaining({
+      target_workspace_id: "workspace-1", target_visibility: "active", target_project_id: "project-1", page_size: 1
+    }));
+    expect(rpc).toHaveBeenNthCalledWith(3, "get_knowledge_page", expect.objectContaining({ cursor_sort_value: cursor.sortValue, cursor_id: cursor.id }));
+  });
+
+  it("pokazuje błąd odczytu sekcji, gdy funkcja jest dostępna", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "57014", message: "query canceled" } });
+    getClient.mockReturnValue({ rpc });
+    await expect(createSupabaseWorkspaceRepository().loadPage({
+      workspaceId: "workspace-1", collection: "knowledge", pageSize: 50, knowledgeGrouped: true
+    })).rejects.toThrow("query canceled");
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
 
   it("pomija nowe argumenty przy zwykłym odczycie, zgodnym ze starszą bazą", async () => {
     const rpc = vi.fn(async () => ({ data: { items: [], nextCursor: null }, error: null }));

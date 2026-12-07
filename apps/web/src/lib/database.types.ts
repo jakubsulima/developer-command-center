@@ -31,6 +31,7 @@ export type Database = {
           occurrence_date: string | null
           pinned_to_today: boolean
           position: number
+          priority: string
           recurring_template_id: string | null
           review_on: string | null
           scheduled_for: string | null
@@ -58,6 +59,7 @@ export type Database = {
           occurrence_date?: string | null
           pinned_to_today?: boolean
           position?: number
+          priority?: string
           recurring_template_id?: string | null
           review_on?: string | null
           scheduled_for?: string | null
@@ -85,6 +87,7 @@ export type Database = {
           occurrence_date?: string | null
           pinned_to_today?: boolean
           position?: number
+          priority?: string
           recurring_template_id?: string | null
           review_on?: string | null
           scheduled_for?: string | null
@@ -2682,6 +2685,7 @@ export type Database = {
           occurrence_date: string | null
           pinned_to_today: boolean
           position: number
+          priority: string
           recurring_template_id: string | null
           review_on: string | null
           scheduled_for: string | null
@@ -3056,6 +3060,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_knowledge_sections: {
+        Args: {
+          target_goal_id?: string
+          target_project_id?: string
+          target_workspace_id: string
+        }
+        Returns: Json
+      }
       get_knowledge_suggestions: {
         Args: {
           excluded_item_ids?: string[]
@@ -3139,6 +3151,7 @@ export type Database = {
           occurrence_date: string | null
           pinned_to_today: boolean
           position: number
+          priority: string
           recurring_template_id: string | null
           review_on: string | null
           scheduled_for: string | null
@@ -3307,6 +3320,7 @@ export type Database = {
               occurrence_date: string | null
               pinned_to_today: boolean
               position: number
+              priority: string
               recurring_template_id: string | null
               review_on: string | null
               scheduled_for: string | null
@@ -3348,6 +3362,7 @@ export type Database = {
               occurrence_date: string | null
               pinned_to_today: boolean
               position: number
+              priority: string
               recurring_template_id: string | null
               review_on: string | null
               scheduled_for: string | null
@@ -3391,6 +3406,7 @@ export type Database = {
           occurrence_date: string | null
           pinned_to_today: boolean
           position: number
+          priority: string
           recurring_template_id: string | null
           review_on: string | null
           scheduled_for: string | null
@@ -3615,6 +3631,7 @@ export type Database = {
           occurrence_date: string | null
           pinned_to_today: boolean
           position: number
+          priority: string
           recurring_template_id: string | null
           review_on: string | null
           scheduled_for: string | null
@@ -3751,6 +3768,7 @@ export type Database = {
           occurrence_date: string | null
           pinned_to_today: boolean
           position: number
+          priority: string
           recurring_template_id: string | null
           review_on: string | null
           scheduled_for: string | null
@@ -3793,6 +3811,7 @@ export type Database = {
           occurrence_date: string | null
           pinned_to_today: boolean
           position: number
+          priority: string
           recurring_template_id: string | null
           review_on: string | null
           scheduled_for: string | null
@@ -3811,6 +3830,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_action_with_priority_checked: Database["public"]["Functions"]["update_action_checked"]
       update_goal_details: {
         Args: {
           command_idempotency_key: string

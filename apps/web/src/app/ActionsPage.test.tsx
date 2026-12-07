@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DemoAuthProvider from "../auth/DemoAuthProvider";
 import { demoState } from "../data/demo";
 import { emptyState } from "../data/empty";
+import { createLocalWorkspaceRepository } from "../data/localWorkspaceRepository";
+import { localDateForTimeZone } from "../domain/activity";
 import { App } from "./App";
 import { StoreProvider } from "./store";
 import { StoreContext, type AppStore } from "./store-context";
@@ -45,6 +47,74 @@ function enableDesktopPreview() {
 }
 
 describe("lista wszystkich Działań", () => {
+  it("ustawia priorytet z dalszej strony, zachowuje go po odświeżeniu i przywraca Normalny w szczegółach", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    const today = localDateForTimeZone(new Date(), state.workspaceTimezone);
+    state.actions = Array.from({ length: 32 }, (_, index) => {
+      const number = String(index).padStart(2, "0");
+      return {
+        id: `priority-${number}`, title: `Krok ${number}`, detail: "", version: 1, status: "ready",
+        position: index, isNext: false, pinnedToToday: false, scheduledFor: today, checklist: []
+      };
+    });
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const actionId = "priority-31";
+    const list = renderApp();
+    await screen.findByRole("link", { name: "Krok 00" });
+    expect(screen.queryByRole("link", { name: "Krok 31" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pokaż więcej" }));
+    await user.click(await screen.findByRole("button", { name: "Opcje działania: Krok 31" }));
+    expect(screen.getByRole("menuitemradio", { name: "Priorytet: Normalny" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemradio", { name: "Priorytet: Wysoki" }));
+    await waitFor(() => expect(document.querySelector(".actions-list-row")?.getAttribute("data-action-id")).toBe(actionId));
+    expect(within(screen.getByRole("link", { name: "Krok 31" }).closest("section")!).getByText("Wysoki priorytet")).toBeInTheDocument();
+    const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
+    await waitFor(async () => expect(await repository.loadAction(actionId)).toMatchObject({ priority: "high", pinnedToToday: false }));
+    list.unmount();
+
+    const start = renderApp("/");
+    const promoted = await screen.findByRole("link", { name: "Krok 31" });
+    expect(promoted.closest("li")).toBe(screen.getByRole("region", { name: "Na dziś" }).querySelector("li"));
+    expect(within(promoted.closest("li")!).getByText("Wysoki priorytet")).toBeInTheDocument();
+    await user.click(promoted);
+    await user.click(await screen.findByLabelText("Więcej opcji Działania"));
+    expect(screen.getByRole("button", { name: "Priorytet: Wysoki" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Priorytet: Normalny" }));
+    await waitFor(() => expect(screen.queryByText("Wysoki priorytet")).not.toBeInTheDocument());
+    await waitFor(async () => expect(await repository.loadAction(actionId)).toMatchObject({ priority: "normal", scheduledFor: today, pinnedToToday: false, version: 3 }));
+    start.unmount();
+
+    renderApp();
+    await screen.findByRole("link", { name: "Krok 00" });
+    expect(document.querySelector(".actions-list-row")?.getAttribute("data-action-id")).toBe("priority-00");
+    expect(screen.queryByRole("link", { name: "Krok 31" })).not.toBeInTheDocument();
+  });
+
+  it("pokazuje ostatni priorytet po konflikcie i pozwala ponowić zmianę", async () => {
+    const state = structuredClone(emptyState);
+    state.actions = [{ id: "retry-priority", title: "Krok do zmiany", detail: "", version: 1, status: "ready", position: 0, isNext: false, pinnedToToday: false, checklist: [] }];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const attempts = vi.fn().mockRejectedValueOnce(new Error("action_version_conflict")).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderApp("/actions?view=open", false, (store) => ({
+      ...store,
+      updateAction: async (...args) => { await attempts(...args); await store.updateAction(...args); }
+    }));
+    await user.click(await screen.findByRole("button", { name: "Opcje działania: Krok do zmiany" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Priorytet: Wysoki" }));
+    const row = screen.getByRole("link", { name: "Krok do zmiany" }).closest("section")!;
+    expect(await within(row).findByRole("alert")).toHaveTextContent("Działanie zmieniło się w międzyczasie.");
+    expect(within(row).queryByText("Wysoki priorytet")).not.toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Spróbuj ponownie" }));
+    expect(await within(screen.getByRole("region", { name: "Bez terminu" })).findByText("Wysoki priorytet")).toBeInTheDocument();
+    expect(attempts.mock.calls).toEqual([
+      ["retry-priority", { priority: "high" }, 1],
+      ["retry-priority", { priority: "high" }, undefined]
+    ]);
+  });
+
   it("zamyka Moje widoki po wyborze filtra i przy otwarciu zapisu oraz przywraca fokus po zamknięciu", async () => {
     vi.stubGlobal("innerWidth", 390);
     const user = userEvent.setup();
@@ -87,7 +157,7 @@ describe("lista wszystkich Działań", () => {
 
   it("pokazuje zapisane Działanie od razu, zachowując wcześniej widoczny wiersz", async () => {
     const user = userEvent.setup();
-    renderApp();
+    const app = renderApp();
     const oldTitle = await screen.findByRole("link", { name: "Spisać stałe koszty" });
     await user.click(screen.getByRole("button", { name: "Dodaj nowe Działanie" }));
     const dialog = await screen.findByRole("dialog", { name: "Nowe Działanie" });
@@ -95,6 +165,7 @@ describe("lista wszystkich Działań", () => {
     await user.type(within(dialog).getByLabelText("Opis"), "Treść nowego kroku");
     await user.click(within(dialog).getByRole("button", { name: "Dodaj Działanie" }));
     expect(await screen.findByRole("link", { name: "Krok bez odświeżania strony" })).toBeInTheDocument();
+    expect(app.store().state.actions.find((action) => action.title === "Krok bez odświeżania strony")?.priority).toBe("normal");
     expect(screen.getByRole("link", { name: "Spisać stałe koszty" })).toBe(oldTitle);
   });
 

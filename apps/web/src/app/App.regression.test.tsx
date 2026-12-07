@@ -391,11 +391,28 @@ describe("regresje nowego modelu grup działań", () => {
     expect(screen.getByRole("link", { name: /https:\/\/www\.postgresql\.org\/docs\/current\/erd\.html.*Otwórz przechwycenie/ })).toBeInTheDocument();
   });
 
-  it("zostawia górne wyszukiwanie i pokazuje pusty wynik dla zapisanej frazy Biblioteki", async () => {
+  it("używa górnego wyszukiwania dla zapisanej frazy Biblioteki", async () => {
     renderApp("/knowledge?q=nieistniejący-obiekt");
-    expect(await screen.findByRole("combobox", { name: /Szukaj w projektach/ })).toBeInTheDocument();
-    expect(screen.queryByRole("searchbox", { name: "Szukaj w wiedzy" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Szukaj w Bibliotece" })).toHaveValue("nieistniejący-obiekt");
+    expect(within(screen.getByRole("main")).queryByRole("combobox", { name: "Szukaj w Bibliotece" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Brak pasujących wpisów" })).toBeInTheDocument();
+  });
+
+  it("na telefonie wyszukuje przez nagłówek w bieżącym Archiwum i zachowuje rodzaj", async () => {
+    const user = userEvent.setup();
+    renderApp("/knowledge?visibility=archived&kind=note");
+    const trigger = await screen.findByRole("button", { name: "Otwórz wyszukiwanie" });
+    await user.click(trigger);
+    const panel = screen.getByRole("search", { name: "Szukaj w Archiwum" });
+    const search = within(panel).getByRole("combobox");
+    expect(search).toHaveFocus();
+    await user.type(search, "archiwalna fraza{Enter}");
+    expect(panel).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Usuń frazę: archiwalna fraza" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Usuń filtr: Archiwum" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Usuń filtr: Notatka" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Szukaj w Archiwum" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Otwórz wyszukiwanie" })).toHaveFocus());
   });
 
   it("otwiera mobilny arkusz filtrów grup działań i ujawnia ich stan programowo", async () => {

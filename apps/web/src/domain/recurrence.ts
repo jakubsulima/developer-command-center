@@ -105,6 +105,7 @@ function occurrenceAction(template: RecurringActionTemplate, occurrenceDate: str
     position,
     isNext: false,
     pinnedToToday: false,
+    priority: "normal",
     scheduledFor: occurrenceDate,
     recurringTemplateId: template.id,
     occurrenceDate,

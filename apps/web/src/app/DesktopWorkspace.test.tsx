@@ -195,6 +195,50 @@ it("zachowuje filtry Biblioteki po powrocie ze Skrzynki przez pasek boczny", asy
   expect(screen.queryByRole("link", { name: "Książka źródłowa" })).not.toBeInTheDocument();
 });
 
+it("podpowiada wpisy z bieżącego Archiwum i pozwala otworzyć pełne wyniki lub wybrany wpis", async () => {
+  const user = userEvent.setup();
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  const archived = Array.from({ length: 8 }, (_, index): AppState["knowledge"][number] => ({
+    id: `archive-note-${index}`, type: "note", title: `OAuth w Archiwum ${index}`, detail: "", archivedAt: "2026-09-10"
+  }));
+  state.knowledge.push(...archived,
+    { id: "active-oauth", type: "note", title: "OAuth aktywny", detail: "" },
+    { id: "other-oauth", type: "note", title: "OAuth innego Projektu", detail: "", archivedAt: "2026-09-10" },
+    { id: "resource-oauth", type: "resource", title: "OAuth materiał", detail: "", archivedAt: "2026-09-10" }
+  );
+  state.knowledgeLinks.push(...[...archived.map((item) => item.id), "active-oauth", "other-oauth", "resource-oauth"].map((id) => ({
+    id: `link-${id}`, knowledgeItemId: id, areaId: id === "other-oauth" ? "two" : "one", meaning: "reference" as const, createdAt: ""
+  })));
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+
+  renderWorkspace("/knowledge?visibility=archived&area=one&kind=note");
+  const search = await screen.findByRole("combobox", { name: "Szukaj w Archiwum" });
+  await user.type(search, "OAuth");
+  const suggestions = await screen.findByRole("listbox", { name: "Wyniki wyszukiwania" });
+  const items = within(suggestions).getAllByRole("option");
+  expect(items).toHaveLength(5);
+  for (const item of items) expect(item).toHaveAccessibleName(/^OAuth w Archiwum \d — Notatka$/);
+  expect(search).not.toHaveAttribute("aria-activedescendant");
+
+  await user.keyboard("{Enter}");
+  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?visibility=archived&area=one&kind=note&q=OAuth");
+  const results = await screen.findByRole("list", { name: "Wyniki w Bibliotece" });
+  await waitFor(() => expect(within(results).getAllByRole("listitem")).toHaveLength(8));
+
+  await user.keyboard("{ArrowDown}");
+  const reopened = await screen.findByRole("listbox", { name: "Wyniki wyszukiwania" });
+  const first = within(reopened).getAllByRole("option")[0]!;
+  await user.keyboard("{ArrowDown}");
+  expect(search).toHaveAttribute("aria-activedescendant", first.id);
+  const title = first.querySelector("strong")?.textContent;
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();
+  await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Wiedza" }));
+  expect(await screen.findByRole("combobox", { name: "Szukaj w Archiwum" })).toHaveValue("OAuth");
+  expect(screen.getByTestId("address")).toHaveTextContent("area=one&kind=note&q=OAuth");
+});
+
 it("zmienia status z Przeglądu przez istniejącą komendę i pozwala cofnąć zmianę", async () => {
   const user = userEvent.setup();
   renderWorkspace("/projects/one");

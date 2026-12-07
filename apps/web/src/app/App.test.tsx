@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation } from "react-router-dom";
 import DemoAuthProvider from "../auth/DemoAuthProvider";
 import { emptyState } from "../data/empty";
+import { shiftActionDate } from "../domain/actionPresentation";
+import { localDateForTimeZone } from "../domain/activity";
 import { App } from "./App";
 import { StoreProvider } from "./store";
 
@@ -33,6 +35,7 @@ describe("goal-centric workspace", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
     try {
       const state = structuredClone(emptyState);
+      const dueDate = shiftActionDate(localDateForTimeZone(new Date(), state.workspaceTimezone), 16);
       state.areas = [{ id: "shared-project", name: "Wspólny Projekt", description: "", visibility: "active", createdAt: "2026-11-03", updatedAt: "2026-11-03" }];
       state.goals = [{ id: "shared-goal", title: "Wspólna grupa", outcome: "Wynik", areaId: "shared-project", kind: "custom", status: "active", visibility: "active", priority: "normal" }];
       localStorage.setItem("command-center-state-v1", JSON.stringify(state));
@@ -41,11 +44,11 @@ describe("goal-centric workspace", () => {
       await screen.findByRole("heading", { name: "Wspólna grupa", level: 1 }, { timeout: 5_000 });
       await user.type(screen.getByRole("textbox", { name: "Nowe Działanie" }), "Wspólny szkic");
       const date = screen.getByLabelText("Termin Działania");
-      await user.type(date, "2026-12-08");
+      await user.type(date, dueDate);
       await user.click(screen.getByRole("button", { name: "Więcej szczegółów" }));
       const panel = await screen.findByRole("dialog", { name: "Nowe Działanie" });
       expect(within(panel).getByLabelText("Co chcesz zrobić?")).toHaveValue("Wspólny szkic");
-      expect(within(panel).getByLabelText(/Dokładna data/)).toHaveValue("2026-12-08");
+      expect(within(panel).getByLabelText(/Dokładna data/)).toHaveValue(dueDate);
       await user.click(within(panel).getByText("Projekt, grupa i przypięcie"));
       await user.type(within(panel).getByLabelText("Opis"), "Pełny opis");
       await user.click(within(panel).getByRole("button", { name: "Zamknij okno" }));
@@ -61,7 +64,7 @@ describe("goal-centric workspace", () => {
       await user.click(screen.getByRole("button", { name: "Dodaj" }));
       await waitFor(() => expect(JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions).toHaveLength(2));
       const actions = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions;
-      expect(actions[0]).toMatchObject({ title: "Wspólny szkic", detail: "Pełny opis", scheduledFor: "2026-12-08", goalId: "shared-goal", areaId: "shared-project" });
+      expect(actions[0]).toMatchObject({ title: "Wspólny szkic", detail: "Pełny opis", scheduledFor: dueDate, goalId: "shared-goal", areaId: "shared-project" });
       expect(actions[0].id).not.toBe(actions[1].id);
     } finally { Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth }); }
   });
@@ -501,13 +504,20 @@ describe("goal-centric workspace", () => {
 
   it("pusty Start prowadzi do działających akcji wejściowych", async () => {
     localStorage.setItem("command-center-state-v1", JSON.stringify(emptyState));
+    const user = userEvent.setup();
     renderApp();
     await screen.findByRole("heading", { name: "Start" });
     expect(screen.queryByRole("link", { name: "Zobacz wszystkie" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Przejdź do decyzji" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zapisz do Skrzynki" })).toHaveAttribute("href", "/capture");
     expect(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowe Działanie na Starcie" })).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Na dziś" })).getByRole("button", { name: "Dodaj Działanie" })).toBeInTheDocument();
+    const today = within(screen.getByRole("region", { name: "Na dziś" }));
+    expect(today.queryByRole("button", { name: "Przypnij istniejące" })).not.toBeInTheDocument();
+    await user.click(today.getByRole("button", { name: "Dodaj Działanie" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Nowe Działanie" }));
+    await user.type(dialog.getByLabelText("Co chcesz zrobić?"), "Zaplanować rozmowę");
+    await user.click(dialog.getByRole("button", { name: "Dodaj Działanie" }));
+    expect(await today.findByRole("link", { name: "Zaplanować rozmowę" })).toBeInTheDocument();
   });
 
   it("przypina istniejące Działanie na pustym Starcie i cofa wybór z zachowaniem terminu", async () => {
@@ -519,17 +529,27 @@ describe("goal-centric workspace", () => {
     const user = userEvent.setup();
     renderApp();
     const today = within(await screen.findByRole("region", { name: "Na dziś" }));
-    const picker = today.getByRole("combobox", { name: "Wybierz istniejące Działanie" });
+    expect(screen.queryByRole("combobox", { name: "Wybierz istniejące Działanie" })).not.toBeInTheDocument();
+    await user.click(today.getByRole("button", { name: "Przypnij istniejące" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Przypnij na dziś" }));
+    const picker = dialog.getByRole("combobox", { name: "Wybierz istniejące Działanie" });
     expect(within(picker).queryByRole("option", { name: /Oczekuje na dostęp/ })).toBeNull();
     await user.selectOptions(picker, action.id);
-    await user.click(today.getByRole("button", { name: "Przypnij na dziś" }));
+    await user.click(dialog.getByRole("button", { name: "Przypnij na dziś" }));
     expect(await today.findByRole("link", { name: action.title })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Przypnij na dziś" })).not.toBeInTheDocument();
+    await waitFor(() => expect(today.getByRole("heading", { name: "Na dziś" })).toHaveFocus());
     await waitFor(() => expect(JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions[0]).toMatchObject({
       id: action.id, pinnedToToday: true, scheduledFor: action.scheduledFor,
     }));
     await user.click(await screen.findByRole("button", { name: "Cofnij" }));
-    expect(await today.findByRole("option", { name: /Przygotować szkic.*2099/ })).toBeInTheDocument();
     expect(today.queryByRole("link", { name: action.title })).toBeNull();
+    await user.click(await today.findByRole("button", { name: "Przypnij istniejące" }));
+    const reopened = within(await screen.findByRole("dialog", { name: "Przypnij na dziś" }));
+    expect(reopened.getByRole("option", { name: /Przygotować szkic.*2099/ })).toBeInTheDocument();
+    expect(reopened.getByRole("button", { name: "Przypnij na dziś" })).toBeDisabled();
+    await user.click(reopened.getByRole("button", { name: "Anuluj" }));
+    expect(today.getByRole("button", { name: "Przypnij istniejące" })).toHaveFocus();
   });
 
   it("prowadzi z listy przez Start do odhaczenia kroku samodzielnego Działania", async () => {
