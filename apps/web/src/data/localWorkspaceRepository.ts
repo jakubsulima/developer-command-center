@@ -8,9 +8,10 @@ import { isVisibleWorkspaceAction, isVisibleWorkspaceKnowledge, isVisibleWorkspa
 import { createDemoAIGoalReview } from "../domain/demoAIGoalReview";
 import { createDemoAIInboxTriageProposal } from "../domain/demoAIInboxTriage";
 import type { AIInboxTriageFeedbackRating, AIInboxTriageProposal } from "../domain/aiInboxTriage";
-import { actionListSortDirection, actionListSortValue, matchesActionListFilter, type ActionListFilter } from "../domain/actionsList";
+import { actionListFilterFromState, actionListSortDirection, actionListSortValue, matchesActionListFilter } from "../domain/actionsList";
 import { emptyState } from "./empty";
 import { knowledgeSearchText, knowledgeSortValue, createKnowledgeFilter, duplicateKnowledgeResultTitles, knowledgeResultTitleKey } from "../domain/knowledgeFilters";
+import { filterableKnowledgeKinds, knowledgeSectionSize } from "../domain/knowledge-kinds";
 import { decodeAIReviewSettings, type AIReviewSettings } from "../domain/aiReviewSettings";
 import type { AIGoalReview, AIGoalReviewFreshness } from "../domain/aiGoalReview";
 import { pageByCursor, type SearchResult, type WeeklyActivityDetail, type WorkspaceCore, type WorkspacePageItem, type WorkspacePageQuery, type WorkspaceRepository as CoreWorkspaceRepository } from "./workspaceRepository";
@@ -95,39 +96,48 @@ function toWorkspaceCore(state: AppState): WorkspaceCore {
   };
 }
 
-function pageItems(state: AppState, collection: WorkspacePageQuery["collection"], goalId?: string, actionFilter?: ActionListFilter): WorkspacePageItem[] {
+function pageItems(state: AppState, collection: WorkspacePageQuery["collection"], goalId?: string): WorkspacePageItem[] {
   if (collection === "inbox") return state.inbox;
   if (collection === "goal-progress") return state.progressEntries.filter((entry) => !goalId || entry.goalId === goalId);
   if (collection === "completed-actions") return state.actions.filter((action) => action.status === "completed");
-  if (collection === "actions") return state.actions.filter((action) => actionFilter && matchesActionListFilter(state, action, actionFilter));
   return state.reviews;
 }
 
 function pageSortValue(item: WorkspacePageItem, collection: WorkspacePageQuery["collection"]) {
   if (collection === "weekly-activity") return (item as WeeklyActivityDetail).occurredAt;
-  if (collection === "actions") return actionListSortValue(item as AppState["actions"][number], "open");
   if (collection === "completed-actions") return (item as AppState["actions"][number]).completedAt ?? (item as AppState["actions"][number]).updatedAt ?? "";
   if (collection === "reviews") return (item as AppState["reviews"][number]).completedAt;
   if (collection === "goal-progress") return (item as AppState["progressEntries"][number]).createdAt;
   return (item as AppState["inbox"][number] | AppState["knowledge"][number]).createdAt ?? (item as AppState["knowledge"][number]).updatedAt ?? "";
 }
 
+export function pageLocalActions(state: AppState, query: WorkspacePageQuery) {
+  const filter = actionListFilterFromState(state, query.actionFilter ?? { view: "open" });
+  const actions = state.actions.filter((action) => matchesActionListFilter(state, action, filter));
+  return pageByCursor(actions, query.pageSize, query.cursor, (action) => actionListSortValue(action, filter), actionListSortDirection(filter.view));
+}
+
 export function pageLocalKnowledge(state: AppState, query: WorkspacePageQuery) {
+  const grouped = query.knowledgeGrouped;
   const filter = createKnowledgeFilter(state, {
-    resourceFormat: query.resourceFormat,
-    readingStatus: query.readingStatus,
-    revisitOnOrBefore: query.revisitOnOrBefore,
-    searchText: query.searchText,
+    resourceFormat: grouped ? undefined : query.resourceFormat,
+    readingStatus: grouped ? undefined : query.readingStatus,
+    revisitOnOrBefore: grouped ? undefined : query.revisitOnOrBefore,
+    searchText: grouped ? undefined : query.searchText,
     projectId: query.projectId,
     goalId: query.knowledgeGoalId,
-    visibility: query.knowledgeVisibility
+    visibility: grouped ? "active" : query.knowledgeVisibility
   });
-  const candidates = state.knowledge.filter((item) => (!query.knowledgeItemId || item.id === query.knowledgeItemId) && filter(item));
+  const candidates = state.knowledge.filter((item) => (grouped || !query.knowledgeItemId || item.id === query.knowledgeItemId) && filter(item));
   const kindCounts: Record<string, number> = {};
   for (const item of candidates) kindCounts[item.type] = (kindCounts[item.type] ?? 0) + 1;
-  const filtered = query.knowledgeKind ? candidates.filter((item) => item.type === query.knowledgeKind) : candidates;
+  const filtered = !grouped && query.knowledgeKind ? candidates.filter((item) => item.type === query.knowledgeKind) : candidates;
   const search = knowledgeSearchText(query.searchText?.trim() ?? "");
-  const page = pageByCursor(filtered, query.pageSize, query.cursor, (item) =>
+  const page = grouped ? {
+    items: filterableKnowledgeKinds.flatMap((kind) => pageByCursor(
+      filtered.filter((item) => item.type === kind), knowledgeSectionSize, undefined, (item) => item.createdAt ?? "", "desc"
+    ).items)
+  } : pageByCursor(filtered, query.pageSize, query.cursor, (item) =>
     knowledgeSortValue(item, search, query.revisitOnOrBefore), query.revisitOnOrBefore ? "asc" : "desc");
   const duplicateTitles = duplicateKnowledgeResultTitles(filtered);
   const duplicateResultIds = page.items
@@ -298,13 +308,11 @@ export function createLocalWorkspaceRepository(options: LocalRepositoryOptions =
       if (query.collection === "knowledge") {
         return pageLocalKnowledge(state, query);
       }
-      const items = pageItems(state, query.collection, query.goalId, query.actionFilter);
+      if (query.collection === "actions") return pageLocalActions(state, query);
+      const items = pageItems(state, query.collection, query.goalId);
       if (query.collection === "inbox") {
         const filtered = (items as AppState["inbox"]).filter((item) => !query.inboxStatus || item.status === query.inboxStatus);
         return { ...pageByCursor(filtered, query.pageSize, query.cursor, (item) => item.createdAt, "desc"), totalCount: filtered.length };
-      }
-      if (query.collection === "actions" && query.actionFilter) {
-        return pageByCursor(items, query.pageSize, query.cursor, (item) => actionListSortValue(item as AppState["actions"][number], query.actionFilter!.view), actionListSortDirection(query.actionFilter.view));
       }
       return pageByCursor(items, query.pageSize, query.cursor, (item) => pageSortValue(item, query.collection));
     },

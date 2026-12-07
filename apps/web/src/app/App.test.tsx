@@ -501,13 +501,20 @@ describe("goal-centric workspace", () => {
 
   it("pusty Start prowadzi do działających akcji wejściowych", async () => {
     localStorage.setItem("command-center-state-v1", JSON.stringify(emptyState));
+    const user = userEvent.setup();
     renderApp();
     await screen.findByRole("heading", { name: "Start" });
     expect(screen.queryByRole("link", { name: "Zobacz wszystkie" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Przejdź do decyzji" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zapisz do Skrzynki" })).toHaveAttribute("href", "/capture");
     expect(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowe Działanie na Starcie" })).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Na dziś" })).getByRole("button", { name: "Dodaj Działanie" })).toBeInTheDocument();
+    const today = within(screen.getByRole("region", { name: "Na dziś" }));
+    expect(today.queryByRole("button", { name: "Przypnij istniejące" })).not.toBeInTheDocument();
+    await user.click(today.getByRole("button", { name: "Dodaj Działanie" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Nowe Działanie" }));
+    await user.type(dialog.getByLabelText("Co chcesz zrobić?"), "Zaplanować rozmowę");
+    await user.click(dialog.getByRole("button", { name: "Dodaj Działanie" }));
+    expect(await today.findByRole("link", { name: "Zaplanować rozmowę" })).toBeInTheDocument();
   });
 
   it("przypina istniejące Działanie na pustym Starcie i cofa wybór z zachowaniem terminu", async () => {
@@ -519,17 +526,27 @@ describe("goal-centric workspace", () => {
     const user = userEvent.setup();
     renderApp();
     const today = within(await screen.findByRole("region", { name: "Na dziś" }));
-    const picker = today.getByRole("combobox", { name: "Wybierz istniejące Działanie" });
+    expect(screen.queryByRole("combobox", { name: "Wybierz istniejące Działanie" })).not.toBeInTheDocument();
+    await user.click(today.getByRole("button", { name: "Przypnij istniejące" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Przypnij na dziś" }));
+    const picker = dialog.getByRole("combobox", { name: "Wybierz istniejące Działanie" });
     expect(within(picker).queryByRole("option", { name: /Oczekuje na dostęp/ })).toBeNull();
     await user.selectOptions(picker, action.id);
-    await user.click(today.getByRole("button", { name: "Przypnij na dziś" }));
+    await user.click(dialog.getByRole("button", { name: "Przypnij na dziś" }));
     expect(await today.findByRole("link", { name: action.title })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Przypnij na dziś" })).not.toBeInTheDocument();
+    await waitFor(() => expect(today.getByRole("heading", { name: "Na dziś" })).toHaveFocus());
     await waitFor(() => expect(JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions[0]).toMatchObject({
       id: action.id, pinnedToToday: true, scheduledFor: action.scheduledFor,
     }));
     await user.click(await screen.findByRole("button", { name: "Cofnij" }));
-    expect(await today.findByRole("option", { name: /Przygotować szkic.*2099/ })).toBeInTheDocument();
     expect(today.queryByRole("link", { name: action.title })).toBeNull();
+    await user.click(await today.findByRole("button", { name: "Przypnij istniejące" }));
+    const reopened = within(await screen.findByRole("dialog", { name: "Przypnij na dziś" }));
+    expect(reopened.getByRole("option", { name: /Przygotować szkic.*2099/ })).toBeInTheDocument();
+    expect(reopened.getByRole("button", { name: "Przypnij na dziś" })).toBeDisabled();
+    await user.click(reopened.getByRole("button", { name: "Anuluj" }));
+    expect(today.getByRole("button", { name: "Przypnij istniejące" })).toHaveFocus();
   });
 
   it("prowadzi z listy przez Start do odhaczenia kroku samodzielnego Działania", async () => {

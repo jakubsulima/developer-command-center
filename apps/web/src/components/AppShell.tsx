@@ -7,6 +7,7 @@ import { Link, matchPath, NavLink, useLocation } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { useAuth } from "../auth/useAuth";
 import { PageActionsContext } from "./page-actions-context";
+import { PageSearchContext, type PageSearchScope } from "./page-search-context";
 import { CommandBrand } from "./CommandBrand";
 import { useMobileNavIndicator } from "./mobile-nav-position";
 import { QuickCapture } from "./QuickCapture";
@@ -56,7 +57,7 @@ export type AppShellAddAction = {
   menu?: AddMenuItem[];
 };
 
-export function AppShell({ children, aside, addAction, appearance, loadingView = false, navigationReady = true }: { children: ReactNode; aside?: ReactNode; addAction?: AppShellAddAction; appearance?: "focus-detail"; loadingView?: boolean; navigationReady?: boolean }) {
+export function AppShell({ children, aside, addAction, searchScope, appearance, loadingView = false, navigationReady = true }: { children: ReactNode; aside?: ReactNode; addAction?: AppShellAddAction; searchScope?: PageSearchScope; appearance?: "focus-detail"; loadingView?: boolean; navigationReady?: boolean }) {
   const { state, mode, loading, resetDemo, exportData, reload, syncState, dataFreshness } = useStore();
   const { user, signOut } = useAuth();
   const location = useLocation();
@@ -249,6 +250,7 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
   if (loading) return <AppLoading label={t("Ładowanie przestrzeni pracy…")} />;
 
   return (
+    <PageSearchContext.Provider value={searchScope}>
     <PageActionsContext.Provider value={
       addAction?.menu ? <AddMenu label={addAction.label} ariaLabel={addAction.ariaLabel} items={addAction.menu} disabled={loadingView} onSelect={openQuickAdd} /> : addAction ? <Button className={`page-add-button${addIsOpen ? " is-active" : ""}`} disabled={loadingView} aria-label={addAction.ariaLabel} title={addAction.label} aria-expanded={addIsOpen} aria-haspopup="dialog" onClick={triggerAdd}><Plus /><span>{addAction.label}</span></Button> : null
     }>
@@ -317,7 +319,7 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
       </nav>
       <CreationDialog open={captureOpen} closeDisabled={captureSaving} title={t("Szybki zapis")} className="quick-capture-modal" onClose={() => { if (!captureCloseGuard.current || captureCloseGuard.current()) setCaptureOpen(false); }}><QuickCapture onSavingChange={setCaptureSaving} closeGuard={captureCloseGuard} onClose={() => setCaptureOpen(false)} /></CreationDialog>
       {quickAddSession ? <Suspense fallback={<CreationDialog open={quickAddOpen} title={t("Dodaj")} initialFocus="none" onClose={closeQuickAdd}><p role="status">{t("Otwieranie formularza…")}</p></CreationDialog>}><QuickAdd key={quickAddSession} open={quickAddOpen} request={quickAddRequest} onClose={closeQuickAdd} /></Suspense> : null}
-      <Modal open={mobileSearchOpen} title={t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></Modal>
+      <Modal open={mobileSearchOpen} title={searchScope?.label ?? t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></Modal>
       <Sheet open={profileCenterOpen} title={t("Więcej")} onOpenChange={setProfileCenterOpen} className="mobile-more-sheet">
         <div className="mobile-more-content">
           <div className="mobile-more-tools" role="group" aria-label={t("Szybkie narzędzia")}>
@@ -393,6 +395,7 @@ export function AppShell({ children, aside, addAction, appearance, loadingView =
       </Sheet>
     </div>
     </PageActionsContext.Provider>
+    </PageSearchContext.Provider>
   );
 }
 
@@ -402,6 +405,7 @@ export function PageActions({ children }: { children?: ReactNode }) {
 }
 
 export function PageHeading({ title, eyebrow, context, action, className = "" }: { title?: string; eyebrow?: string; context?: ReactNode; action?: ReactNode; className?: string }) {
+  const searchScope = useContext(PageSearchContext);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchPanelRef = useRef<HTMLDivElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
@@ -435,14 +439,14 @@ export function PageHeading({ title, eyebrow, context, action, className = "" }:
         <div className="mobile-brand"><CommandBrand compact={searchOpen} /></div>
         {eyebrow && !searchOpen && <span className="eyebrow">{eyebrow}</span>}
       </div>
-      {searchOpen ? <div ref={searchPanelRef} id="page-inline-search-panel" className="page-inline-search" role="search" aria-label={t("Wyszukiwanie globalne")} onBlur={(event) => {
+      {searchOpen ? <div ref={searchPanelRef} id="page-inline-search-panel" className="page-inline-search" role="search" aria-label={searchScope?.label ?? t("Wyszukiwanie globalne")} onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false);
       }} onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         event.stopPropagation();
         closeSearch();
       }}>
-        <GlobalSearch id="page-inline-search" autoFocus onNavigate={() => setSearchOpen(false)} />
+        <GlobalSearch id="page-inline-search" autoFocus onNavigate={searchScope ? closeSearch : () => setSearchOpen(false)} />
         <button className="page-inline-search-close" type="button" onClick={closeSearch}>{t("Zamknij")}</button>
       </div> : <>
         <PageActions>

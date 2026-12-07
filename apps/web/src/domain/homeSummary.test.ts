@@ -85,6 +85,25 @@ describe("deriveHomeSummary", () => {
     expect(deriveHomeSummary(state, now).upcomingActions.map((item) => item.id)).toEqual(["day-1", "day-7"]);
   });
 
+  it("podnosi wysoki priorytet wśród równych dat i respektuje przypięcie oraz zaległości", () => {
+    const state = structuredClone(emptyState);
+    state.actions = [
+      action("a-normal", { scheduledFor: "2026-08-21" }),
+      action("b-high", { scheduledFor: "2026-08-21", priority: "high" }),
+      action("a-pinned", { pinnedToToday: true, createdAt: "2026-08-19" }),
+      action("b-pinned-high", { pinnedToToday: true, createdAt: "2026-08-20", priority: "high" }),
+      action("unscheduled", { priority: "high" }),
+      action("overdue", { scheduledFor: "2026-08-20" }),
+      action("a-upcoming", { scheduledFor: "2026-08-22" }),
+      action("b-upcoming-high", { scheduledFor: "2026-08-22", priority: "high" }),
+      action("later-high", { scheduledFor: "2026-08-23", priority: "high" }),
+    ];
+    const summary = deriveHomeSummary(state, now);
+    expect(summary.todayActions.map(({ id }) => id)).toEqual(["b-pinned-high", "a-pinned", "b-high", "a-normal"]);
+    expect(summary.overdueActions.map(({ id }) => id)).toEqual(["overdue"]);
+    expect(summary.upcomingActions.map(({ id }) => id)).toEqual(["b-upcoming-high", "a-upcoming", "later-high"]);
+  });
+
   it("counts activity in the trailing seven-day window", () => {
     const state = structuredClone(emptyState);
     state.actions = [action("completed", { status: "completed", completedAt: "2026-08-20T12:00:00.000Z" }), action("old", { status: "completed", completedAt: "2026-08-13T12:00:00.000Z" })];

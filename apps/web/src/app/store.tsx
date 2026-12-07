@@ -690,10 +690,20 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     async updateAction(actionId, changes, requestedVersion) {
       const { workspaceId, action: actionForLane, loadedAction } = await resolveActionForMutation(actionId);
       const detailKey = ["workspace-action", mode, workspaceId, actionId] as const;
+      const changesPriority = changes.priority !== undefined;
+      const waitForConfirmation = mode === "supabase" && changesPriority;
       let expectedVersion = 1;
       let failed = false;
-      let optimisticAction: GoalAction | undefined;
-      await mutationCoordinator.run({
+      let updatedAction: GoalAction | undefined;
+      const applyUpdatedAction = (current: AppState) => {
+        if (!updatedAction) return current;
+        const action = updatedAction;
+        return withActionIfMissing({
+          ...current,
+          actions: current.actions.map((item) => item.id === actionId && item.version <= action.version ? action : item)
+        }, loadedAction ? action : undefined);
+      };
+      const update = mutationCoordinator.run({
         key: actionMutationLane(actionId, actionForLane?.goalId),
         apply: () => {
           const previous = stateRef.current;
@@ -701,33 +711,31 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           const previousAction = previous.actions.find((action) => action.id === actionId);
           const base = withActionIfMissing(previous, loadedAction);
           expectedVersion = requestedVersion ?? previousAction?.version ?? loadedAction?.version ?? 1;
+          if (changesPriority && requestedVersion === undefined && Object.keys(changes).length === 1
+            && (previousAction ?? loadedAction)?.priority === changes.priority) {
+            return { nextState: previous, rollback: (current) => current };
+          }
           const changedAt = new Date().toISOString();
           const nextState = executeDomainCommand(base, { type: "update_action", actionId, expectedVersion, ...changes, changedAt });
-          const updatedAction = nextState.actions.find((action) => action.id === actionId);
-          optimisticAction = updatedAction;
+          updatedAction = nextState.actions.find((action) => action.id === actionId);
           return {
-            nextState,
-            rollback: (current) => ({
+            nextState: waitForConfirmation ? previous : nextState,
+            rollback: (current) => waitForConfirmation ? current : ({
               ...current,
               actions: previousAction
                 ? current.actions.map((action) => action.id === actionId ? previousAction : action)
                 : current.actions.filter((action) => action.id !== actionId)
             }),
-            reapply: (fresh) => {
-              if (!updatedAction) return fresh;
-              const actions = fresh.actions.map((action) => action.id === actionId ? updatedAction : action);
-              if (loadedAction && !actions.some((action) => action.id === actionId)) actions.push(updatedAction);
-              return { ...fresh, actions };
-            }
+            reapply: (fresh) => waitForConfirmation ? fresh : applyUpdatedAction(fresh)
           };
         },
         persist: async () => {
-          if (mode === "demo") return;
+          if (mode === "demo" || !updatedAction) return;
           try {
             await runRemote(async () => (await loadRepository()).updateActionRemote(actionId, expectedVersion, changes), `action:${actionId}`);
-            if (loadedAction && optimisticAction && identityRef.current === identityKey) {
+            if (loadedAction && updatedAction && identityRef.current === identityKey) {
               await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
-              if (identityRef.current === identityKey) queryClient.setQueryData(detailKey, optimisticAction);
+              if (identityRef.current === identityKey) queryClient.setQueryData(detailKey, updatedAction);
             }
           } catch (error) {
             failed = true;
@@ -735,12 +743,24 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           }
         },
         reconcile: async () => {
-          if (!failed) return undefined;
+          if (!failed) return waitForConfirmation ? applyUpdatedAction(stateRef.current) : undefined;
           if (loadedAction) void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
           const refreshed = await remoteQuery.refetch();
           return refreshed.data ? migrateLegacyWorkspaceState(refreshed.data) : undefined;
         }
       });
+      try {
+        await update;
+      } finally {
+        if (changesPriority && identityRef.current === identityKey && stateRef.current.workspaceId === workspaceId) {
+          const actionsPageKey = ["workspace-page", "actions", mode, workspaceId];
+          if (mode === "supabase") await queryClient.cancelQueries({ queryKey: actionsPageKey });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: actionsPageKey }),
+            queryClient.invalidateQueries({ queryKey: ["actions-highlight", mode, workspaceId, actionId] })
+          ]);
+        }
+      }
     },
     async setActionStatus(actionId, status, blocker, requestedVersion, reviewOn) {
       const { workspaceId, action: actionForLane } = await resolveActionForMutation(actionId);

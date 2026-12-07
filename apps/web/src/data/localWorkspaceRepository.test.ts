@@ -87,6 +87,15 @@ describe("lokalne repozytorium Workspace", () => {
     expect(ids).toHaveLength(65);
     expect(new Set(ids).size).toBe(65);
     expect(third.nextCursor).toBeUndefined();
+    expect(await repository.loadAction("action-064")).toMatchObject({ priority: "normal" });
+
+    state.actions[64]!.priority = "high";
+    await repository.save(state);
+    const query = { workspaceId: "demo", collection: "actions", pageSize: 30, actionFilter: { view: "open", schedule: "today", today: "2026-09-08" } } as const;
+    const promoted = await repository.loadPage(query);
+    const next = await repository.loadPage({ ...query, cursor: promoted.nextCursor });
+    const last = await repository.loadPage({ ...query, cursor: next.nextCursor });
+    expect([...promoted.items, ...next.items, ...last.items].map((item) => item.id)).toEqual(["action-064", ...ids.slice(0, -1)]);
   });
 
   it("stronicuje szczegóły tygodnia w strefie Workspace z dokładnym pełnym licznikiem", async () => {
@@ -162,6 +171,40 @@ describe("lokalne repozytorium Workspace", () => {
     expect([...projectPage.items, ...nextProjectPage.items].map((item) => item.id).sort()).toEqual(["goal-note", "project-note"]);
     expect(goalPage.items.map((item) => item.id)).toEqual(["goal-note"]);
     expect(archivedPage.items.map((item) => item.id)).toEqual(["archived-note"]);
+  });
+
+  it("grupuje pełny wynik przed kursorem i używa daty dodania oraz ID", async () => {
+    const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
+    const state = structuredClone(emptyState);
+    state.knowledge = [
+      ...Array.from({ length: 60 }, (_, index) => ({ id: `note-${index}`, type: "note" as const, title: `Notatka ${index}`, detail: "", createdAt: new Date(Date.UTC(2026, 8, index + 1)).toISOString(), updatedAt: "2026-10-31" })),
+      { id: "legacy", type: "note", title: "Starsza notatka bez daty", detail: "", updatedAt: "2026-12-01" },
+      ...["a", "b", "c", "d"].map((id) => ({ id, type: "investigation" as const, title: `Poszukiwanie ${id}`, detail: "", createdAt: "2026-08-01" })),
+      { id: "outside", type: "decision", title: "Poza Projektem", detail: "" },
+      { id: "archived", type: "note", title: "Zarchiwizowane", detail: "", archivedAt: "2026-09-01" }
+    ];
+    state.areas = [{ id: "project", name: "Projekt", visibility: "active", createdAt: "", updatedAt: "" }];
+    state.goals = [{ id: "goal", title: "Grupa", outcome: "", kind: "custom", status: "active", visibility: "active", priority: "normal", areaId: "project" }];
+    state.actions = [{ id: "action", version: 1, goalId: "goal", title: "Działanie", detail: "", status: "completed", position: 0, isNext: false, pinnedToToday: false, checklist: [] }];
+    state.knowledgeLinks = state.knowledge.filter(({ id }) => id !== "outside").map(({ id }) => ({ id: `link-${id}`, knowledgeItemId: id, actionId: "action", meaning: "reference", createdAt: "" }));
+    await repository.save(state);
+
+    const query = { workspaceId: "demo", collection: "knowledge", pageSize: 50, projectId: "project", knowledgeGoalId: "goal" } as const;
+    const first = await repository.loadPage(query);
+    expect(first.items).toHaveLength(50);
+    expect(first.items[0]?.id).toBe("legacy");
+    expect(first.items.every((item) => item.id.startsWith("note-") || item.id === "legacy")).toBe(true);
+    const expected = { items: ["note-59", "note-58", "note-57", "d", "c", "b"], counts: { note: 61, investigation: 4 } };
+    const grouped = { ...query, knowledgeGrouped: true };
+    const page = await repository.loadPage(grouped);
+    expect(page.items.map(({ id }) => id)).toEqual(expected.items);
+    expect(page.kindCounts).toEqual(expected.counts);
+    expect(page.totalCount).toBe(65);
+    expect(page.nextCursor).toBeUndefined();
+
+    state.knowledge[0] = { ...state.knowledge[0], detail: "Zmieniona treść", updatedAt: "2026-12-02" };
+    await repository.save(state);
+    expect(await repository.loadPage(grouped)).toEqual(page);
   });
 
   it("odczytuje starszy snapshot i zachowuje rozszerzenia Wiedzy podczas migracji", async () => {

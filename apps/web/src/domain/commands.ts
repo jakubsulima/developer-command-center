@@ -8,6 +8,8 @@ import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, Commit
 import { normalizeHttpUrl } from "./http-url";
 import { blocksKnowledgeKindChange, validateKnowledgeTarget } from "./knowledge";
 import { validateReviewOn } from "./blockerReview";
+import { isActionPriority } from "./actionPriority";
+import type { ActionChanges } from "./types";
 
 export type InboxTriageIntent =
   | { kind: "goal"; goalId: string; actionId?: string; title: string; outcome: string; firstActionTitle?: string; areaId?: string; targetDate?: string; goalKind?: GoalKind; groupType?: ActionGroupType; templateId?: string; criteria?: Array<{ id: string; title: string; completed: boolean }> }
@@ -84,20 +86,12 @@ export type DomainCommand =
   type: "set_next_action";
   goalId: string;
   actionId: string;
-} | {
+} | ({
   type: "update_action";
   actionId: string;
   expectedVersion?: number;
-  title?: string;
-  detail?: string;
-  scheduledFor?: string | null;
-  pinnedToToday?: boolean;
-  goalId?: string | null;
-  areaId?: string | null;
-  position?: number;
-  checklist?: Array<{ id: string; title: string; completed: boolean }>;
   changedAt: string;
-} | {
+} & ActionChanges) | {
   type: "add_progress";
   id: string;
   goalId: string;
@@ -651,6 +645,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     if (!action) throw new Error("action_not_found");
     if (command.expectedVersion !== undefined && action.version !== command.expectedVersion) throw new Error("action_version_conflict");
     if (command.title !== undefined && !command.title.trim()) throw new Error("action_title_required");
+    if (command.priority !== undefined && !isActionPriority(command.priority)) throw new Error("invalid_action_priority");
     if (command.goalId) {
       const group = state.goals.find((item) => item.id === command.goalId && item.visibility === "active");
       if (!group) throw new Error("goal_not_found");
@@ -664,6 +659,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       detail: command.detail?.trim() ?? item.detail,
       scheduledFor: command.scheduledFor === null ? undefined : command.scheduledFor ?? item.scheduledFor,
       pinnedToToday: command.pinnedToToday ?? item.pinnedToToday,
+      priority: command.priority ?? item.priority ?? "normal",
       goalId: command.goalId === null ? undefined : command.goalId ?? item.goalId,
       isNext: command.goalId !== undefined && (command.goalId ?? undefined) !== item.goalId ? false : item.isNext,
       areaId: command.areaId === null ? undefined : command.areaId ?? item.areaId,
@@ -792,6 +788,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       position,
       isNext: Boolean(command.goalId && !state.actions.some((action) => action.goalId === command.goalId && action.isNext && ["ready", "in_progress"].includes(action.status))),
       pinnedToToday: command.pinnedToToday ?? false,
+      priority: "normal",
       scheduledFor: command.scheduledFor,
       checklist: [],
       createdAt: command.createdAt,
@@ -851,6 +848,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
         position: 0,
         isNext: groupType === "task",
         pinnedToToday: false,
+        priority: "normal",
         checklist: [],
         createdAt: command.createdAt,
         updatedAt: command.createdAt

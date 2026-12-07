@@ -8,6 +8,7 @@ import type { Page, PageCursor, SearchResult, WorkspaceCore, WorkspaceExport, Wo
 import { AIGoalReviewError, decodeAIGoalReview, type AIGoalReviewFeedbackRating, type AIGoalReviewFreshness } from "../domain/aiGoalReview";
 import { AIInboxTriageError, decodeAIInboxTriageProposal, type AIInboxTriageFeedbackRating } from "../domain/aiInboxTriage";
 import { decodeAIReviewSettings } from "../domain/aiReviewSettings";
+import { withActionPriority } from "../domain/actionPriority";
 
 function objectPayload(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(t("{0}: nieprawidłowy JSON", label));
@@ -71,7 +72,7 @@ export function decodeWorkspaceCore(payload: unknown): WorkspaceCore {
     goalTemplates: arrayPayload(root.goalTemplates, "WorkspaceCore.goalTemplates"),
     goals: arrayPayload(root.goals, "WorkspaceCore.goals"),
     goalCriteria: arrayPayload(root.goalCriteria, "WorkspaceCore.goalCriteria"),
-    actions: arrayPayload(root.actions, "WorkspaceCore.actions"),
+    actions: arrayPayload<GoalAction>(root.actions, "WorkspaceCore.actions").map(withActionPriority),
     legacyProjects: arrayPayload(root.legacyProjects ?? root.projects, "WorkspaceCore.legacyProjects"),
     recurringActionTemplates: arrayPayload(root.recurringActionTemplates, "WorkspaceCore.recurringActionTemplates"),
     knowledgeLinks: arrayPayload(root.knowledgeLinks, "WorkspaceCore.knowledgeLinks"),
@@ -224,7 +225,15 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
         return { items: [], nextCursor: undefined } as Page<WorkspacePageItem>;
       }
       if (query.collection === "knowledge" && !isUuid(query.knowledgeItemId)) return { items: [], totalCount: 0 };
-      const { data, error } = await getSupabase().rpc(query.collection === "inbox" && query.inboxStatus ? "get_inbox_filtered_page" : query.collection === "actions" && query.actionFilter?.schedule ? "get_actions_filtered_page" : query.collection === "actions" && query.actionFilter?.view === "waiting" ? "get_waiting_actions_page" : pageRpc[query.collection], {
+      const groupedKnowledge = query.collection === "knowledge" && query.knowledgeGrouped;
+      const knowledgeVisibility = groupedKnowledge ? "active" : query.knowledgeVisibility;
+      const sections = groupedKnowledge && !query.cursor ? await getSupabase().rpc("get_knowledge_sections", {
+        target_workspace_id: query.workspaceId,
+        target_project_id: query.projectId ?? null,
+        target_goal_id: query.knowledgeGoalId ?? null
+      }) : undefined;
+      const sectionResult = sections?.error?.code === "PGRST202" ? undefined : sections;
+      const { data, error } = sectionResult ?? await getSupabase().rpc(query.collection === "inbox" && query.inboxStatus ? "get_inbox_filtered_page" : query.collection === "actions" && query.actionFilter?.schedule ? "get_actions_filtered_page" : query.collection === "actions" && query.actionFilter?.view === "waiting" ? "get_waiting_actions_page" : pageRpc[query.collection], {
         target_workspace_id: query.workspaceId,
         ...(query.collection === "inbox" && query.inboxStatus ? { target_status: query.inboxStatus } : {}),
         ...(query.collection === "actions" && query.actionFilter?.schedule ? { target_schedule: query.actionFilter.schedule } : {}),
@@ -244,7 +253,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
           target_goal_id: query.activityGoalId ?? null
         } : {}),
         ...(query.collection === "knowledge" && query.knowledgeItemId ? { target_item_id: query.knowledgeItemId } : {}),
-        ...(query.collection === "knowledge" && (query.revisitOnOrBefore || query.resourceFormat || query.readingStatus || query.knowledgeKind || query.searchText?.trim() || query.projectId || query.knowledgeGoalId || query.knowledgeVisibility) ? {
+        ...(query.collection === "knowledge" && (query.revisitOnOrBefore || query.resourceFormat || query.readingStatus || query.knowledgeKind || query.searchText?.trim() || query.projectId || query.knowledgeGoalId || knowledgeVisibility) ? {
           target_resource_format: query.resourceFormat ?? null,
           target_reading_status: query.readingStatus ?? null,
           ...(query.revisitOnOrBefore ? { target_revisit_on: query.revisitOnOrBefore } : {}),
@@ -252,7 +261,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
           target_search_text: query.searchText ?? null,
           target_project_id: query.projectId ?? null,
           target_goal_id: query.knowledgeGoalId ?? null,
-          target_visibility: query.knowledgeVisibility ?? null
+          target_visibility: knowledgeVisibility ?? null
         } : {}),
         page_size: query.pageSize,
         ...cursorParams(query.cursor)
@@ -260,7 +269,9 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       if (error?.code === "PGRST202" && query.collection === "knowledge") throw new Error(t("Filtry Wiedzy wymagają aktualizacji bazy danych. Zastosuj migrację knowledge_filtered_page."));
       if (error) throw new Error(`WorkspacePage: ${error.message}`);
       const page = decodePage<WorkspacePageItem>(data, `WorkspacePage.${query.collection}`);
-      if (query.collection === "actions") return { ...page, items: await withActionReviewDates(page.items as GoalAction[]) };
+      if (groupedKnowledge) page.knowledgeGrouped = Boolean(sectionResult);
+      if (query.collection === "actions") return { ...page, items: await withActionReviewDates((page.items as GoalAction[]).map(withActionPriority)) };
+      if (query.collection === "completed-actions") return { ...page, items: (page.items as GoalAction[]).map(withActionPriority) };
       if (query.collection === "knowledge" && data && typeof data === "object" && "duplicateResultIds" in data && Array.isArray(data.duplicateResultIds)) {
         const counts = "kindCounts" in data ? data.kindCounts : undefined;
         const kindCounts = counts && typeof counts === "object"
@@ -293,7 +304,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       const { data, error } = await client.rpc("get_action_item", { target_action_id: id });
       if (error) throw new Error(`ActionItem: ${error.message}`);
       if (!data) return undefined;
-      return (await withActionReviewDates([data as GoalAction]))[0];
+      return (await withActionReviewDates([withActionPriority(data as GoalAction)]))[0];
     },
     async loadLegacyFocusSession(id): Promise<FocusSessionRecord | undefined> {
       const { data, error } = await getSupabase().rpc("get_legacy_focus_session", { target_session_id: id });
