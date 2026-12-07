@@ -112,9 +112,6 @@ textarea { line-height: 1.6; }
 .knowledge-kind-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0; border: 0; border-radius: 0; }
 .knowledge-kind-filters button { flex: 0 0 auto; min-height: 40px; padding: 0 var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-control); }
 .knowledge-controls input { border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--background); }
-.saved-action-views { padding: 0 var(--space-4); background: var(--card); }
-.saved-action-views > summary { min-height: 48px; padding-block: var(--space-4); font-size: 13px; color: var(--muted-foreground); }
-.saved-action-views[open] { padding-bottom: var(--space-4); }
 
 .knowledge-suggestions { background: var(--card); }
 .knowledge-suggestions > .button-row { flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-block: 8px; }
@@ -302,18 +299,6 @@ textarea { line-height: 1.6; }
 .goal-card .goal-card-context { gap: 8px; }
 .goal-card .goal-card-context > span:last-child { color: var(--secondary-foreground); }
 .goal-card-signals:empty { display: none; }
-.actions-toolbar-topline { flex-wrap: wrap; gap: 8px; }
-.actions-toolbar .actions-view-tabs { flex: 1 1 230px; }
-.actions-toolbar .saved-action-views { margin: 0; padding: 0; border: 0; background: transparent; }
-.saved-views-picker { position: relative; }
-.saved-views-picker > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: var(--space-2) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-control); list-style: none; cursor: pointer; font-size: 13px; color: var(--secondary-foreground); }
-.saved-views-picker > summary::-webkit-details-marker { display: none; }
-.saved-views-picker > summary span { color: var(--muted-foreground); }
-.saved-views-popover { position: absolute; right: 0; top: calc(100% + 8px); z-index: 12; width: min(340px, calc(100vw - 32px)); padding: 16px; background: var(--popover); border: 1px solid var(--input); border-radius: var(--radius-panel); box-shadow: 0 16px 40px #0005; }
-.saved-views-hint { font-size: 12px; color: var(--muted-foreground); margin: 0 0 var(--space-4); }
-.saved-action-view { display: flex; flex-wrap: wrap; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); gap: var(--space-2); }
-.saved-action-view > .button:first-child { flex: 1 1 100%; min-width: 0; height: auto; justify-content: flex-start; white-space: normal; overflow-wrap: anywhere; text-align: left; color: var(--foreground); }
-.saved-action-view > small { flex-basis: 100%; }
 .knowledge-kind-select { display: grid; gap: var(--space-2); margin-bottom: var(--space-2); }
 .knowledge-kind-select > span { color: var(--muted-foreground); font-size: 13px; }
 .knowledge-kind-filters { gap: 8px; }
@@ -379,9 +364,6 @@ textarea { line-height: 1.6; }
   .project-card-grid { gap: var(--space-2); }
   .knowledge-kind-filters { overflow-x: auto; padding-bottom: 0; }
   .knowledge-kind-filters button { min-height: 44px; padding-inline: var(--space-2); font-size: 13px; border-color: transparent; }
-  .actions-toolbar .actions-view-tabs { flex-basis: 100%; }
-  .actions-toolbar .saved-action-views { margin-right: auto; }
-  .saved-views-popover { right: auto; left: 0; }
   .inbox-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .inbox-actions .button-primary { flex: 1; }
   .inbox-actions .inbox-secondary-action { padding-inline: var(--space-2); }
@@ -405,12 +387,6 @@ textarea { line-height: 1.6; }
 @media (max-width: 767px) {
   .persistent-project-head .project-title-row { width: 100%; }
   .persistent-project-head .project-title-row h1 { font-size: 27px; line-height: 1.25; }
-}
-.actions-toolbar .actions-toolbar-topline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.actions-toolbar .actions-view-tabs { min-width: 0; }
-.saved-views-picker > summary { white-space: nowrap; }
-@media (max-width: 767px) {
-  .actions-toolbar .actions-view-tabs { width: 100%; flex: 1 1 100%; }
 }
 
 /* Mobile direction A (selected 2026-10-28): shared list surfaces and quiet chrome.

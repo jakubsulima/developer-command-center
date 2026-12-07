@@ -115,44 +115,47 @@ describe("lista wszystkich Działań", () => {
     ]);
   });
 
-  it("zamyka Moje widoki po wyborze filtra i przy otwarciu zapisu oraz przywraca fokus po zamknięciu", async () => {
+  it("otwiera Moje widoki ikoną filtrów i obsługuje wybór oraz zapis w tym samym oknie", async () => {
     vi.stubGlobal("innerWidth", 390);
     const user = userEvent.setup();
     const state = structuredClone(demoState);
     const createdAt = "2026-08-01T08:00:00.000Z";
     state.savedActionViews = [{ id: "overdue-view", name: "Moje zaległe", filters: { view: "open", schedule: "overdue" }, filterVersion: 1, position: 0, version: 1, createdAt, updatedAt: createdAt }];
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
-    renderApp();
-    const picker = await screen.findByText(/^Moje widoki/);
-    const details = picker.closest("details");
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Zaległe" }));
-    expect(details).not.toHaveAttribute("open");
+    const app = renderApp();
+    const filter = await screen.findByRole("button", { name: "Filtry Działań" });
+    expect(filter).toHaveTextContent(/^$/);
+    expect(filter.parentElement).toBe(screen.getByRole("group", { name: "Szybkie widoki Działań" }).parentElement);
+    expect(screen.queryByRole("region", { name: "Moje widoki" })).not.toBeInTheDocument();
 
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Moje zaległe" }));
-    expect(details).not.toHaveAttribute("open");
-    expect(picker).toHaveFocus();
+    await user.click(filter);
+    const dialogName = { name: "Filtry Działań" };
+    const savedViews = () => within(screen.getByRole("dialog", dialogName)).getByRole("region", { name: "Moje widoki" });
+    await user.click(within(savedViews()).getByRole("button", { name: "Moje zaległe" }));
+    expect(screen.queryByRole("dialog", dialogName)).not.toBeInTheDocument();
+    expect(filter).toHaveFocus();
+    expect(screen.getByTestId("location-address")).toHaveTextContent(/schedule=overdue/);
 
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Zapisz obecny widok" }));
-    expect(details).not.toHaveAttribute("open");
-    const dialog = screen.getByRole("dialog", { name: "Zapisz widok Działań" });
-    await waitFor(() => expect(dialog).toHaveFocus());
+    await user.click(filter);
+    const save = within(savedViews()).getByRole("button", { name: "Zapisz obecny widok" });
+    await user.click(save);
+    const editor = () => within(savedViews()).getByRole("form", { name: "Zapisz widok Działań" });
+    expect(within(editor()).getByLabelText("Nazwa widoku")).toHaveFocus();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(picker).toHaveFocus());
-    expect(details).not.toHaveAttribute("open");
+    await waitFor(() => expect(save).toHaveFocus());
 
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Zapisz obecny widok" }));
-    await user.type(screen.getByLabelText("Nazwa widoku"), "Drugi widok");
-    await user.click(within(screen.getByRole("dialog", { name: "Zapisz widok Działań" })).getByRole("button", { name: "Zapisz" }));
-    await waitFor(() => expect(picker).toHaveFocus());
-    expect(details).not.toHaveAttribute("open");
+    await user.selectOptions(within(screen.getByRole("dialog", dialogName)).getByRole("combobox", { name: "Status Działań" }), "ready");
+    await user.click(save);
+    await user.type(within(editor()).getByLabelText("Nazwa widoku"), "Drugi widok");
+    await user.click(within(editor()).getByRole("button", { name: "Zapisz" }));
+    await waitFor(() => expect(save).toHaveFocus());
+    expect(app.store().state.savedActionViews).toContainEqual(expect.objectContaining({
+      name: "Drugi widok", filters: expect.objectContaining({ view: "ready", schedule: "overdue" })
+    }));
 
-    const selection = screen.getByRole("button", { name: "Zaznacz działania" });
-    await user.click(selection);
-    expect(selection).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(savedViews()).getByRole("button", { name: "Drugi widok" }));
+    expect(filter).toHaveFocus();
+    expect(screen.getByTestId("location-address")).toHaveTextContent(/view=ready/);
   });
 
   it("pokazuje zapisane Działanie od razu, zachowując wcześniej widoczny wiersz", async () => {

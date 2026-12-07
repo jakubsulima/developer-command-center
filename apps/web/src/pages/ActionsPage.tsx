@@ -447,8 +447,7 @@ export function ActionsPage() {
               </button>
             ))}
           </div>
-          <SavedActionViews params={params} onApply={applyFilters} />
-          <ActionFilterControl inline label={t("Filtry")} ariaLabel={hasFilters ? t("Filtry Działań, aktywne: {0}", filterCount) : t("Filtry Działań")} active={hasFilters} count={filterCount} open={Boolean(draft)}
+          <ActionFilterControl inline ariaLabel={hasFilters ? t("Filtry Działań, aktywne: {0}", filterCount) : t("Filtry Działań")} active={hasFilters} open={Boolean(draft)}
             onOpenChange={(open) => setFilterDraft(open ? { baseQuery: query, params } : undefined)}
             footer={<>
               <Button variant="ghost" disabled={!draftSelection.count} onClick={() => updateDraft(clearFilterParams)}>{t("Wyczyść filtry")}</Button>
@@ -477,6 +476,10 @@ export function ActionsPage() {
                 <option value="">{t("Wszystkie grupy")}</option>{state.goals.filter((goal) => goal.visibility === "active").map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
               </select></label>
             </div>
+            <SavedActionViews params={draft ?? params} onApply={(next) => {
+              applyFilters(next);
+              setFilterDraft(undefined);
+            }} />
           </ActionFilterControl>
         </div>
         {hasFilters ? <div className="actions-active-filters" aria-label={t("Aktywne filtry")}><Filter />{view !== "open" ? <Badge>{actionListViewLabels[view]}</Badge> : null}{scheduleView !== "open" && scheduleView !== view ? <Badge>{actionScheduleViewLabels[scheduleView]}</Badge> : null}{projectId ? <Badge>{filterLabel(projectId, "project", state)}</Badge> : null}{goalId ? <Badge>{filterLabel(goalId, "goal", state)}</Badge> : null}<Button variant="ghost" onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button></div> : null}
