@@ -14,6 +14,7 @@ import { AppShell, PageHeading } from "../components/AppShell";
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionListRow } from "../components/ActionListRow";
 import { useActionFeedback } from "../components/action-feedback-context";
+import { Modal } from "../components/Modal";
 import { Button } from "../components/ui";
 import { deriveHomeSummary } from "../domain/homeSummary";
 import type { GoalAction } from "../domain/types";
@@ -48,7 +49,7 @@ function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleC
   showSchedule: boolean;
 }) {
   const navigation = { breadcrumbs, returnTo, returnLabel: t("Start") };
-  return <ActionListRow action={action} navigation={navigation}
+  return <ActionListRow action={action} navigation={navigation} showPriority
     timeZone={timeZone} today={today} routineTitle={routineTitle} showUnscheduled={false} showSchedule={showSchedule}
     busy={busy} onOpenStatus={openStatus} onToggleComplete={onToggleComplete}
     context={context.kind === "standalone" ? undefined : { label: context.name ?? context.label, to: context.to === "/" ? undefined : context.to }}
@@ -68,7 +69,7 @@ export function StartPage() {
   const materializeOnMount = useRef(materializeRecurring);
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
-  const [pickId, setPickId] = useState("");
+  const [pickId, setPickId] = useState<string>();
   const todayHeading = useRef<HTMLHeadingElement>(null);
   const now = useWorkspaceClock();
   const planRead = useCurrentWeekPlan(now);
@@ -116,12 +117,16 @@ export function StartPage() {
     isOpenAction(action) && action.status !== "blocked" && isActionVisibleInList(state, action)
   );
   const selected = candidates.find((action) => action.id === pickId);
+  const pinKey = `start-pin:${pickId ?? ""}`;
+  const pinning = mutation.isBusy(pinKey);
+  const pinError = mutation.error(pinKey);
+  const closePinPicker = () => setPickId(undefined);
   const pinSelected = async () => {
     if (!selected) return;
-    const saved = await mutation.run("start-pin", () => setStartPinWithUndo(selected, true, updateAction, notifyUndo));
+    const saved = await mutation.run(pinKey, () => setStartPinWithUndo(selected, true, updateAction, notifyUndo));
     if (saved) {
-      setPickId("");
-      todayHeading.current?.focus({ preventScroll: true });
+      closePinPicker();
+      window.requestAnimationFrame(() => todayHeading.current?.focus({ preventScroll: true }));
     }
   };
 
@@ -140,21 +145,11 @@ export function StartPage() {
           <span className="start-today-count" aria-label={t("{0} na dziś", formatCount(summary.todayActions.length, t("Działanie"), t("Działania"), t("Działań")))}>{summary.todayActions.length}</span>
         </header>
         {todayItems.length ? <><ActionStatusHoldHint /><ul className="workspace-list" role="list">{todayItems.map((action) => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul></> : <div className="start-today-empty">
-          <p>{summary.isPristineWorkspace ? t("Zacznij od jednego kroku") : t("Nic nie jest zaplanowane ani przypięte na dziś.")}</p>
-          {candidates.length > 0 && <form className="start-pick-action" onSubmit={(event) => { event.preventDefault(); void pinSelected(); }}>
-            <label htmlFor="start-existing-action">{t("Wybierz istniejące Działanie")}</label>
-            <select id="start-existing-action" value={selected?.id ?? ""} disabled={mutation.isBusy("start-pin")} onChange={(event) => setPickId(event.target.value)}>
-              <option value="">{t("Wybierz z listy")}</option>
-              {candidates.map((action) => {
-                const context = resolveActionContext(action, state);
-                const date = action.scheduledFor && describeActionSchedule(action, currentDate, state.workspaceTimezone);
-                return <option key={action.id} value={action.id}>{[action.title, context.name, date].filter(Boolean).join(" · ")}</option>;
-              })}
-            </select>
-            <Button type="submit" variant="primary" disabled={!selected} loading={mutation.isBusy("start-pin")}>{t("Przypnij na dziś")}</Button>
-          </form>}
-          {mutation.error("start-pin") && <p role="alert">{mutation.error("start-pin")}</p>}
-          <Button variant="secondary" onClick={() => requestAppQuickAdd({ mode: "action", scheduledFor: currentDate, draftKey: "start" })}><Plus aria-hidden="true" />{t("Dodaj Działanie")}</Button>
+          <p>{summary.isPristineWorkspace ? t("Zacznij od jednego kroku") : t("Brak Działań na dziś.")}</p>
+          <div className="button-row start-today-actions">
+            <Button variant="primary" onClick={() => requestAppQuickAdd({ mode: "action", scheduledFor: currentDate, draftKey: "start" })}><Plus aria-hidden="true" />{t("Dodaj Działanie")}</Button>
+            {candidates.length > 0 && <Button aria-haspopup="dialog" onClick={() => setPickId("")}>{t("Przypnij istniejące")}</Button>}
+          </div>
         </div>}
         {summary.todayActions.length > 5 ? <Link className="section-link" to={showAll("today") ? "/" : "/?show=today"}>{showAll("today") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}
       </section>
@@ -171,6 +166,24 @@ export function StartPage() {
         </details>
       </div>
     </div>
+    <Modal open={pickId !== undefined} title={t("Przypnij na dziś")} closeDisabled={pinning} onClose={closePinPicker}>
+      <form className="start-pick-action" onSubmit={(event) => { event.preventDefault(); void pinSelected(); }}>
+        <label className="field-label" htmlFor="start-existing-action">{t("Wybierz istniejące Działanie")}</label>
+        <select id="start-existing-action" value={selected?.id ?? ""} disabled={pinning} onChange={(event) => setPickId(event.target.value)}>
+          <option value="">{t("Wybierz z listy")}</option>
+          {candidates.map((action) => {
+            const context = resolveActionContext(action, state);
+            const date = action.scheduledFor && describeActionSchedule(action, currentDate, state.workspaceTimezone);
+            return <option key={action.id} value={action.id}>{[action.title, context.name, date].filter(Boolean).join(" · ")}</option>;
+          })}
+        </select>
+        {pinError && <p className="inline-mutation-error" role="alert">{pinError}</p>}
+        <div className="modal-actions">
+          <Button type="button" disabled={pinning} onClick={closePinPicker}>{t("Anuluj")}</Button>
+          <Button type="submit" variant="primary" disabled={!selected} loading={pinning}>{t("Przypnij na dziś")}</Button>
+        </div>
+      </form>
+    </Modal>
     {(() => { const action = state.actions.find((candidate) => candidate.id === statusTarget?.action.id); const statusKey = action ? `start-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} compact busy={Boolean(statusKey && mutation.isBusy(statusKey))} error={statusKey ? mutation.error(statusKey) : undefined} onClose={() => setStatusTarget(undefined)} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
     <ActionResultDialog action={state.actions.find((candidate) => candidate.id === resultActionId)} open={Boolean(resultActionId)} onClose={() => setResultActionId(undefined)} />
   </AppShell>;

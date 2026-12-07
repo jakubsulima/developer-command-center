@@ -33,12 +33,13 @@ describe("lista Działań", () => {
   });
 
   it("sortuje otwarte od najbliższego terminu, a Ukończone od najnowszego", () => {
-    expect(actionListSortValue(action("none"), "open")).toBe("9999-12-31");
+    const today = "2026-09-08";
+    expect(actionListSortValue(action("none"), { view: "open", today })).toBe("4:9999-12-31:1");
     expect(actionListSortDirection("open")).toBe("asc");
     expect(actionListSortDirection("completed")).toBe("desc");
     expect(actionListSortDirection("cancelled")).toBe("desc");
     expect(actionListSortDirection("skipped")).toBe("desc");
-    expect(actionListSortValue(action("done", { completedAt: "2026-09-08T12:00:00Z" }), "completed")).toContain("2026-09-08");
+    expect(actionListSortValue(action("done", { completedAt: "2026-09-08T12:00:00Z" }), { view: "completed", today })).toContain("2026-09-08");
   });
 
   it("rozróżnia każdy widok po statusie i terminie", () => {
@@ -82,7 +83,7 @@ describe("lista Działań", () => {
     const blocked = state.actions[0]!;
     expect(matchesActionListFilter(state, blocked, { view: "waiting", today: "2026-09-08" })).toBe(false);
     expect(matchesActionListFilter(state, blocked, { view: "waiting", today: "2026-09-09" })).toBe(true);
-    expect(actionListSortValue(blocked, "waiting")).toBe("2026-09-09");
+    expect(actionListSortValue(blocked, { view: "waiting", today: "2026-09-09" })).toBe("0:2026-09-09:1");
     const unblocked = executeDomainCommand(state, { type: "set_action_status", actionId: blocked.id, status: "ready", expectedVersion: 1, changedAt: "2026-09-09T10:00:00.000Z" });
     expect(unblocked.actions[0]).toMatchObject({ status: "ready", scheduledFor: "2026-09-01", version: 2 });
     expect(unblocked.actions[0]?.reviewOn).toBeUndefined();
@@ -96,5 +97,17 @@ describe("lista Działań", () => {
     expect(updated.actions[0]).toMatchObject({ reviewOn: "2026-09-12", version: 2 });
     expect(updated.progressEntries).toEqual([]);
     expect(() => executeDomainCommand(state, { type: "set_action_status", actionId: "blocked", status: "blocked", blocker: "Czekam", reviewOn: "2026-02-30", changedAt: "2026-09-09T10:00:00.000Z" })).toThrow("invalid_action_review_date");
+  });
+
+  it("wersjonuje priorytet i zachowuje go podczas edycji innych pól", () => {
+    const state = structuredClone(emptyState);
+    state.actions = [action("step", { status: "blocked", blocker: "Czekam", scheduledFor: "2026-09-08", pinnedToToday: true })];
+    const command = { type: "update_action", actionId: "step", expectedVersion: 1, changedAt: "2026-09-08T10:00:00Z" } as const;
+    const updated = executeDomainCommand(state, { ...command, priority: "high" });
+    expect(updated.actions[0]).toMatchObject({ ...state.actions[0], priority: "high", version: 2 });
+    expect(() => executeDomainCommand(updated, { ...command, title: "Starsza edycja" })).toThrow("action_version_conflict");
+    expect(() => executeDomainCommand(state, { ...command, priority: "low" as never })).toThrow("invalid_action_priority");
+    const edited = executeDomainCommand(updated, { ...command, expectedVersion: 2, title: "Nowsza edycja" });
+    expect(edited.actions[0]).toMatchObject({ title: "Nowsza edycja", priority: "high", version: 3 });
   });
 });

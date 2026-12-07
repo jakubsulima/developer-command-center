@@ -31,7 +31,7 @@ export function ActionPreview({ action, today, returnTo, busy, error, onClose, o
   const canComplete = !["completed", "cancelled", "skipped", "blocked"].includes(action.status);
 
   return <PreviewPanel id="action-preview" className="actions-preview" label={t("Podgląd Działania")} title={action.title} focusKey={action.id} onClose={onClose}>
-    <ActionSignals action={action} today={today} timeZone={state.workspaceTimezone} routineTitle={resolveRoutineTitle(action, state.recurringActionTemplates)} density="detail" disabled={busy} onOpenStatus={onOpenStatus} />
+    <ActionSignals action={action} today={today} timeZone={state.workspaceTimezone} routineTitle={resolveRoutineTitle(action, state.recurringActionTemplates)} density="detail" showPriority disabled={busy} onOpenStatus={onOpenStatus} />
     <div className="actions-preview-context">{context.to !== "/" ? <NavigationLink to={context.to} breadcrumbs={breadcrumbs} returnTo={returnTo} returnLabel={t("Wszystkie Działania")} sourceCardId={sourceCardId}>{describeActionContext(context)}</NavigationLink> : describeActionContext(context)}</div>
     {action.status === "blocked" ? <section className="actions-preview-blocker"><h3>{t("Co blokuje Działanie?")}</h3><p>{action.blocker || t("Nie podano powodu.")}</p></section> : null}
     <section className="actions-preview-description"><h3>{t("Opis")}</h3><p>{action.detail || t("Brak opisu. Możesz go dodać w pełnym widoku Działania.")}</p></section>

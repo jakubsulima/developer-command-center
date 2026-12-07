@@ -1,3 +1,4 @@
+import { withActionPriority } from "./actionPriority";
 import type {
   ActionStatus,
   AppState,
@@ -156,7 +157,7 @@ export function migrateLegacyWorkspaceState(state: AppState): AppState {
     ...state,
     areas: state.areas.filter((area) => !(legacyIds.has(area.id) && area.createdAt === projectedTimestamp)),
     goals: state.goals.filter((goal) => !goal.legacySource).map((goal) => ({ ...goal, groupType: goal.groupType ?? "task" })),
-    actions: state.actions.filter((action) => !action.legacySourceId),
+    actions: state.actions.filter((action) => !action.legacySourceId).map(withActionPriority),
     goalCriteria: state.goalCriteria.filter((criterion) => !criterion.legacySourceId)
   };
 }

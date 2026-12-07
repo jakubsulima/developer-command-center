@@ -93,6 +93,7 @@ export interface Page<T> {
   totalCount?: number;
   kindCounts?: Record<string, number>;
   duplicateResultIds?: string[];
+  knowledgeGrouped?: boolean;
 }
 
 export type WorkspacePageCollection = "inbox" | "knowledge" | "goal-progress" | "completed-actions" | "actions" | "reviews" | "weekly-activity";
@@ -121,6 +122,7 @@ export interface WorkspacePageQuery {
   revisitOnOrBefore?: string;
   knowledgeItemId?: string;
   knowledgeKind?: KnowledgeKind;
+  knowledgeGrouped?: boolean;
   searchText?: string;
   projectId?: string;
   knowledgeGoalId?: string;

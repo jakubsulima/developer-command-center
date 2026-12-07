@@ -23,6 +23,7 @@ import { breadcrumbsForPage, locationAddress, readNavigationBreadcrumbs, readNav
 import { createSupabaseWorkspaceRepository } from "../data/supabaseWorkspaceRepository";
 import { ActionStatusDialog, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionSignals } from "../components/ActionSignals";
+import { actionPriorityMenuItems, changeActionPriority } from "../components/actionPriorityMenu";
 import { ActionEditDialog, type ActionEditValue } from "../components/ActionEditDialog";
 import { ActionChecklist } from "../components/ActionChecklist";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
@@ -67,6 +68,8 @@ export function ActionDetailPage() {
     notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
   });
   const editKey = `action-detail-edit:${action.id}`;
+  const priorityKey = `action-priority:${action.id}`;
+  const priorityBusy = mutation.isBusy(priorityKey);
   const saveEdit = (value: ActionEditValue, expectedVersion?: number) => mutation.run(editKey, async () => {
     await updateAction(action.id, { ...actionGroupAssignment(state, action, value.areaId, value.goalId), title: value.title, detail: value.detail, scheduledFor: value.scheduledFor || null, checklist: value.checklist }, expectedVersion);
     notifySuccess(t("Zapisano zmiany w Działaniu."));
@@ -112,6 +115,16 @@ export function ActionDetailPage() {
                 {action.pinnedToToday ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
                 {action.pinnedToToday ? t("Odepnij od Startu") : t("Przypnij do Startu")}
               </Button> : null}
+              {actionPriorityMenuItems(action, (priority) => void changeActionPriority(action, priority, updateAction, mutation.run)).map((item) =>
+                <Button key={item.label} variant="ghost" aria-pressed={item.checked} disabled={priorityBusy} onClick={(event) => {
+                  const menu = event.currentTarget.closest("details");
+                  if (menu) {
+                    menu.open = false;
+                    menu.querySelector("summary")?.focus();
+                  }
+                  item.onClick();
+                }}>{item.icon}{item.label}</Button>
+              )}
               <AIContextExport target={{ type: "action", id: action.id }} />
             </div>
           </details>
@@ -119,7 +132,7 @@ export function ActionDetailPage() {
     />
     <DetailSurface title={action.title}
       metadata={<div className="action-detail-metadata">
-        <ActionSignals action={action} timeZone={state.workspaceTimezone} today={today} routineTitle={resolveRoutineTitle(action, state.recurringActionTemplates)} density="detail" disabled={mutation.isBusy(statusKey)} onOpenStatus={() => setStatusView("statuses")} />
+        <ActionSignals action={action} timeZone={state.workspaceTimezone} today={today} routineTitle={resolveRoutineTitle(action, state.recurringActionTemplates)} density="detail" showPriority disabled={mutation.isBusy(statusKey)} onOpenStatus={() => setStatusView("statuses")} />
         {parentLabel && context.name && !parentInBreadcrumbs ? <NavigationLink aria-label={`${parentLabel}: ${context.name}`} className="action-parent-link" data-hide-mobile={returningToParent || undefined} to={context.to} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={currentBreadcrumb.label}>
           {context.kind === "goal" ? <Flag aria-hidden="true" /> : <FolderKanban aria-hidden="true" />}
           <span>{context.name}</span>
@@ -140,6 +153,7 @@ export function ActionDetailPage() {
         <p>{action.blocker || t("Nie podano powodu.")}</p>
       </section> : null}
       {mutation.error(pinKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(pinKey)} <button type="button" onClick={() => void mutation.retry(pinKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
+      {mutation.error(priorityKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(priorityKey)} <button type="button" onClick={() => void mutation.retry(priorityKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
       <section className="action-description-block" aria-labelledby="action-description-title">
         <h2 id="action-description-title">{t("Opis")}</h2>
         {action.detail ? <p>{action.detail}</p> : <Button variant="ghost" onClick={openEditor}>{t("Dodaj opis")}</Button>}

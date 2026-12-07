@@ -5,6 +5,14 @@ export type CreatableKnowledgeKind = Extract<KnowledgeKind, "note" | "resource" 
 
 export const creatableKnowledgeKinds = ["note", "resource", "decision"] as const satisfies readonly CreatableKnowledgeKind[];
 export const filterableKnowledgeKinds = [...creatableKnowledgeKinds, "artifact", "investigation"] as const satisfies readonly KnowledgeKind[];
+export const knowledgeSectionSize = 3;
+export const knowledgeSectionLabels: Record<KnowledgeKind, string> = {
+  note: t("Notatki"),
+  resource: t("Materiały"),
+  decision: t("Decyzje"),
+  artifact: t("Rezultaty"),
+  investigation: t("Poszukiwania")
+};
 
 export function isFilterableKnowledgeKind(
   kind: string,

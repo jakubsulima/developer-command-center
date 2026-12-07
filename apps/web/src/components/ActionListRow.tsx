@@ -12,7 +12,7 @@ const statusHoldMoveTolerance = 8;
 
 export function ActionListRow({
   as: Row = "li", action, navigation, cardId = navigationCardId("action", action.id),
-  timeZone, today, routineTitle, onOpenStatus, onToggleComplete, busy, showUnscheduled, showSchedule,
+  timeZone, today, routineTitle, onOpenStatus, onToggleComplete, busy, showUnscheduled, showSchedule, showPriority,
   linkLabel, onTitleClick, context, indicator, description, tools, children, className = "", ...props
 }: ComponentPropsWithoutRef<"section"> & {
   as?: "li" | "div" | "section";
@@ -28,6 +28,7 @@ export function ActionListRow({
   busy?: boolean;
   showUnscheduled?: boolean;
   showSchedule?: boolean;
+  showPriority?: boolean;
   linkLabel?: string;
   onTitleClick?: MouseEventHandler<HTMLAnchorElement>;
   context?: { label: string; to?: string };
@@ -99,7 +100,7 @@ export function ActionListRow({
       {context ? <small className="action-list-row-context">
         {context.to ? <NavigationLink to={context.to} {...navigation} sourceCardId={cardId}>{context.label}</NavigationLink> : context.label}
       </small> : null}
-      <ActionSignals action={action} timeZone={timeZone} today={today} routineTitle={routineTitle} showStatus={false} showUnscheduled={showUnscheduled} showSchedule={showSchedule} />
+      <ActionSignals action={action} timeZone={timeZone} today={today} routineTitle={routineTitle} showStatus={false} showUnscheduled={showUnscheduled} showSchedule={showSchedule} showPriority={showPriority} />
       {description ? <small className="action-list-row-description">{description}</small> : null}
       {children}
     </div>

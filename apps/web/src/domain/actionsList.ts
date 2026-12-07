@@ -30,7 +30,7 @@ export function isActionListView(value: string | null | undefined): value is Act
   return Boolean(value && actionListViews.includes(value as ActionListView));
 }
 
-export function actionListFilterFromState(state: AppState, filter: Omit<ActionListFilter, "today"> & { today?: string }): ActionListFilter {
+export function actionListFilterFromState(state: AppState, filter: ActionListFilter) {
   return { ...filter, today: filter.today ?? localDateForTimeZone(new Date(), state.workspaceTimezone) };
 }
 
@@ -69,12 +69,21 @@ export function matchesActionListFilter(state: AppState, action: GoalAction, fil
   return true;
 }
 
-export function actionListSortValue(action: GoalAction, view: ActionListView) {
+export const actionScheduleSections = ["overdue", "today", "pinned", "upcoming", "unscheduled"] as const;
+
+export function actionScheduleSection(action: GoalAction, today: string): typeof actionScheduleSections[number] {
+  if (!action.scheduledFor) return action.pinnedToToday ? "pinned" : "unscheduled";
+  if (action.scheduledFor < today) return "overdue";
+  return action.scheduledFor === today ? "today" : "upcoming";
+}
+
+export function actionListSortValue(action: GoalAction, { view, schedule, today }: ActionListFilter & { today: string }) {
   if (view === "completed") return action.completedAt ?? action.updatedAt ?? "0000-01-01T00:00:00.000Z";
   if (view === "cancelled") return action.cancelledAt ?? action.updatedAt ?? "0000-01-01T00:00:00.000Z";
   if (view === "skipped") return action.skippedAt ?? action.updatedAt ?? "0000-01-01T00:00:00.000Z";
-  if (view === "waiting") return action.reviewOn ?? "9999-12-31";
-  return action.scheduledFor ?? "9999-12-31";
+  const section = view === "open" && schedule !== "today" ? actionScheduleSections.indexOf(actionScheduleSection(action, today)) : 0;
+  const date = (view === "waiting" ? action.reviewOn : action.scheduledFor) ?? "9999-12-31";
+  return `${section}:${date}:${action.priority === "high" ? 0 : 1}`;
 }
 
 export function actionListSortDirection(view: ActionListView): "asc" | "desc" {

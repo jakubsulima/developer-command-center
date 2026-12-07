@@ -12,6 +12,7 @@ import { AppShell, PageHeading } from "../components/AppShell";
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionListRow } from "../components/ActionListRow";
 import { AddMenu } from "../components/AddMenu";
+import { actionPriorityMenuItems, changeActionPriority } from "../components/actionPriorityMenu";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { completeActionWithUndo } from "../components/completeActionWithUndo";
 import { ActionResultDialog } from "../components/ActionResultDialog";
@@ -21,7 +22,7 @@ import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import { Badge, Button, EmptyState, ListSkeleton, Panel } from "../components/ui";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
-import { actionListViewLabels, matchesActionListFilter, type ActionListFilter, type ActionListView } from "../domain/actionsList";
+import { actionListSortDirection, actionListSortValue, actionListViewLabels, actionScheduleSection, actionScheduleSections, matchesActionListFilter, type ActionListFilter, type ActionListView } from "../domain/actionsList";
 import { actionStatusLabels, formatCount } from "../domain/labels";
 import { resolveActionContext } from "../domain/actionContext";
 import { locationAddress } from "../domain/navigation";
@@ -118,14 +119,13 @@ function canSkipOverdueOccurrence(action: GoalAction, today: string) {
 
 function groupOpenActions(items: GoalAction[], view: ActionListView, today: string): ActionsGroup[] {
   if (view !== "open") return [{ key: view, items }];
-  const groups = [
-    { key: "overdue", label: t("Zaległe"), items: items.filter((action) => Boolean(action.scheduledFor && action.scheduledFor < today)) },
-    { key: "today", label: t("Dzisiaj"), items: items.filter((action) => action.scheduledFor === today) },
-    { key: "pinned", label: t("Przypięte do Startu"), items: items.filter((action) => !action.scheduledFor && action.pinnedToToday) },
-    { key: "upcoming", label: t("Nadchodzące"), items: items.filter((action) => Boolean(action.scheduledFor && action.scheduledFor > today)) },
-    { key: "unscheduled", label: t("Bez terminu"), items: items.filter((action) => !action.scheduledFor && !action.pinnedToToday) },
-  ];
-  return groups.filter((group) => group.items.length > 0);
+  const labels = {
+    overdue: t("Zaległe"), today: t("Dzisiaj"), pinned: t("Przypięte do Startu"),
+    upcoming: t("Nadchodzące"), unscheduled: t("Bez terminu")
+  };
+  return actionScheduleSections.map((key) => ({
+    key, label: labels[key], items: items.filter((action) => actionScheduleSection(action, today) === key)
+  })).filter((group) => group.items.length > 0);
 }
 
 export function ActionsPage() {
@@ -179,17 +179,24 @@ export function ActionsPage() {
   const highlightId = params.get("highlight") || undefined;
   const highlightQuery = useQuery({
     queryKey: ["actions-highlight", mode, state.workspaceId, highlightId],
-    enabled: !loading && Boolean(highlightId),
-    queryFn: async () => mode === "demo" ? state.actions.find((action) => action.id === highlightId) : createSupabaseWorkspaceRepository().loadAction(highlightId!),
+    enabled: !loading && Boolean(highlightId && (mode === "demo" || state.workspaceId)),
+    queryFn: async () => mode === "demo" ? state.actions.find((action) => action.id === highlightId) : createSupabaseWorkspaceRepository().loadAction(highlightId!, state.workspaceId),
   });
   const highlightedAction = highlightId ? state.actions.find((action) => action.id === highlightId) ?? highlightQuery.data : undefined;
   const pageItems = actionsPage.data?.items ?? [];
   const justCreated = createdItems.workspaceId === state.workspaceId ? state.actions.filter((action) => createdItems.ids.includes(action.id)) : [];
-  const items = [highlightedAction, ...justCreated, ...pageItems]
-    .filter((item): item is GoalAction => Boolean(item))
-    .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
-    .map((item) => state.actions.find((current) => current.id === item.id) ?? item)
+  const pagedIds = new Set(pageItems.map((action) => action.id));
+  const extraItems = [highlightedAction, ...justCreated].filter((action): action is GoalAction => Boolean(action && !pagedIds.has(action.id)));
+  const items = [...new Map([...extraItems, ...pageItems].map((action) => [action.id, action])).values()]
+    .map((item) => {
+      const current = state.actions.find((action) => action.id === item.id);
+      return current && current.version >= item.version ? current : item;
+    })
     .filter((item) => matchesActionListFilter(state, item, actionFilter));
+  if (extraItems.length && actionListSortDirection(view) === "asc") {
+    const sortFilter = { ...actionFilter, today };
+    items.sort((left, right) => actionListSortValue(left, sortFilter).localeCompare(actionListSortValue(right, sortFilter)));
+  }
   const hasFilters = filterCount > 0;
   const listView = view === "open" ? scheduleView : view;
   const groupedItems = groupOpenActions(items, scheduleView === "today" ? listView : view, today);
@@ -198,9 +205,11 @@ export function ActionsPage() {
   const activeSelection = selection?.scope === selectionScope ? selection : undefined;
   const selectedItems = overdueItems.filter((action) => action.status !== "blocked" && activeSelection?.ids.has(action.id));
   const selectedOccurrences = selectedItems.filter((action) => canSkipOverdueOccurrence(action, today));
-  const selectedItemsBusy = selectedItems.some((action) => mutation.isBusy(`actions-status:${action.id}`) || mutation.isBusy(`actions-pin:${action.id}`));
+  const selectedItemsBusy = selectedItems.some((action) => mutation.isBusy(`actions-status:${action.id}`) || mutation.isBusy(`actions-pin:${action.id}`) || mutation.isBusy(`action-priority:${action.id}`));
   const dialog = activeSelection ? overdueDialog : undefined;
-  const previewAction = items.find((action) => action.id === params.get("preview"));
+  const previewId = params.get("preview");
+  const previewAction = items.find((action) => action.id === previewId)
+    ?? state.actions.find((action) => action.id === previewId && matchesActionListFilter(state, action, actionFilter));
   const openPreview = (action: GoalAction, trigger: HTMLElement) => {
     previewTriggerRef.current = trigger;
     const next = new URLSearchParams(params);
@@ -500,9 +509,11 @@ export function ActionsPage() {
           const context = resolveActionContext(action, state);
           const statusKey = `actions-status:${action.id}`;
           const pinKey = `actions-pin:${action.id}`;
+          const priorityKey = `action-priority:${action.id}`;
           const pinError = mutation.error(pinKey);
-          const error = pinError ?? mutation.error(statusKey);
-          const busy = savingOverdue || mutation.isBusy(statusKey) || mutation.isBusy(pinKey);
+          const priorityError = mutation.error(priorityKey);
+          const error = priorityError ?? pinError ?? mutation.error(statusKey);
+          const busy = savingOverdue || mutation.isBusy(statusKey) || mutation.isBusy(pinKey) || mutation.isBusy(priorityKey);
           const pinnable = (isOpenAction(action) && action.status !== "blocked") || action.pinnedToToday;
           const selectable = Boolean(activeSelection && isOpenAction(action));
           const occurrence = selectable ? describeActionOccurrence(action) : undefined;
@@ -514,19 +525,22 @@ export function ActionsPage() {
             className={`actions-list-row${highlightId === action.id ? " navigation-card-highlight" : ""}`}
             data-highlighted={highlightId === action.id || undefined} data-preview-selected={previewAction?.id === action.id || undefined}
             timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)}
-            showUnscheduled={!desktop || group.key !== "unscheduled"}
+            showUnscheduled={!desktop || group.key !== "unscheduled"} showPriority
             busy={busy} onOpenStatus={openStatus}
             onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action))}
-            tools={desktop || selectable || pinnable ? <>
+            tools={<>
               {selectable ? <label className="actions-row-checkbox">
                 <input type="checkbox" aria-label={selectionLabel} checked={action.status !== "blocked" && (activeSelection?.ids.has(action.id) ?? false)} disabled={busy || action.status === "blocked"} onChange={() => toggleSelectedAction(action.id)} />
               </label> : null}
               {pinnable ? <button className="icon-button actions-row-pin" type="button" aria-label={`${pinLabel}: ${action.title}`} title={pinLabel} data-pinned={action.pinnedToToday || undefined} disabled={busy} onClick={(event) => void changePin(action, event.currentTarget)}>
                 {action.pinnedToToday ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
               </button> : null}
-              {desktop ? <AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
-                items={[{ label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }]} /> : null}
-            </> : undefined}
+              <AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
+                items={[
+                  ...(desktop ? [{ label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }] : []),
+                  ...actionPriorityMenuItems(action, (priority) => void changeActionPriority(action, priority, updateAction, mutation.run))
+                ]} />
+            </>}
             context={context.kind === "standalone" ? undefined : { label: compactContextLabel(context), to: context.to === "/" ? undefined : context.to }}
             onTitleClick={(event) => {
               if (window.matchMedia("(min-width: 1440px)").matches && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -534,7 +548,10 @@ export function ActionsPage() {
                 openPreview(action, event.currentTarget);
               }
             }}>
-            {error ? <span className="inline-mutation-error" role="alert">{error} <button type="button" disabled={busy} onClick={(event) => void (pinError ? changePin(action, event.currentTarget) : mutation.retry(statusKey)?.())}>{t("Spróbuj ponownie")}</button></span> : null}
+            {error ? <span className="inline-mutation-error" role="alert">{error} <button type="button" disabled={busy} onClick={(event) => {
+              if (!priorityError && pinError) void changePin(action, event.currentTarget);
+              else void mutation.retry(priorityError ? priorityKey : statusKey)?.();
+            }}>{t("Spróbuj ponownie")}</button></span> : null}
           </ActionListRow>;
         })}
       </div></section>)}</div> : null}

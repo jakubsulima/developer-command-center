@@ -14,6 +14,7 @@ export type ActionGroupType = "category" | "task";
 export type GoalStatus = "active" | "paused" | "achieved" | "abandoned";
 export type Visibility = "active" | "archived" | "trashed";
 export type GoalPriority = "low" | "normal" | "high";
+export type ActionPriority = "normal" | "high";
 export type ActionStatus = "ready" | "in_progress" | "testing" | "blocked" | "completed" | "skipped" | "cancelled";
 export type ProgressKind = "note" | "decision" | "result" | "evidence" | "blocker";
 export type RecurrenceUnit = "day" | "week" | "month";
@@ -102,6 +103,18 @@ export interface ActionChecklistItem {
   completed: boolean;
 }
 
+export interface ActionChanges {
+  title?: string;
+  detail?: string;
+  scheduledFor?: string | null;
+  pinnedToToday?: boolean;
+  goalId?: string | null;
+  areaId?: string | null;
+  position?: number;
+  checklist?: ActionChecklistItem[];
+  priority?: ActionPriority;
+}
+
 export interface GoalAction {
   id: string;
   version: number;
@@ -110,6 +123,7 @@ export interface GoalAction {
   goalId?: string;
   areaId?: string;
   status: ActionStatus;
+  priority?: ActionPriority;
   blocker?: string;
   reviewOn?: string;
   position: number;

@@ -91,6 +91,18 @@ describe("migracje Supabase", () => {
       expect(await scalar(`select jsonb_agg(to_jsonb(item)-'group_type' order by (to_jsonb(item)-'group_type')::text) from public.${table} item`)).toEqual(snapshots[index]);
     }
     expect(await scalar("select group_type from public.goals where id=$1", [goal])).toBe("task");
+    const oldAction = await scalar("select to_jsonb(item) from public.actions item where id=$1", [action]);
+    const priorityCommand = crypto.randomUUID();
+    await expect(database.query(
+      "select public.update_action_with_priority_checked($1,1,'{\"priority\":\"high\"}'::jsonb,$2)", [action, priorityCommand]
+    )).rejects.toMatchObject({ code: "42883" });
+    expect(await scalar("select to_jsonb(item) from public.actions item where id=$1", [action])).toEqual(oldAction);
+    expect(await scalar("select count(*)::int from public.activity_events where correlation_id=$1", [priorityCommand])).toBe(0);
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261206125048_action_priority.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261207051222_preserve_linked_search_result_rank.sql", import.meta.url), "utf8"));
+    expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
+    expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
+    expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
     await database.query("delete from public.progress_entries where goal_id=$1", [goal]);
     await database.query("delete from public.knowledge_links where goal_id=$1", [goal]);
     await database.query("delete from public.actions where id=$1", [action]);
@@ -102,6 +114,110 @@ describe("migracje Supabase", () => {
   afterEach(async () => {
     await database.exec("reset role");
     await database.query("select set_config('request.jwt.claim.sub', '', false)");
+  });
+
+  it("zapisuje wersjonowany priorytet w Workspace i ustala kolejność przed kursorem wszystkich aktywnych list", async () => {
+    const user = crypto.randomUUID(), otherUser = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1),($2)", [user, otherUser]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    const id = (index: number) => `12340000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+    const group = id(100);
+    await database.query("insert into public.goals(id,workspace_id,title,outcome,priority) values ($1,$2,'Grupa','','low')", [group, workspace]);
+    const create = (index: number, date: string | null, pinned = false) => database.query(
+      "select public.create_action_item($1,$2,$3,null,'Krok','',$4,$5,$2)", [workspace, id(index), group, date, pinned]
+    );
+    const today = "2026-12-06";
+    for (let index = 1; index <= 5; index++) await create(index, today);
+    await create(6, "2026-12-05");
+    await create(7, "2026-12-07");
+    await create(8, null);
+    await create(9, null, true);
+    await create(10, null);
+    await create(11, null, true);
+
+    type Item = { id: string; priority: string };
+    type Page = { items: Item[]; nextCursor: { sortValue: string; id: string } | null };
+    const first = (size = 2) => scalar<Page>("select public.get_actions_page($1,'open',null,null,$2,$3)", [workspace, today, size]);
+    const update = (index: number, version: number, changes: object, key = crypto.randomUUID()) => {
+      const command = "priority" in changes ? "update_action_with_priority_checked" : "update_action_checked";
+      return scalar<Item>(`select row_to_json(public.${command}($1,$2,$3::jsonb,$4))`, [id(index), version, JSON.stringify(changes), key]);
+    };
+    expect((await first()).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: id(1), priority: "normal" })]));
+    expect((await first()).items.map((item) => item.id)).not.toContain(id(5));
+
+    const key = crypto.randomUUID();
+    for (const index of [5, 7, 10, 11]) await update(index, 1, { priority: "high" }, index === 5 ? key : undefined);
+    expect(await update(5, 1, { priority: "high" }, key)).toMatchObject({ version: 2, priority: "high", scheduled_for: today, pinned_to_today: false, goal_id: group });
+    await expect(update(5, 1, { title: "Starszy edytor" })).rejects.toThrow("action_version_conflict");
+    await expect(update(5, 2, { priority: "low" })).rejects.toThrow("invalid_action_priority");
+    await expect(update(5, 2, { priority: null })).rejects.toThrow("invalid_action_priority");
+    expect(await update(5, 2, { detail: "Zachowaj priorytet" })).toMatchObject({ version: 3, priority: "high" });
+    expect(await scalar("select priority from public.goals where id=$1", [group])).toBe("low");
+
+    let page = await first();
+    const ids = page.items.map((item) => item.id);
+    while (page.nextCursor) {
+      page = await scalar<Page>("select public.get_actions_page($1,'open',null,null,$2,2,$3,$4)", [workspace, today, page.nextCursor.sortValue, page.nextCursor.id]);
+      ids.push(...page.items.map((item) => item.id));
+      expect(ids.length).toBeLessThanOrEqual(11);
+    }
+    expect(ids).toEqual([6, 5, 1, 2, 3, 4, 11, 9, 7, 10, 8].map(id));
+    const filtered = await scalar<Page>("select public.get_actions_filtered_page($1,'open','today',null,null,$2,1)", [workspace, today]);
+    expect(filtered.items[0]).toMatchObject({ id: id(5), priority: "high" });
+    expect((await scalar<Page>("select public.get_actions_filtered_page($1,'open','today',null,null,$2,1,$3,$4)", [workspace, today, filtered.nextCursor!.sortValue, filtered.nextCursor!.id])).items[0]?.id).toBe(id(1));
+    expect((await scalar<Page>("select public.get_actions_filtered_page($1,'open','unscheduled',null,null,$2,5)", [workspace, today])).items.map((item) => item.id)).toEqual([id(10), id(8)]);
+    expect(await scalar("select public.get_action_item($1)", [id(5)])).toMatchObject({ priority: "high", version: 3 });
+    expect((await scalar<{ actions: Item[] }>("select public.get_workspace_core($1)", [user])).actions).toContainEqual(expect.objectContaining({ id: id(5), priority: "high" }));
+
+    await database.query("update public.actions set status='blocked',blocker='Czekam',review_on=$1 where id in ($2,$3)", [today, id(1), id(5)]);
+    const waiting = await scalar<Page>("select public.get_waiting_actions_page($1,'waiting',null,null,$2,1)", [workspace, today]);
+    expect(waiting.items[0]).toMatchObject({ id: id(5), priority: "high", blocker: "Czekam" });
+    expect((await scalar<Page>("select public.get_waiting_actions_page($1,'waiting',null,null,$2,1,$3,$4)", [workspace, today, waiting.nextCursor!.sortValue, waiting.nextCursor!.id])).items[0]?.id).toBe(id(1));
+    const version = await scalar<number>("select version from public.actions where id=$1", [id(5)]);
+    expect(await update(5, version, { priority: "normal", detail: "Zaktualizowany opis" })).toMatchObject({
+      priority: "normal", detail: "Zaktualizowany opis", status: "blocked", blocker: "Czekam", pinned_to_today: false
+    });
+    expect((await scalar<Page>("select public.get_waiting_actions_page($1,'waiting',null,null,$2,1)", [workspace, today])).items[0]?.id).toBe(id(1));
+
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [otherUser]);
+    await expect(update(5, version + 1, { priority: "high" })).rejects.toThrow("action_not_found");
+    expect(await scalar("select public.get_action_item($1)", [id(5)])).toBeNull();
+    expect((await first()).items).toEqual([]);
+    expect(await scalar("select public.get_workspace_core($1)", [user])).toBeNull();
+  });
+
+  it("kończy stronicowanie otwartych, dzisiejszych i oczekujących Działań z kursorem sprzed migracji", async () => {
+    const user = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1)", [user]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    const [first, second, high, pinned, future] = Array.from({ length: 5 }, () => crypto.randomUUID()).sort();
+    const today = "2026-12-06";
+    for (const [id, date] of [[first, today], [second, today], [high, today], [pinned, null], [future, "2026-12-07"]]) {
+      await database.query("select public.create_action_item($1,$2,null,null,'Krok','',$3,$4,$2)", [workspace, id, date, id === pinned]);
+    }
+    await database.query("update public.actions set status='blocked',blocker='Czekam',review_on=$1 where id in ($2,$3,$4)", [today, first, second, high]);
+    await database.query("update public.actions set priority='high' where id=$1", [high]);
+
+    type Cursor = { sortValue: string; id: string };
+    const reads = [
+      { sql: "select public.get_actions_page($1,'open',null,null,$2,1,$3,$4)", remaining: [second, high, future, pinned] },
+      { sql: "select public.get_actions_filtered_page($1,'open','today',null,null,$2,1,$3,$4)", remaining: [second, high, pinned] },
+      { sql: "select public.get_waiting_actions_page($1,'waiting',null,null,$2,1,$3,$4)", remaining: [second, high] }
+    ];
+    for (const { sql, remaining } of reads) {
+      let cursor: Cursor | null = { sortValue: today, id: first };
+      for (const id of remaining) {
+        expect(cursor).not.toBeNull();
+        const page: { items: { id: string }[]; nextCursor: Cursor | null } = await scalar(sql, [workspace, today, cursor?.sortValue, cursor?.id]);
+        expect(page.items.map((item) => item.id)).toEqual([id]);
+        cursor = page.nextCursor;
+      }
+      expect(cursor).toBeNull();
+    }
   });
 
   it("kategoria zachowuje ID i przyjmuje kolejne Działania bez rezultatu ani cyklu ukończenia", async () => {
@@ -638,6 +754,84 @@ describe("migracje Supabase", () => {
     expect(results.find(({ id }) => id === book)).toMatchObject({ type: "knowledge", route: `/knowledge/${book}` });
     await database.query("select set_config('request.jwt.claim.sub', $1, false)", [outsider]);
     expect(await search()).toEqual([]);
+  });
+
+  it("zachowuje przed limitem wyszukiwania wynik Wiedzy, który zastąpił wpis ze Skrzynki", async () => {
+    const user = crypto.randomUUID();
+    const [source, note, otherNote] = Array.from({ length: 3 }, () => crypto.randomUUID());
+    await database.query("insert into auth.users(id) values ($1)", [user]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.query(`
+      insert into public.inbox_items(id, workspace_id, raw_content, status, idempotency_key, created_by, resolved_to_ids)
+      values ($1,$2,'AAA OAuth','resolved',$1,$3,array[$4::uuid,$5::uuid])`, [source, workspace, user, note, otherNote]);
+    await database.query("insert into public.entities(id,workspace_id,type,title) values ($1,$3,'note','ZZZ'),($2,$3,'note','ZZZZ')", [note, otherNote, workspace]);
+    await database.query("insert into public.knowledge_items(entity_id,workspace_id,detail) values ($1,$3,'OAuth'),($2,$3,'OAuth')", [note, otherNote, workspace]);
+    await database.query(`
+      with notes as (
+        insert into public.entities(workspace_id,type,title)
+        select $1,'note','BBB OAuth ' || index from generate_series(1,20) as index returning id, workspace_id
+      )
+      insert into public.knowledge_items(entity_id,workspace_id) select id, workspace_id from notes`, [workspace]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+
+    const results = await scalar<{ id: string; title: string; route: string }[]>("select public.search_workspace('OAuth',20)");
+    expect(results).toHaveLength(20);
+    expect(results[0]).toMatchObject({ id: note, title: "ZZZ", route: `/knowledge/${note}` });
+    expect(results.slice(1).every((item) => item.title.startsWith("BBB OAuth"))).toBe(true);
+  });
+
+  it("grupuje pełny odczyt Wiedzy według daty dodania, z filtrem i izolacją Workspace", async () => {
+    const user = crypto.randomUUID();
+    const outsider = crypto.randomUUID();
+    const project = crypto.randomUUID();
+    const goal = crypto.randomUUID();
+    const action = crypto.randomUUID();
+    const id = (index: number) => `1a990000-0000-0000-0000-${String(index).padStart(12, "0")}`;
+    await database.query("insert into auth.users(id) values ($1), ($2)", [user, outsider]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id = $1", [user]);
+    await database.query("insert into public.areas(id, workspace_id, name) values ($1, $2, 'Projekt testowy')", [project, workspace]);
+    await database.query("insert into public.goals(id, workspace_id, area_id, title, outcome) values ($1, $2, $3, 'Grupa', '')", [goal, workspace, project]);
+    await database.query("insert into public.actions(id, workspace_id, goal_id, title) values ($1, $2, $3, 'Działanie w grupie')", [action, workspace, goal]);
+    await database.query("update public.actions set status = 'completed', completed_at = now() where id = $1", [action]);
+    await database.query(`
+      insert into public.entities(id, workspace_id, type, title, archived_at)
+      select ('1a990000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, $1,
+        (case when n between 61 and 64 then 'investigation' when n = 66 then 'resource' else 'note' end)::public.entity_type,
+        case when n = 65 then 'Notatka tylko w Archiwum' else 'Wiedza ' || n end,
+        case when n = 65 then now() end
+      from generate_series(1, 66) as n`, [workspace]);
+    await database.query(`
+      insert into public.knowledge_items(entity_id, workspace_id, detail, created_at, updated_at)
+      select id, workspace_id, '', case when type = 'investigation' then '2026-08-01'::timestamptz
+        else '2026-09-01'::timestamptz + n * interval '1 minute' end,
+        case when type = 'investigation' then '2026-08-01'::timestamptz else '2026-11-01'::timestamptz end
+      from public.entities join generate_series(1, 66) as n on id = ('1a990000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid`, []);
+    await database.query("insert into public.knowledge_links(workspace_id, knowledge_entity_id, action_id, meaning) select workspace_id, id, $2, 'reference' from public.entities where workspace_id = $1 and id <> $3", [workspace, action, id(66)]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+
+    type Read = { items: { id: string; type: string }[]; kindCounts: Record<string, number>; totalCount: number; nextCursor: unknown };
+    const read = () => scalar<Read>("select public.get_knowledge_sections($1, $2, $3)", [workspace, project, goal]);
+    const flat = await scalar<Read>("select public.get_knowledge_page($1, target_project_id => $2, target_goal_id => $3)", [workspace, project, goal]);
+    expect(flat.items).toHaveLength(50);
+    expect(flat.items.every((item) => item.type === "note")).toBe(true);
+    const sections = await read();
+    const sectionIds = (type: string) => sections.items.filter((item) => item.type === type).map((item) => item.id);
+    expect(sectionIds("note")).toEqual([id(60), id(59), id(58)]);
+    expect(sectionIds("investigation")).toEqual([id(64), id(63), id(62)]);
+    expect(sections).toMatchObject({ kindCounts: { note: 60, investigation: 4 }, totalCount: 64, nextCursor: null });
+
+    await database.query(`select public.update_knowledge_item($1, '{"detail":"Zmieniona treść"}'::jsonb, null, gen_random_uuid())`, [id(1)]);
+    expect(await read()).toEqual(sections);
+    await database.query("select public.set_entity_visibility($1, 'active', gen_random_uuid())", [id(65)]);
+    expect(await read()).toMatchObject({ kindCounts: { note: 61, investigation: 4 }, totalCount: 65 });
+    await database.query("select public.set_entity_visibility($1, 'archived', gen_random_uuid())", [id(65)]);
+    expect(await read()).toEqual(sections);
+
+    await database.query("select set_config('request.jwt.claim.sub', $1, false)", [outsider]);
+    expect(await read()).toMatchObject({ items: [], kindCounts: {}, totalCount: 0 });
+    expect(await scalar("select has_function_privilege('anon', 'public.get_knowledge_sections(uuid, uuid, uuid)', 'EXECUTE')")).toBe(false);
   });
 
   it("znajduje Kurs JS po projekcie i rozpoznaje rezultaty o tym samym tytule na różnych stronach", async () => {
@@ -1218,6 +1412,7 @@ describe("migracje Supabase", () => {
     await database.query("select public.materialize_recurring_occurrence($1, $2, $3, '2026-08-04', $4)", [workspace, seriesId, occurrenceId, "80000000-0000-0000-0000-000000000097"]);
     await database.query("select public.materialize_recurring_occurrence($1, $2, $3, '2026-08-04', $4)", [workspace, seriesId, "80000000-0000-0000-0000-000000000014", "80000000-0000-0000-0000-000000000096"]);
     expect(await scalar<number>("select count(*)::int from public.actions where recurring_template_id = $1 and occurrence_date = '2026-08-04'", [seriesId])).toBe(1);
+    expect(await scalar("select priority from public.actions where id = $1", [occurrenceId])).toBe("normal");
     await database.exec("reset role");
   });
 
