@@ -1,4 +1,5 @@
 import { t } from "../i18n/language";
+import { isVisibleWorkspaceAction } from "./activity";
 import { actionGroupType } from "./actionGroups";
 import { buildContextBundle, type ContextRequest, type ContextSection, type ContextSource, type ContextOmission } from "../../../../packages/ai-context/src/index";
 import type { AppState } from "./types";
@@ -7,14 +8,14 @@ import { readingPositionLabel } from "./readingProgress";
 export type ContextData = Pick<AppState, "areas" | "goals" | "goalCriteria" | "actions" | "progressEntries" | "knowledge"> & { workspaceId: string; readLimited?: boolean; contextMismatch?: boolean };
 export function selectLocalContextData(state: AppState, request: ContextRequest): ContextData {
   const { type, id } = request.target;
-  const action = type === "action" ? state.actions.find((item) => item.id === id) : undefined;
+  const action = type === "action" ? state.actions.find((item) => item.id === id && isVisibleWorkspaceAction(state, item)) : undefined;
   const goal = state.goals.find((item) => item.id === (type === "goal" ? id : action?.goalId));
   const projectId = type === "project" ? id : action?.goalId ? goal?.areaId : action?.areaId ?? goal?.areaId;
   const project = state.areas.find((area) => area.id === projectId && area.visibility === "active");
   if (type === "action" && !action || type === "goal" && (!goal || goal.visibility !== "active") || type === "project" && !project) throw new Error(t("Obiekt kontekstu jest niedostępny."));
   const excluded = new Set(request.selection.excludedSourceIds);
   const goals = state.goals.filter((item) => item.visibility === "active" && (type === "project" ? request.selection.includeGoal && item.areaId === projectId && item.status === "active" : item.id === goal?.id && (type === "goal" || request.selection.includeGoal))).filter((item) => item.id === id || !excluded.has(`goal:${item.id}`)).sort((a,b) => a.id.localeCompare(b.id)).slice(0,21);
-  const actions = type === "action" ? [action!] : state.actions.filter((item) => !["completed","cancelled","skipped"].includes(item.status) && (type === "goal" ? item.goalId === id : item.areaId === projectId || state.goals.some((goal) => goal.id === item.goalId && goal.areaId === projectId && goal.visibility === "active"))).filter((item) => !excluded.has(`action:${item.id}`)).sort((a,b) => Number(b.isNext) - Number(a.isNext) || a.position - b.position || a.id.localeCompare(b.id)).slice(0,21);
+  const actions = type === "action" ? [action!] : state.actions.filter((item) => isVisibleWorkspaceAction(state, item) && !["completed","cancelled","skipped"].includes(item.status) && (type === "goal" ? item.goalId === id : item.areaId === projectId || state.goals.some((goal) => goal.id === item.goalId && goal.areaId === projectId && goal.visibility === "active"))).filter((item) => !excluded.has(`action:${item.id}`)).sort((a,b) => Number(b.isNext) - Number(a.isNext) || a.position - b.position || a.id.localeCompare(b.id)).slice(0,21);
   const progress = state.progressEntries.filter((entry) => request.selection.includeProgress && state.goals.some((g) => g.id === entry.goalId && g.visibility === "active") && (type === "action" ? entry.actionId === id || entry.goalId === goal?.id : type === "goal" ? entry.goalId === id : state.goals.some((g) => g.id === entry.goalId && g.areaId === projectId))).filter((item) => !excluded.has(`progress:${item.id}`)).sort((a,b) => Number(b.actionId === id) - Number(a.actionId === id) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)).slice(0,6);
   const extra = request.selection.extraKnowledgeIds;
   const linkedIds = new Set(state.knowledgeLinks.filter((link) => type === "action" && link.actionId === id || Boolean(goal && link.goalId === goal.id) || Boolean(projectId && link.areaId === projectId)).map((link) => link.knowledgeItemId));

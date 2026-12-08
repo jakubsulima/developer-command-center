@@ -2,6 +2,7 @@ import { locale, t } from "../i18n/language";
 import { compareRecommendedActions, blockerTiming } from "./actionRecommendation";
 import type { AppState, GoalAction, Project } from "./types";
 import { isActionInTodayProjection, isVisibleWorkspaceAction, localDateForTimeZone } from "./activity";
+import { isActiveAction } from "./activity";
 import { isOpenAction } from "./weeklyReview";
 import { actionStatusLabels } from "./labels";
 import { normalizeProjectPreset, projectPresets } from "./projectPresets";
@@ -147,7 +148,7 @@ export function projectSignal(state: AppState, projectId: string, now = new Date
 function activeRelatedActions(state: AppState, projectId: string) {
   const goals = state.goals.filter((goal) => goal.areaId === projectId);
   const goalIds = new Set(goals.map((goal) => goal.id));
-  return state.actions.filter((action) => action.areaId === projectId || (action.goalId !== undefined && goalIds.has(action.goalId)));
+  return state.actions.filter((action) => isActiveAction(action) && (action.areaId === projectId || (action.goalId !== undefined && goalIds.has(action.goalId))));
 }
 
 function activeRelatedRecurringActions(state: AppState, projectId: string) {

@@ -10,7 +10,7 @@ import { OperationResponseError } from "../lib/operationFailure";
 import { emptyState } from "./empty";
 import { createSupabaseWorkspaceRepository } from "./supabaseWorkspaceRepository";
 import type { WorkspacePageItem } from "./workspaceRepository";
-import type { ActionChanges, ActionPriority } from "../domain/types";
+import type { ActionChanges, ActionPriority, GoalAction, SetActionVisibilityInput } from "../domain/types";
 
 interface EntityRow { id: string; type: string; title: string; version: number; archived_at: string | null; trashed_at: string | null }
 interface ProjectRow { entity_id: string; outcome: string; constraints_md: string; status: string }
@@ -30,7 +30,7 @@ interface GoalRow { group_type?: "category" | "task"; id: string; version: numbe
 interface AreaRow { category_ids?: string[]; parent_project_id?: string | null; preset?: ProjectPreset | null; id: string; name: string; description: string; color: string | null; archived_at: string | null; trashed_at: string | null; created_at: string; updated_at: string }
 interface GoalTemplateRow { id: string; name: string; kind: AppState["goalTemplates"][number]["kind"]; outcome_prompt: string; criterion_prompt: string | null; default_actions: Array<{ title: string; detail?: string }>; is_system: boolean; archived_at: string | null; trashed_at: string | null; created_at: string; updated_at: string }
 interface GoalCriterionRow { id: string; goal_id: string; title: string; completed: boolean; legacy_source_id: string | null }
-interface ActionRow { id: string; version: number; goal_id: string | null; area_id: string | null; title: string; detail: string; status: ActionStatus; priority?: ActionPriority; blocker: string | null; position: number; is_next: boolean; pinned_to_today: boolean; scheduled_for: string | null; completed_at: string | null; skipped_at: string | null; cancelled_at: string | null; recurring_template_id: string | null; occurrence_date: string | null; checklist: AppState["actions"][number]["checklist"]; legacy_source_id: string | null; created_at: string; updated_at: string }
+interface ActionRow { id: string; version: number; goal_id: string | null; area_id: string | null; title: string; detail: string; status: ActionStatus; priority?: ActionPriority; archived_at?: string | null; trashed_at?: string | null; review_on?: string | null; blocker: string | null; position: number; is_next: boolean; pinned_to_today: boolean; scheduled_for: string | null; completed_at: string | null; skipped_at: string | null; cancelled_at: string | null; recurring_template_id: string | null; occurrence_date: string | null; checklist: AppState["actions"][number]["checklist"]; legacy_source_id: string | null; created_at: string; updated_at: string }
 interface ProgressRow { id: string; goal_id: string; action_id: string | null; knowledge_entity_id: string | null; kind: AppState["progressEntries"][number]["kind"]; content: string; legacy_source: "learning_evidence" | "checkpoint" | null; legacy_source_id: string | null; created_at: string }
 interface RecurringRow { id: string; title: string; detail: string; goal_id: string | null; area_id: string | null; timezone: string; starts_on: string; recurrence_rule: RecurringActionTemplate["rule"]; missed_policy: RecurringActionTemplate["missedPolicy"]; status: RecurringActionTemplate["status"]; checklist: RecurringActionTemplate["checklist"]; last_materialized_on: string | null; skipped_occurrence_count: number; created_at: string; updated_at: string }
 interface KnowledgeLinkRow { id: string; knowledge_entity_id: string; target_knowledge_entity_id: string | null; area_id: string | null; goal_id: string | null; action_id: string | null; recurring_template_id: string | null; meaning: AppState["knowledgeLinks"][number]["meaning"]; created_at: string }
@@ -219,7 +219,7 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
     goalTemplates: templates.map((template) => ({ id: template.id, name: template.name, kind: template.kind, outcomePrompt: template.outcome_prompt, criterionPrompt: template.criterion_prompt ?? undefined, defaultActions: template.default_actions, system: template.is_system, visibility: template.trashed_at ? "trashed" : template.archived_at ? "archived" : "active", createdAt: template.created_at, updatedAt: template.updated_at })),
     goals: unifiedGoals.map((goal) => ({ id: goal.id, version: goal.version, title: goal.title, outcome: goal.outcome, groupType: goal.group_type ?? "task", kind: goal.kind, status: goal.status, priority: goal.priority, areaId: goal.area_id ?? undefined, templateId: goal.template_id ?? undefined, targetDate: goal.target_date ?? undefined, visibility: goal.trashed_at ? "trashed" : goal.archived_at ? "archived" : "active", legacySource: goal.legacy_source ?? undefined, createdAt: goal.created_at, updatedAt: goal.updated_at })),
     goalCriteria: criteria.map((criterion) => ({ id: criterion.id, goalId: criterion.goal_id, title: criterion.title, completed: criterion.completed, legacySourceId: criterion.legacy_source_id ?? undefined })),
-    actions: actionRows.map((action) => ({ id: action.id, version: action.version, goalId: action.goal_id ?? undefined, areaId: action.area_id ?? undefined, title: action.title, detail: action.detail, status: action.status, priority: action.priority, blocker: action.blocker ?? undefined, position: action.position, isNext: action.is_next, pinnedToToday: action.pinned_to_today, scheduledFor: action.scheduled_for ?? undefined, completedAt: action.completed_at ?? undefined, skippedAt: action.skipped_at ?? undefined, cancelledAt: action.cancelled_at ?? undefined, recurringTemplateId: action.recurring_template_id ?? undefined, occurrenceDate: action.occurrence_date ?? undefined, checklist: action.checklist, legacySourceId: action.legacy_source_id ?? undefined, createdAt: action.created_at, updatedAt: action.updated_at })),
+    actions: actionRows.map((action) => ({ id: action.id, version: action.version, goalId: action.goal_id ?? undefined, areaId: action.area_id ?? undefined, title: action.title, detail: action.detail, status: action.status, priority: action.priority, archivedAt: action.archived_at ?? undefined, trashedAt: action.trashed_at ?? undefined, reviewOn: action.review_on ?? undefined, blocker: action.blocker ?? undefined, position: action.position, isNext: action.is_next, pinnedToToday: action.pinned_to_today, scheduledFor: action.scheduled_for ?? undefined, completedAt: action.completed_at ?? undefined, skippedAt: action.skipped_at ?? undefined, cancelledAt: action.cancelled_at ?? undefined, recurringTemplateId: action.recurring_template_id ?? undefined, occurrenceDate: action.occurrence_date ?? undefined, checklist: action.checklist, legacySourceId: action.legacy_source_id ?? undefined, createdAt: action.created_at, updatedAt: action.updated_at })),
     progressEntries: progressRows.map((entry) => ({ id: entry.id, goalId: entry.goal_id, actionId: entry.action_id ?? undefined, knowledgeItemId: entry.knowledge_entity_id ?? undefined, kind: entry.kind, content: entry.content, legacySource: entry.legacy_source ?? undefined, legacySourceId: entry.legacy_source_id ?? undefined, createdAt: entry.created_at })),
     recurringActionTemplates: recurringRows.map((template) => ({ id: template.id, title: template.title, detail: template.detail, goalId: template.goal_id ?? undefined, areaId: template.area_id ?? undefined, timezone: template.timezone, startsOn: template.starts_on, rule: template.recurrence_rule, missedPolicy: template.missed_policy, status: template.status, checklist: template.checklist, lastMaterializedOn: template.last_materialized_on ?? undefined, skippedOccurrenceCount: template.skipped_occurrence_count, createdAt: template.created_at, updatedAt: template.updated_at })),
     knowledgeLinks: knowledgeLinkRows.map((link) => ({ id: link.id, knowledgeItemId: link.knowledge_entity_id, targetKnowledgeItemId: link.target_knowledge_entity_id ?? undefined, areaId: link.area_id ?? undefined, goalId: link.goal_id ?? undefined, actionId: link.action_id ?? undefined, recurringTemplateId: link.recurring_template_id ?? undefined, meaning: link.meaning, createdAt: link.created_at })),
@@ -494,6 +494,20 @@ export async function createActionRemote(workspaceId: string, id: string, input:
     command_idempotency_key: id,
     ...(materialLinks.length ? { action_material_links: materialLinks } : {})
   }), t("Utworzenie Działania"));
+}
+
+export async function setActionVisibilityRemote(workspaceId: string, input: SetActionVisibilityInput) {
+  const result = await getSupabase().rpc("set_action_visibility_checked", {
+    target_workspace_id: workspaceId,
+    target_action_id: input.actionId,
+    expected_version: input.expectedVersion,
+    target_visibility: input.visibility,
+    command_idempotency_key: input.commandId
+  });
+  if (result.error?.code === "PGRST202") {
+    throw new OperationResponseError(t("Archiwum Działań wymaga aktualizacji bazy danych."), result.error.code);
+  }
+  return dataOrThrow(result, t("Zmiana widoczności Działania")) as unknown as GoalAction;
 }
 
 export async function updateActionRemote(actionId: string, expectedVersion: number, changes: ActionChanges) {

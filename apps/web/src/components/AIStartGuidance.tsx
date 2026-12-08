@@ -4,7 +4,7 @@ import { Activity, AlertTriangle, ArrowRight, Bot, CalendarClock, ChevronDown, C
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
-import { formatInclusiveDateRange, formatWorkspaceDateRange } from "../domain/activity";
+import { formatInclusiveDateRange, formatWorkspaceDateRange, isVisibleWorkspaceAction } from "../domain/activity";
 import { aiGoalReviewErrorCopy, aiGoalReviewFreshnessCopy, aiGoalStatusLabels, aiReviewHorizonLabels, selectAIStartGuidance, shortenAIStartSummary } from "../domain/aiStartGuidance";
 import type { HomeSummary } from "../domain/homeSummary";
 import { humanizeEntityReferences } from "../domain/humanizeAIText";
@@ -33,7 +33,9 @@ export function AIStartGuidance({ homeSummary, renderUpcomingAction }: { homeSum
   const showAll = (key: string) => searchParams.get("show") === key;
   const activeGoals = state.goals.filter((goal) => goal.status === "active" && goal.visibility === "active");
   const busy = aiGoalReviewStatus === "loading" || aiGoalReviewStatus === "refreshing";
-  const selection = useMemo(() => aiGoalReview ? selectAIStartGuidance(aiGoalReview, state.goals, state.actions) : undefined, [aiGoalReview, state.actions, state.goals]);
+  const selection = useMemo(() => aiGoalReview
+    ? selectAIStartGuidance(aiGoalReview, state.goals, state.actions.filter((action) => isVisibleWorkspaceAction(state, action)))
+    : undefined, [aiGoalReview, state]);
   const entityLabels = useMemo<Array<[string, string]>>(() => [
     ...state.goals.map((goal): [string, string] => [goal.id, goal.title]),
     ...state.actions.map((action): [string, string] => [action.id, action.title])

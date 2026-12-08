@@ -128,10 +128,10 @@ export function GoalsPage() {
         const isHistory = goal.visibility !== "active";
         const cardId = navigationCardId("goal", goal.id);
         const areaName = state.areas.find((item) => item.id === goal.areaId)?.name;
-        const next = state.actions.find((action) => action.goalId === goal.id && action.isNext && ["ready", "in_progress"].includes(action.status));
-        const blocked = state.actions.some((action) => action.goalId === goal.id && action.status === "blocked");
+        const next = state.actions.find((action) => action.goalId === goal.id && !action.archivedAt && !action.trashedAt && action.isNext && ["ready", "in_progress"].includes(action.status));
+        const blocked = state.actions.some((action) => action.goalId === goal.id && !action.archivedAt && !action.trashedAt && action.status === "blocked");
         const localToday = new Intl.DateTimeFormat("en-CA", { timeZone: state.workspaceTimezone }).format(new Date());
-        const overdueCount = state.actions.filter((action) => action.goalId === goal.id && action.scheduledFor && action.scheduledFor < localToday && !["completed", "cancelled", "skipped"].includes(action.status)).length;
+        const overdueCount = state.actions.filter((action) => action.goalId === goal.id && !action.archivedAt && !action.trashedAt && action.scheduledFor && action.scheduledFor < localToday && !["completed", "cancelled", "skipped"].includes(action.status)).length;
         const missingNext = !next && type === "task" && goal.status === "active";
         const hasSignals = blocked || overdueCount > 0 || missingNext;
         const card = <>

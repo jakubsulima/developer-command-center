@@ -147,7 +147,7 @@ export function materializeRecurringActions(state: AppState, today: string): App
 }
 
 export function todayActionSections(state: AppState, today: string) {
-  const active = state.actions.filter((action) => !["completed", "skipped", "cancelled"].includes(action.status));
+  const active = state.actions.filter((action) => !action.archivedAt && !action.trashedAt && !["completed", "skipped", "cancelled"].includes(action.status));
   return {
     overdue: active.filter((action) => Boolean(action.scheduledFor && action.scheduledFor < today)),
     today: active.filter((action) => action.scheduledFor === today || (!action.scheduledFor && action.pinnedToToday)),

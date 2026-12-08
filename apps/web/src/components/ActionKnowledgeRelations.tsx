@@ -1,6 +1,7 @@
 import { t } from "../i18n/language";
 import { requestAppQuickAdd } from "./appQuickAddRequest";
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link2, Plus, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useStore } from "../app/useStore";
@@ -27,14 +28,22 @@ function allowedMeanings(kind: KnowledgeKind): KnowledgeRelationMeaning[] {
 }
 
 export function ActionKnowledgeRelations({ action, navigation, variant = "compact", onAddResult }: { action: GoalAction; navigation?: { breadcrumbs: NavigationBreadcrumb[]; returnTo: string; returnLabel: string }; variant?: "compact" | "detail"; onAddResult?: () => void }) {
-  const { state, linkKnowledge, unlinkKnowledge } = useStore();
+  const { mode, state, linkKnowledge, unlinkKnowledge } = useStore();
   const mutation = useKeyedMutation();
+  const readOnly = Boolean(action.archivedAt || action.archivedContext);
   const location = useLocation();
   const [selectedId, setSelectedId] = useState("");
   const [expandedGroups, setExpandedGroups] = useState<Partial<Record<KnowledgeRelationMeaning, boolean>>>({});
   const [meaning, setMeaning] = useState<KnowledgeRelationMeaning>("reference");
   const openCreate = () => requestAppQuickAdd({ mode: "library", libraryKind: "resource", actionId: action.id, areaId: action.areaId, goalId: action.goalId, draftKey: `action-${action.id}-knowledge` });
   const links = state.knowledgeLinks.filter((link) => link.actionId === action.id);
+  const missingIds = readOnly ? [...new Set(links.map((link) => link.knowledgeItemId)
+    .filter((id) => !state.knowledge.some((item) => item.id === id)))].sort() : [];
+  const relatedKnowledge = useQuery({
+    queryKey: ["knowledge-related", mode, state.workspaceId, action.id, missingIds],
+    enabled: mode === "supabase" && Boolean(state.workspaceId && missingIds.length),
+    queryFn: async () => (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository().loadKnowledgeItems(missingIds)
+  });
   const restoreCardId = location.state && typeof location.state === "object" && "navigationRestore" in location.state && typeof location.state.navigationRestore === "object" && location.state.navigationRestore && "sourceCardId" in location.state.navigationRestore && typeof location.state.navigationRestore.sourceCardId === "string" ? location.state.navigationRestore.sourceCardId : undefined;
   const [expanded, setExpanded] = useState(() => variant === "detail" || Boolean(restoreCardId && links.some((link) => navigationCardId("knowledge", link.knowledgeItemId) === restoreCardId)));
   const available = state.knowledge.filter((item) => !item.archivedAt && !item.trashedAt && !links.some((link) => link.knowledgeItemId === item.id));
@@ -44,7 +53,11 @@ export function ActionKnowledgeRelations({ action, navigation, variant = "compac
   const connect = () => mutation.run(`action-relations:${action.id}`, async () => { if (!selectedId) return; await linkKnowledge(selectedId, { actionId: action.id }, meaning); setSelectedId(""); });
 
 
-  const renderLink = (link: typeof links[number]) => { const item = state.knowledge.find((candidate) => candidate.id === link.knowledgeItemId); return <span className="action-relation-chip" key={link.id} data-navigation-card-id={item ? navigationCardId("knowledge", item.id) : undefined} tabIndex={item ? -1 : undefined}>{item ? navigation ? <NavigationLink to={routeForEntity({ type: "knowledge", id: item.id })} breadcrumbs={navigation.breadcrumbs} returnTo={navigation.returnTo} returnLabel={navigation.returnLabel} sourceCardId={navigationCardId("knowledge", item.id)}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></NavigationLink> : <Link to={routeForEntity({ type: "knowledge", id: item.id })}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></Link> : <span>{t("Niedostępna Wiedza")}</span>}<Button variant="ghost" aria-label={t("Odłącz {0} od Działania", item?.title ?? t("Wiedzę"))} onClick={() => void mutation.run(`action-relations:${action.id}`, () => unlinkKnowledge(link.id))}><X /></Button></span>; };
+  const renderLink = (link: typeof links[number]) => {
+    const item = state.knowledge.find((candidate) => candidate.id === link.knowledgeItemId)
+      ?? relatedKnowledge.data?.find((candidate) => candidate.id === link.knowledgeItemId);
+    return <span className="action-relation-chip" key={link.id} data-navigation-card-id={item ? navigationCardId("knowledge", item.id) : undefined} tabIndex={item ? -1 : undefined}>{item ? navigation ? <NavigationLink to={routeForEntity({ type: "knowledge", id: item.id })} breadcrumbs={navigation.breadcrumbs} returnTo={navigation.returnTo} returnLabel={navigation.returnLabel} sourceCardId={navigationCardId("knowledge", item.id)}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></NavigationLink> : <Link to={routeForEntity({ type: "knowledge", id: item.id })}><KnowledgeKindBadge kind={item.type} compact /><span>{item.title}</span></Link> : <span>{t("Niedostępna Wiedza")}</span>}{!readOnly ? <Button variant="ghost" aria-label={t("Odłącz {0} od Działania", item?.title ?? t("Wiedzę"))} onClick={() => void mutation.run(`action-relations:${action.id}`, () => unlinkKnowledge(link.id))}><X /></Button> : null}</span>;
+  };
   const renderGroup = (group: typeof groups[number]) => {
     const groupLinks = links.filter((link) => link.meaning === group.meaning);
     const showAll = expandedGroups[group.meaning] ?? groupLinks.some((link) => navigationCardId("knowledge", link.knowledgeItemId) === restoreCardId);
@@ -58,14 +71,14 @@ export function ActionKnowledgeRelations({ action, navigation, variant = "compac
   };
   if (variant === "detail") return <section className="action-relations-detail" aria-labelledby={`action-relations-${action.id}`}>
     <h2 id={`action-relations-${action.id}`} aria-label={t("Wiedza Działania")}>{t("Wiedza")}</h2>
-    <div className="action-knowledge-tools">
+    {!readOnly ? <div className="action-knowledge-tools">
       {onAddResult ? <Button variant="ghost" onClick={onAddResult}><Plus aria-hidden="true" />{t("Dodaj rezultat")}</Button> : null}
       <details className="detail-connect-disclosure">
         <summary><Link2 aria-hidden="true" />{t("Połącz wiedzę")}</summary>
         <div className="action-relation-connect action-relation-connect-detail"><select aria-label={t("Podepnij Wiedzę do Działania: {0}", action.title)} value={selectedId} onChange={(event) => { const next = state.knowledge.find((item) => item.id === event.target.value); setSelectedId(event.target.value); setMeaning(next ? knowledgeDefaultRelationMeaning(next.type) : "reference"); }}><option value="">{t("Podepnij istniejącą Wiedzę…")}</option>{available.map((item) => <option key={item.id} value={item.id}>{knowledgeKindLabels[item.type]} · {item.title}</option>)}</select>{selectedId ? <select aria-label={t("Rola relacji Wiedzy")} value={meaning} onChange={(event) => setMeaning(event.target.value as KnowledgeRelationMeaning)}>{roleOptions.map((option) => <option key={option} value={option}>{knowledgeRelationMeaningLabels[option]}</option>)}</select> : null}<Button disabled={!selectedId} loading={mutation.isBusy(`action-relations:${action.id}`)} onClick={() => void connect()}>{t("Połącz")}</Button></div>
         <Button variant="ghost" onClick={openCreate}><Plus aria-hidden="true" />{t("Dodaj materiał")}</Button>
       </details>
-    </div>
+    </div> : null}
     {mutation.error(`action-relations:${action.id}`) ? <p className="inline-mutation-error" role="alert">{mutation.error(`action-relations:${action.id}`)} <button type="button" onClick={() => void mutation.retry(`action-relations:${action.id}`)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
     {groups.filter((group) => links.some((link) => link.meaning === group.meaning)).map(renderGroup)}
   </section>;

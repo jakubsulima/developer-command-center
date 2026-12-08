@@ -1,5 +1,7 @@
 import type { InboxStatus } from "./types";
 
+export const actionArchivePath = "/actions?view=archived";
+
 export type EntityRoute =
   | { type: "goal"; id: string }
   | { type: "action"; id: string }

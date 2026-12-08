@@ -4448,13 +4448,11 @@ body { font-size: 15px; line-height: 1.5; }
 }
 
 /* Compact supporting tools keep the primary daily flow visible. */
-.saved-action-views, .knowledge-suggestions, .knowledge-reading-progress { margin: 16px 0; padding: 16px; border: 1px solid var(--border, #293347); border-radius: var(--radius-panel); }
-.saved-action-views summary, .knowledge-reading-progress summary, .ai-context-body summary { cursor: pointer; padding: 8px 0; }
-.saved-action-view { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.saved-action-view small { flex: 1 1 100%; }
+.knowledge-suggestions, .knowledge-reading-progress { margin: 16px 0; padding: 16px; border: 1px solid var(--border, #293347); border-radius: var(--radius-panel); }
+.knowledge-reading-progress summary, .ai-context-body summary { cursor: pointer; padding: 8px 0; }
 .knowledge-suggestions > strong { display: block; margin-bottom: 8px; }
 .knowledge-reading-progress form { max-width: 36rem; }
-.knowledge-reading-progress input, .saved-action-views input { width: 100%; }
+.knowledge-reading-progress input { width: 100%; }
 .ai-context-modal { width: min(820px, calc(100vw - 24px)); }
 .ai-context-body { overflow-y: auto; padding: 0 24px 24px; min-height: 0; }
 .ai-context-body input:not([type=checkbox]), .ai-context-body textarea, .ai-context-body select { width: 100%; }
@@ -4469,7 +4467,7 @@ body { font-size: 15px; line-height: 1.5; }
 .ai-context-preview { font-family: monospace; font-size: .8rem; white-space: pre-wrap; }
 .ai-start-stale-summary > div { display: grid; gap: var(--space-2); }
 .knowledge-revisit-signal { margin: 16px 0; }
-@media (max-width: 767px) { .ai-context-body { padding: 0 16px 16px; } .saved-action-view .button { padding: 8px; } }
+@media (max-width: 767px) { .ai-context-body { padding: 0 16px 16px; } }
 
 /* Keep checkbox geometry independent of text-field and mobile form rules. */
 :root input[type="checkbox"] { appearance: none; width: 16px; height: 16px; min-width: 16px; min-height: 16px; max-height: 16px; padding: 0; margin: 0; flex: 0 0 16px; border: 1px solid var(--input); border-radius: var(--radius-detail); background: var(--background); box-shadow: none; cursor: pointer; }

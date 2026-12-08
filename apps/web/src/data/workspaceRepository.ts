@@ -96,7 +96,7 @@ export interface Page<T> {
   knowledgeGrouped?: boolean;
 }
 
-export type WorkspacePageCollection = "inbox" | "knowledge" | "goal-progress" | "completed-actions" | "actions" | "reviews" | "weekly-activity";
+export type WorkspacePageCollection = "inbox" | "knowledge" | "goal-progress" | "completed-actions" | "archived-actions" | "actions" | "reviews" | "weekly-activity";
 
 export type WeeklyActivityKind = "actions" | "knowledge" | "progress";
 

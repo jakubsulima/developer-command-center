@@ -23,8 +23,8 @@ export function ActionListRow({
   timeZone: string;
   today: string;
   routineTitle?: string;
-  onOpenStatus: () => void;
-  onToggleComplete: () => void;
+  onOpenStatus?: () => void;
+  onToggleComplete?: () => void;
   busy?: boolean;
   showUnscheduled?: boolean;
   showSchedule?: boolean;
@@ -59,7 +59,7 @@ export function ActionListRow({
       const row = event.currentTarget;
       delete row.dataset.statusHolding;
       const target = event.target;
-      if (busy || !(target instanceof Element) || target.closest("a:not(.action-list-row-title), button:not(.action-status-icon), input, textarea, select, label, summary, [contenteditable]")) return;
+      if (!onOpenStatus || busy || !(target instanceof Element) || target.closest("a:not(.action-list-row-title), button:not(.action-status-icon), input, textarea, select, label, summary, [contenteditable]")) return;
       const statusButton = row.querySelector<HTMLButtonElement>(".action-status-icon");
       const trigger = target.closest<HTMLElement>("a, button") ?? statusButton;
       const timer = window.setTimeout(() => {
@@ -89,9 +89,9 @@ export function ActionListRow({
       event.preventDefault();
       event.stopPropagation();
     }}>
-    <span className="action-list-row-status">
+    {onToggleComplete && onOpenStatus ? <span className="action-list-row-status">
       <ActionStatusToggle action={action} disabled={busy} onToggleComplete={onToggleComplete} onOpenStatus={onOpenStatus} />
-    </span>
+    </span> : null}
     <div className="action-list-row-copy">
       <NavigationLink className="action-list-row-title" to={`/actions/${encodeURIComponent(action.id)}`} {...navigation} sourceCardId={cardId} aria-label={linkLabel} onClick={onTitleClick}>
         <strong>{action.title}</strong>
@@ -100,7 +100,7 @@ export function ActionListRow({
       {context ? <small className="action-list-row-context">
         {context.to ? <NavigationLink to={context.to} {...navigation} sourceCardId={cardId}>{context.label}</NavigationLink> : context.label}
       </small> : null}
-      <ActionSignals action={action} timeZone={timeZone} today={today} routineTitle={routineTitle} showStatus={false} showUnscheduled={showUnscheduled} showSchedule={showSchedule} showPriority={showPriority} />
+      <ActionSignals action={action} timeZone={timeZone} today={today} routineTitle={routineTitle} showStatus={!onOpenStatus} showUnscheduled={showUnscheduled} showSchedule={showSchedule} showPriority={showPriority} />
       {description ? <small className="action-list-row-description">{description}</small> : null}
       {children}
     </div>

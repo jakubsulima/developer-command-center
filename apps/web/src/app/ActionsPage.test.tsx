@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
@@ -9,6 +9,7 @@ import { demoState } from "../data/demo";
 import { emptyState } from "../data/empty";
 import { createLocalWorkspaceRepository } from "../data/localWorkspaceRepository";
 import { localDateForTimeZone } from "../domain/activity";
+import type { SetActionVisibilityInput } from "../domain/types";
 import { App } from "./App";
 import { StoreProvider } from "./store";
 import { StoreContext, type AppStore } from "./store-context";
@@ -47,6 +48,133 @@ function enableDesktopPreview() {
 }
 
 describe("lista wszystkich Działań", () => {
+  it("archiwizuje z klawiatury, stronicuje po odświeżeniu i przywraca ze szczegółów", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    const action = {
+      id: "archive-this", title: "Działanie do odłożenia", detail: "Zachowany opis", version: 1, status: "ready" as const,
+      priority: "high" as const, position: 0, isNext: false, pinnedToToday: true, scheduledFor: "2020-06-11",
+      checklist: [{ id: "kept", title: "Zachowany krok", completed: true }]
+    };
+    state.actions = [action, { ...action, id: "active-neighbor", title: "Bieżący sąsiad", priority: "normal" },
+      ...Array.from({ length: 31 }, (_, index) => ({
+        ...action, id: `older-${String(index).padStart(2, "0")}`, title: `Starsze Działanie ${index}`, archivedAt: "2020-01-01T10:00:00Z"
+      }))];
+    state.knowledge = [{ id: "archive-material", title: "Powiązany materiał", type: "resource", detail: "" }];
+    state.knowledgeLinks = [{ id: "archive-material-link", knowledgeItemId: "archive-material", actionId: action.id, meaning: "material", createdAt: "2020-06-11T12:00:00Z" }];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const list = renderApp();
+    const menu = await screen.findByRole("button", { name: "Opcje działania: Działanie do odłożenia" });
+    menu.focus();
+    await user.keyboard("{Enter}");
+    const archive = screen.getByRole("menuitem", { name: "Archiwizuj" });
+    archive.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("Zarchiwizowano Działanie.");
+    expect(screen.queryByRole("link", { name: action.title })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bieżący sąsiad" }).closest("section")).toHaveFocus();
+    await user.click(screen.getByRole("link", { name: "Archiwum" }));
+    expect(await screen.findByRole("heading", { name: "Archiwum Działań" })).toBeVisible();
+    expect(screen.getByTestId("location-address")).toHaveTextContent("/actions?view=archived");
+    list.unmount();
+
+    const archiveView = renderApp("/actions?view=archived");
+    expect(await screen.findByRole("link", { name: action.title })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Starsze Działanie 0" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pokaż więcej" }));
+    const last = await screen.findByRole("link", { name: "Starsze Działanie 0" });
+    await user.click(within(last.closest("li")!).getByRole("button", { name: "Przywróć: Starsze Działanie 0" }));
+    await screen.findByText("Przywrócono Działanie.");
+    expect(screen.queryByRole("link", { name: "Starsze Działanie 0" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: action.title }));
+    expect(await screen.findByRole("heading", { name: action.title })).toBeVisible();
+    archiveView.unmount();
+
+    renderApp("/actions/archive-this");
+    expect(await screen.findByText("W Archiwum")).toBeVisible();
+    expect(screen.getByText("Zachowany opis")).toBeVisible();
+    expect(screen.getByText("Wysoki priorytet")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Powiązany materiał/ })).toHaveAttribute("href", "/knowledge/archive-material");
+    expect(screen.queryByRole("button", { name: /Odłącz Powiązany materiał/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Zachowany krok" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Edytuj" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Przywróć" }));
+    await screen.findByText("Przywrócono Działanie.");
+    expect(screen.getByText(/Termin przed przywróceniem/)).toBeVisible();
+    expect(screen.queryByText("W Archiwum")).not.toBeInTheDocument();
+    const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
+    const restored = await repository.loadAction(action.id);
+    expect(restored).toMatchObject({ status: "ready", priority: "high", pinnedToToday: false, version: 3, previousScheduledFor: action.scheduledFor });
+    expect(restored?.archivedAt).toBeUndefined();
+    expect(restored?.scheduledFor).toBeUndefined();
+  });
+
+  it.each(["grupy", "Projektu"])("zachowuje ukończone Działanie w historii %s po archiwizacji", async (context) => {
+    vi.stubGlobal("innerWidth", 390);
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    const project = { ...demoState.areas[0]!, id: "archive-history-project", visibility: "active" as const };
+    const group = { ...demoState.goals[0]!, id: "archive-history-group", areaId: project.id, visibility: "active" as const };
+    const action = {
+      id: "archive-history-action", title: "Działanie w historii", detail: "", version: 1, status: "completed" as const,
+      goalId: group.id, areaId: project.id, completedAt: new Date().toISOString(),
+      position: 0, isNext: false, pinnedToToday: false, checklist: []
+    };
+    state.areas = [project];
+    state.goals = [group];
+    state.actions = [action];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const app = renderApp(context === "grupy" ? `/goals/${group.id}` : `/projects/${project.id}?view=actions&actions=history`);
+    if (context === "grupy") await user.click(await screen.findByText("Historia Działań"));
+    const linkName = context === "grupy" ? action.title : `Otwórz Działanie: ${action.title}`;
+    expect(await screen.findByRole("link", { name: linkName })).toBeVisible();
+
+    await act(async () => {
+      await app.store().setActionVisibility({ actionId: action.id, expectedVersion: 1, visibility: "archived", commandId: crypto.randomUUID() });
+    });
+
+    const row = screen.getByRole("link", { name: linkName }).closest<HTMLElement>("[data-action-id]")!;
+    expect(row).toBeVisible();
+    expect(row.querySelector(".action-list-row-status")).toBeNull();
+    expect(within(row).queryByRole("button", { name: /Edytuj|Więcej opcji/i })).not.toBeInTheDocument();
+  });
+
+  it.each(["konflikt wersji", "utrata odpowiedzi"])("ponawia archiwizację po błędzie: %s", async (failure) => {
+    const conflict = failure === "konflikt wersji";
+    const state = structuredClone(emptyState);
+    const action = {
+      id: "archive-retry-action", title: "Działanie do ponowienia", detail: "", version: 1, status: "ready" as const,
+      position: 0, isNext: false, pinnedToToday: false, checklist: []
+    };
+    state.actions = [action];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const attempts: SetActionVisibilityInput[] = [];
+    const app = renderApp(`/actions/${action.id}`, false, (store) => ({
+      ...store,
+      async setActionVisibility(input) {
+        attempts.push(input);
+        if (attempts.length === 1) {
+          if (conflict) await store.updateAction(action.id, { detail: "Równoległa edycja" });
+          else {
+            await store.setActionVisibility(input);
+            throw new Error("Nie odebrano odpowiedzi.");
+          }
+        }
+        return store.setActionVisibility(input);
+      }
+    }));
+
+    fireEvent.click(await screen.findByLabelText("Więcej opcji Działania"));
+    fireEvent.click(screen.getByText("Archiwizuj", { selector: "button" }));
+    fireEvent.click(await screen.findByText("Spróbuj ponownie", { selector: ".inline-mutation-error button" }));
+
+    await screen.findByText("Zarchiwizowano Działanie.");
+    expect(attempts.map(({ expectedVersion }) => expectedVersion)).toEqual(conflict ? [1, 2] : [1, 1]);
+    expect(new Set(attempts.map(({ commandId }) => commandId)).size).toBe(conflict ? 2 : 1);
+    expect(app.store().state.actions[0]).toMatchObject({ archivedAt: expect.any(String), version: conflict ? 3 : 2 });
+  });
+
   it("ustawia priorytet z dalszej strony, zachowuje go po odświeżeniu i przywraca Normalny w szczegółach", async () => {
     vi.stubGlobal("innerWidth", 390);
     const user = userEvent.setup();
@@ -115,44 +243,47 @@ describe("lista wszystkich Działań", () => {
     ]);
   });
 
-  it("zamyka Moje widoki po wyborze filtra i przy otwarciu zapisu oraz przywraca fokus po zamknięciu", async () => {
+  it("otwiera Moje widoki ikoną filtrów i obsługuje wybór oraz zapis w tym samym oknie", async () => {
     vi.stubGlobal("innerWidth", 390);
     const user = userEvent.setup();
     const state = structuredClone(demoState);
     const createdAt = "2026-08-01T08:00:00.000Z";
     state.savedActionViews = [{ id: "overdue-view", name: "Moje zaległe", filters: { view: "open", schedule: "overdue" }, filterVersion: 1, position: 0, version: 1, createdAt, updatedAt: createdAt }];
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
-    renderApp();
-    const picker = await screen.findByText(/^Moje widoki/);
-    const details = picker.closest("details");
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Zaległe" }));
-    expect(details).not.toHaveAttribute("open");
+    const app = renderApp();
+    const filter = await screen.findByRole("button", { name: "Filtry Działań" });
+    expect(filter).toHaveTextContent(/^$/);
+    expect(filter.parentElement).toBe(screen.getByRole("group", { name: "Szybkie widoki Działań" }).parentElement);
+    expect(screen.queryByRole("region", { name: "Moje widoki" })).not.toBeInTheDocument();
 
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Moje zaległe" }));
-    expect(details).not.toHaveAttribute("open");
-    expect(picker).toHaveFocus();
+    await user.click(filter);
+    const dialogName = { name: "Filtry Działań" };
+    const savedViews = () => within(screen.getByRole("dialog", dialogName)).getByRole("region", { name: "Moje widoki" });
+    await user.click(within(savedViews()).getByRole("button", { name: "Moje zaległe" }));
+    expect(screen.queryByRole("dialog", dialogName)).not.toBeInTheDocument();
+    expect(filter).toHaveFocus();
+    expect(screen.getByTestId("location-address")).toHaveTextContent(/schedule=overdue/);
 
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Zapisz obecny widok" }));
-    expect(details).not.toHaveAttribute("open");
-    const dialog = screen.getByRole("dialog", { name: "Zapisz widok Działań" });
-    await waitFor(() => expect(dialog).toHaveFocus());
+    await user.click(filter);
+    const save = within(savedViews()).getByRole("button", { name: "Zapisz obecny widok" });
+    await user.click(save);
+    const editor = () => within(savedViews()).getByRole("form", { name: "Zapisz widok Działań" });
+    expect(within(editor()).getByLabelText("Nazwa widoku")).toHaveFocus();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(picker).toHaveFocus());
-    expect(details).not.toHaveAttribute("open");
+    await waitFor(() => expect(save).toHaveFocus());
 
-    await user.click(picker);
-    await user.click(screen.getByRole("button", { name: "Zapisz obecny widok" }));
-    await user.type(screen.getByLabelText("Nazwa widoku"), "Drugi widok");
-    await user.click(within(screen.getByRole("dialog", { name: "Zapisz widok Działań" })).getByRole("button", { name: "Zapisz" }));
-    await waitFor(() => expect(picker).toHaveFocus());
-    expect(details).not.toHaveAttribute("open");
+    await user.selectOptions(within(screen.getByRole("dialog", dialogName)).getByRole("combobox", { name: "Status Działań" }), "ready");
+    await user.click(save);
+    await user.type(within(editor()).getByLabelText("Nazwa widoku"), "Drugi widok");
+    await user.click(within(editor()).getByRole("button", { name: "Zapisz" }));
+    await waitFor(() => expect(save).toHaveFocus());
+    expect(app.store().state.savedActionViews).toContainEqual(expect.objectContaining({
+      name: "Drugi widok", filters: expect.objectContaining({ view: "ready", schedule: "overdue" })
+    }));
 
-    const selection = screen.getByRole("button", { name: "Zaznacz działania" });
-    await user.click(selection);
-    expect(selection).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(savedViews()).getByRole("button", { name: "Drugi widok" }));
+    expect(filter).toHaveFocus();
+    expect(screen.getByTestId("location-address")).toHaveTextContent(/view=ready/);
   });
 
   it("pokazuje zapisane Działanie od razu, zachowując wcześniej widoczny wiersz", async () => {

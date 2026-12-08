@@ -861,7 +861,9 @@ describe("regresje nowego modelu grup działań", () => {
     const nextAction = { ...base, id: "next-planner-action", title: "Krok następnego tygodnia", scheduledFor: next.startDate };
     const undated = { ...base, id: "undated-planner-action", title: "Dodatkowy krok bez terminu", scheduledFor: undefined };
     const closed = { ...base, id: "closed-planner-action", title: "Zamknięty krok tygodnia", status: "cancelled" as const, scheduledFor: current.startDate };
-    state.actions.push(action, nextAction, undated, closed);
+    const archived = { ...base, id: "archived-planner-action", title: "Archiwalny krok tygodnia", archivedAt: now.toISOString(), scheduledFor: current.startDate };
+    const archivedDone = { ...archived, id: "archived-completed-plan-action", title: "Wykonany krok w Archiwum", status: "completed" as const, completedAt: now.toISOString() };
+    state.actions.push(action, nextAction, undated, closed, archived, archivedDone);
     const originalReview: ReviewRecord = {
       id: "current-planner-baseline", type: "weekly", templateVersion: 3, answers: {}, summary: "Poprzedni tydzień",
       completedAt: now.toISOString(), workspaceTimezone: state.workspaceTimezone, revision: 1,
@@ -870,7 +872,7 @@ describe("regresje nowego modelu grup działań", () => {
         period: { startDate: "2026-01-05", endDateExclusive: current.startDate, timeZone: state.workspaceTimezone },
         metrics: { completedActions: 0, knowledgeAdded: 0, progressUpdates: 0 },
         summary: "Poprzedni tydzień", note: "",
-        plan: { startDate: current.startDate, endDateExclusive: current.endDateExclusive, selectedGoals: [], includeStandalone: false, actions: [action] }
+        plan: { startDate: current.startDate, endDateExclusive: current.endDateExclusive, selectedGoals: [], includeStandalone: false, actions: [action, archived, { ...archivedDone, status: "ready" }] }
       }
     };
     state.reviews = [originalReview];
@@ -881,6 +883,7 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(screen.getByRole("button", { name: "Ten tydzień" }));
     expect(screen.queryByRole("button", { name: "Zapisz terminy" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: `Dzień dla Działania: ${closed.title}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: `Dzień dla Działania: ${archived.title}` })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: `Dzień dla Działania: ${undated.title}` })).not.toBeInTheDocument();
     const currentDay = screen.getByRole("combobox", { name: `Dzień dla Działania: ${action.title}` });
     expect(within(currentDay).getAllByRole("option").map((option) => (option as HTMLOptionElement).value)).toEqual(["keep", ...current.dates, "none"]);
@@ -898,8 +901,8 @@ describe("regresje nowego modelu grup działań", () => {
     expect(within(currentAgenda).getByRole("link", { name: action.title })).toBeInTheDocument();
     expect(within(currentAgenda).getByRole("link", { name: undated.title })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Tydzień" }));
-    expect(await screen.findByText("0 z 1")).toBeInTheDocument();
-    await user.click(screen.getByText("Nierozstrzygnięte kroki (1)"));
+    expect(await screen.findByText("1 z 3")).toBeInTheDocument();
+    await user.click(screen.getByText("Nierozstrzygnięte kroki (2)"));
     expect(screen.getByText(`termin zmieniono na ${current.endDate}`)).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Zaplanuj kolejny tydzień" }));
     expect(screen.getByRole("button", { name: "Następny" })).toHaveAttribute("aria-pressed", "true");

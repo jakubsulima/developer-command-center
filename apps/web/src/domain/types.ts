@@ -130,6 +130,10 @@ export interface GoalAction {
   isNext: boolean;
   pinnedToToday: boolean;
   scheduledFor?: string;
+  archivedAt?: string;
+  trashedAt?: string;
+  archivedContext?: boolean;
+  previousScheduledFor?: string;
   completedAt?: string;
   skippedAt?: string;
   cancelledAt?: string;
@@ -430,6 +434,7 @@ export interface FocusState {
 }
 
 export interface AppState {
+  actionVisibilityEvents?: ActionVisibilityEvent[];
   savedActionViews?: import("./savedActionViews").SavedActionView[];
   workspaceId?: string;
   workspaceTimezone: string;
@@ -467,4 +472,16 @@ export interface AppState {
     knowledgeAdded: number;
     progressUpdates: number;
   };
+}
+
+export interface SetActionVisibilityInput {
+  actionId: string;
+  expectedVersion: number;
+  visibility: "active" | "archived";
+  commandId: string;
+}
+
+export interface ActionVisibilityEvent extends SetActionVisibilityInput {
+  changedAt: string;
+  scheduledFor?: string;
 }

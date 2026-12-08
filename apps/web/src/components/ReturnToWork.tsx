@@ -5,6 +5,8 @@ import { History } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { useStore } from "../app/useStore";
+import { isVisibleWorkspaceAction } from "../domain/activity";
+import { isOpenAction } from "../domain/weeklyReview";
 
 type Recent = { path: string; title: string };
 function readRecent(key: string): Recent | undefined {
@@ -18,7 +20,7 @@ export function RecentWorkTracker() {
   const { state, mode } = useStore();
   const { user } = useAuth();
   const id = pathname.split("/")[2];
-  const entity = pathname.startsWith("/projects/") ? state.areas.find((item) => item.id === id && item.visibility === "active") : pathname.startsWith("/actions/") ? state.actions.find((item) => item.id === id && !["completed", "cancelled", "skipped"].includes(item.status)) : pathname.startsWith("/knowledge/") ? state.knowledge.find((item) => item.id === id && !item.archivedAt && !item.trashedAt) : undefined;
+  const entity = pathname.startsWith("/projects/") ? state.areas.find((item) => item.id === id && item.visibility === "active") : pathname.startsWith("/actions/") ? state.actions.find((item) => item.id === id && isOpenAction(item) && isVisibleWorkspaceAction(state, item)) : pathname.startsWith("/knowledge/") ? state.knowledge.find((item) => item.id === id && !item.archivedAt && !item.trashedAt) : undefined;
   const title = entity ? "name" in entity ? entity.name : entity.title : undefined;
   useEffect(() => {
     if (!title || !user || (!state.workspaceId && mode !== "demo")) return;
@@ -41,14 +43,14 @@ export function ReturnToWork() {
         return state.areas.find((item) => item.id === id && item.visibility === "active")?.name;
       }
       if (value.path.startsWith("/actions/")) {
-        const item = mode === "demo" ? state.actions.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadAction(id);
-        return item && !["completed", "cancelled", "skipped"].includes(item.status) ? item.title : undefined;
+        const item = mode === "demo" ? state.actions.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadAction(id, state.workspaceId);
+        return item && isOpenAction(item) && isVisibleWorkspaceAction(state, item) ? item.title : undefined;
       }
       const item = mode === "demo" ? state.knowledge.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadKnowledgeItem(id);
       return item && !item.archivedAt && !item.trashedAt ? item.title : undefined;
     };
     void check().then((title) => { if (active && title) setRecent({ path: value.path, title }); }).catch(() => undefined);
     return () => { active = false; };
-  }, [mode, state.actions, state.areas, state.knowledge, state.workspaceId, user?.id]);
+  }, [mode, state, user?.id]);
   return recent ? <Link className="return-to-work" to={recent.path}><History aria-hidden="true" /><span><small>{t("Wróć do pracy")}</small><strong>{recent.title}</strong></span></Link> : null;
 }

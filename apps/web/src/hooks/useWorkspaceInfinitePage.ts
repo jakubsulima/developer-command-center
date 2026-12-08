@@ -14,6 +14,7 @@ const defaultPageSize: Record<WorkspacePageCollection, number> = {
   knowledge: 50,
   "goal-progress": 25,
   "completed-actions": 50,
+  "archived-actions": 30,
   "weekly-activity": 25,
   actions: 30,
   reviews: 20
@@ -43,7 +44,7 @@ function localWeeklyActivityRevision(state: AppState) {
   const cached = localWeeklyActivityRevisions.get(state);
   if (cached) return cached;
   const revision = JSON.stringify([
-    state.actions.map((item) => [item.id, item.status, item.completedAt, item.scheduledFor, item.goalId, item.areaId]),
+    state.actions.map((item) => [item.id, item.status, item.trashedAt, item.completedAt, item.scheduledFor, item.goalId, item.areaId]),
     state.progressEntries.map((item) => [item.id, item.createdAt, item.goalId, item.content]),
     state.knowledge.map((item) => [item.id, item.createdAt, item.archivedAt, item.trashedAt]),
     state.areas.map((item) => [item.id, item.visibility]),
@@ -78,7 +79,7 @@ export function useWorkspaceInfinitePage<T extends WorkspacePageItem>(collection
         const items = state.inbox.filter((item) => !options.inboxStatus || item.status === options.inboxStatus);
         return { ...pageByCursor(items, pageSize, pageParam, (item) => item.createdAt, "desc"), totalCount: items.length };
       }
-      if (mode === "demo" && collection === "actions") return pageLocalActions(state, query);
+      if (mode === "demo" && (collection === "actions" || collection === "archived-actions")) return pageLocalActions(state, query);
       if (mode === "demo" && collection === "weekly-activity") {
         return pageLocalWeeklyActivity(state, query);
       }

@@ -3,10 +3,10 @@ import { useAuth } from "../auth/useAuth";
 import { ActionFilterControl } from "../components/ActionFilterControl";
 import { SavedActionViews } from "../components/SavedActionViews";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
-import { CalendarDays, Check, Filter, ListTodo, Pin, PinOff, RefreshCw, SkipForward, X } from "lucide-react";
+import { Archive, CalendarDays, Check, Filter, ListTodo, Pin, PinOff, RefreshCw, SkipForward, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
@@ -21,6 +21,7 @@ import { useActionFeedback } from "../components/action-feedback-context";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import { Badge, Button, EmptyState, ListSkeleton, Panel } from "../components/ui";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
+import { useActionVisibility } from "../hooks/useActionVisibility";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { actionListSortDirection, actionListSortValue, actionListViewLabels, actionScheduleSection, actionScheduleSections, matchesActionListFilter, type ActionListFilter, type ActionListView } from "../domain/actionsList";
 import { actionStatusLabels, formatCount } from "../domain/labels";
@@ -34,6 +35,8 @@ import { createSupabaseWorkspaceRepository } from "../data/supabaseWorkspaceRepo
 import { describeActionOccurrence, resolveCompactRoutineTitle } from "../domain/actionPresentation";
 import { ActionPreview } from "../components/ActionPreview";
 import { savedActionFilters, savedActionParams } from "../domain/savedActionViews";
+import { ActionArchivePage } from "./ActionArchivePage";
+import { actionArchivePath } from "../domain/routes";
 import "./actions-workspace.css";
 
 const actionStatusViews = ["open", "ready", "in_progress", "testing", "waiting", "blocked", "completed", "cancelled", "skipped"] as const satisfies readonly ActionListView[];
@@ -129,6 +132,11 @@ function groupOpenActions(items: GoalAction[], view: ActionListView, today: stri
 }
 
 export function ActionsPage() {
+  const [params] = useSearchParams();
+  return params.get("view") === "archived" ? <ActionArchivePage /> : <ActiveActionsPage />;
+}
+
+function ActiveActionsPage() {
   const desktop = useDesktopLayout();
   const { user } = useAuth();
   const { state, mode, loading, updateAction, setActionStatus, undoActionCompletion } = useStore();
@@ -155,6 +163,7 @@ export function ActionsPage() {
   const queryClient = useQueryClient();
   const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const mutation = useKeyedMutation();
+  const visibility = useActionVisibility();
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
   const [focusRequest, setFocusRequest] = useState<{ actionId: string; reveal?: boolean }>();
@@ -242,7 +251,7 @@ export function ActionsPage() {
       return;
     }
     if (orderedItems.some((item) => item.id === pending.actionId)) {
-      if (!mutation.isBusy(pending.mutationKey)) focusAfterMutation.current = undefined;
+      if (!mutation.isBusy(pending.mutationKey) && !visibility.isBusy(pending.mutationKey)) focusAfterMutation.current = undefined;
       return;
     }
     focusAfterMutation.current = undefined;
@@ -250,7 +259,7 @@ export function ActionsPage() {
     const neighbor = pending.neighborIds.map((id) => rowRefs.current.get(id)).find(Boolean);
     const target = neighbor ?? document.querySelector<HTMLElement>("[data-actions-empty]");
     target?.focus({ preventScroll: true });
-  }, [mutation, orderedItems, selectionScope, statusTarget]);
+  }, [mutation, orderedItems, selectionScope, statusTarget, visibility]);
 
   useEffect(() => {
     const row = focusRequest && rowRefs.current.get(focusRequest.actionId);
@@ -437,7 +446,9 @@ export function ActionsPage() {
 
   return (
     <AppShell addAction={{ label: t("Dodaj Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj nowe Działanie"), quickAdd: { mode: "action", pinnedToToday: false, draftKey: "actions-list" } }}>
-      <PageHeading title={t("Działania")} className="actions-page-heading" />
+      <PageHeading title={t("Działania")} className="actions-page-heading" action={
+        <Link className="button button-ghost" to={actionArchivePath}><Archive aria-hidden="true" />{t("Archiwum")}</Link>
+      } />
       <section className="actions-toolbar" aria-label={t("Filtry Działań")}>
         <div className="actions-toolbar-topline">
           <div className="actions-view-tabs" role="group" aria-label={t("Szybkie widoki Działań")}>
@@ -447,8 +458,7 @@ export function ActionsPage() {
               </button>
             ))}
           </div>
-          <SavedActionViews params={params} onApply={applyFilters} />
-          <ActionFilterControl inline label={t("Filtry")} ariaLabel={hasFilters ? t("Filtry Działań, aktywne: {0}", filterCount) : t("Filtry Działań")} active={hasFilters} count={filterCount} open={Boolean(draft)}
+          <ActionFilterControl inline ariaLabel={hasFilters ? t("Filtry Działań, aktywne: {0}", filterCount) : t("Filtry Działań")} active={hasFilters} open={Boolean(draft)}
             onOpenChange={(open) => setFilterDraft(open ? { baseQuery: query, params } : undefined)}
             footer={<>
               <Button variant="ghost" disabled={!draftSelection.count} onClick={() => updateDraft(clearFilterParams)}>{t("Wyczyść filtry")}</Button>
@@ -477,6 +487,10 @@ export function ActionsPage() {
                 <option value="">{t("Wszystkie grupy")}</option>{state.goals.filter((goal) => goal.visibility === "active").map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
               </select></label>
             </div>
+            <SavedActionViews params={draft ?? params} onApply={(next) => {
+              applyFilters(next);
+              setFilterDraft(undefined);
+            }} />
           </ActionFilterControl>
         </div>
         {hasFilters ? <div className="actions-active-filters" aria-label={t("Aktywne filtry")}><Filter />{view !== "open" ? <Badge>{actionListViewLabels[view]}</Badge> : null}{scheduleView !== "open" && scheduleView !== view ? <Badge>{actionScheduleViewLabels[scheduleView]}</Badge> : null}{projectId ? <Badge>{filterLabel(projectId, "project", state)}</Badge> : null}{goalId ? <Badge>{filterLabel(goalId, "goal", state)}</Badge> : null}<Button variant="ghost" onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button></div> : null}
@@ -512,8 +526,9 @@ export function ActionsPage() {
           const priorityKey = `action-priority:${action.id}`;
           const pinError = mutation.error(pinKey);
           const priorityError = mutation.error(priorityKey);
-          const error = priorityError ?? pinError ?? mutation.error(statusKey);
-          const busy = savingOverdue || mutation.isBusy(statusKey) || mutation.isBusy(pinKey) || mutation.isBusy(priorityKey);
+          const archiveError = visibility.error(action.id);
+          const error = archiveError ?? priorityError ?? pinError ?? mutation.error(statusKey);
+          const busy = savingOverdue || mutation.isBusy(statusKey) || mutation.isBusy(pinKey) || mutation.isBusy(priorityKey) || visibility.isBusy(action.id);
           const pinnable = (isOpenAction(action) && action.status !== "blocked") || action.pinnedToToday;
           const selectable = Boolean(activeSelection && isOpenAction(action));
           const occurrence = selectable ? describeActionOccurrence(action) : undefined;
@@ -538,7 +553,8 @@ export function ActionsPage() {
               <AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
                 items={[
                   ...(desktop ? [{ label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }] : []),
-                  ...actionPriorityMenuItems(action, (priority) => void changeActionPriority(action, priority, updateAction, mutation.run))
+                  ...actionPriorityMenuItems(action, (priority) => void changeActionPriority(action, priority, updateAction, mutation.run)),
+                  { label: t("Archiwizuj"), icon: <Archive aria-hidden="true" />, onClick: () => void visibility.change(action, "archived", () => rememberFocus(action, action.id)) }
                 ]} />
             </>}
             context={context.kind === "standalone" ? undefined : { label: compactContextLabel(context), to: context.to === "/" ? undefined : context.to }}
@@ -549,7 +565,8 @@ export function ActionsPage() {
               }
             }}>
             {error ? <span className="inline-mutation-error" role="alert">{error} <button type="button" disabled={busy} onClick={(event) => {
-              if (!priorityError && pinError) void changePin(action, event.currentTarget);
+              if (archiveError) void visibility.retry(action, () => rememberFocus(action, action.id));
+              else if (!priorityError && pinError) void changePin(action, event.currentTarget);
               else void mutation.retry(priorityError ? priorityKey : statusKey)?.();
             }}>{t("Spróbuj ponownie")}</button></span> : null}
           </ActionListRow>;

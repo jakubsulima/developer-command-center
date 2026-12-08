@@ -7,7 +7,7 @@ import { Modal } from "./Modal";
 import { useStore } from "../app/useStore";
 import { aiGoalReviewErrorCopy as errorCopy, aiGoalReviewFreshnessCopy, aiGoalStatusLabels as statusLabel, aiReviewHorizonLabels as horizonLabel, aiSignalLabel as signalLabel } from "../domain/aiStartGuidance";
 import { humanizeEntityReferences } from "../domain/humanizeAIText";
-import { formatInclusiveDateRange } from "../domain/activity";
+import { formatInclusiveDateRange, isVisibleWorkspaceAction } from "../domain/activity";
 import { Badge, Button, Panel } from "./ui";
 import { useActionFeedback } from "./action-feedback-context";
 import { AIGoalReviewConsentModal, AIGoalReviewDraftModal, type AIGoalReviewDraft } from "./AIGoalReviewShared";
@@ -30,7 +30,9 @@ export function AIGoalReview() {
   const [ratings, setRatings] = useState<Record<string, "helpful" | "not_helpful">>({});
   const [feedbackError, setFeedbackError] = useState("");
   const goalsById = useMemo(() => new Map(state.goals.map((goal) => [goal.id, goal])), [state.goals]);
-  const actionsById = useMemo(() => new Map(state.actions.map((action) => [action.id, action])), [state.actions]);
+  const actionsById = useMemo(() => new Map(state.actions
+    .filter((action) => isVisibleWorkspaceAction(state, action))
+    .map((action) => [action.id, action])), [state]);
   const entityLabels = useMemo<Array<[string, string]>>(() => [
     ...state.goals.map((goal): [string, string] => [goal.id, goal.title]),
     ...state.actions.map((action): [string, string] => [action.id, action.title]),
@@ -86,7 +88,7 @@ export function AIGoalReview() {
       if (!goal || goal.status !== "active" || goal.visibility !== "active") throw new Error(t("Grupa tej propozycji nie jest już aktywna. Odśwież analizę."));
       const planLink = draft.scheduledFor ? { label: t("Otwórz Plan tygodnia"), onClick: () => navigate("/review?tab=plan") } : undefined;
       if (draft.actionId) {
-        const action = state.actions.find((candidate) => candidate.id === draft.actionId);
+        const action = actionsById.get(draft.actionId);
         if (!action || action.version !== draft.actionVersion || action.goalId !== draft.goalId) throw new Error(t("Działanie zmieniło się od czasu otwarcia propozycji. Sprawdź je ponownie."));
         if (action.status === "blocked" || ["completed", "skipped", "cancelled"].includes(action.status)) throw new Error(t("To Działanie nie może zostać zaplanowane w obecnym stanie."));
         await updateAction(action.id, { scheduledFor: draft.scheduledFor ?? null }, action.version);

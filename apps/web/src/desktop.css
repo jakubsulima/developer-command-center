@@ -54,7 +54,6 @@
     gap: 24px;
   }
   .actions-collection { display: block; min-width: 0; }
-  .actions-toolbar-topline { grid-template-columns: minmax(0, 1fr) auto auto; }
   .actions-toolbar .actions-view-tabs { display: flex; gap: 8px; }
   .actions-toolbar .actions-view-tabs button { min-width: 100px; padding-inline: 16px; }
   .actions-list-columns {
@@ -195,7 +194,6 @@
   :root .app-shell.focus-detail .main-content { padding: var(--space-6) var(--desktop-gutter) 48px; }
   .app-shell.focus-detail .goal-overview { margin-bottom: var(--space-5); }
   .app-shell.focus-detail :is(.goal-detail-grid, .goal-detail-body, .detail-main, .detail-aside) { gap: var(--space-5); }
-  .actions-toolbar .saved-action-views { margin-left: auto; }
   .actions-collection .actions-list-columns { margin-bottom: var(--space-4); }
   .actions-collection .actions-groups { gap: var(--space-5); }
 

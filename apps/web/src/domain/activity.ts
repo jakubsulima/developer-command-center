@@ -76,8 +76,16 @@ export function belongsToVisibleWorkspaceContext(state: AppState, item: { goalId
   return (!goal || hasActiveVisibility(goal.visibility)) && (!area || hasActiveVisibility(area.visibility));
 }
 
+export const isActiveAction = (action: AppState["actions"][number]) => !action.archivedAt && !action.trashedAt;
+
 export function isVisibleWorkspaceAction(state: AppState, action: AppState["actions"][number]) {
-  return belongsToVisibleWorkspaceContext(state, action);
+  const group = state.goals.find((item) => item.id === action.goalId);
+  return isActiveAction(action) && !action.archivedContext && belongsToVisibleWorkspaceContext(state, action)
+    && belongsToVisibleWorkspaceContext(state, { areaId: group?.areaId });
+}
+
+export function isHistoricalWorkspaceAction(state: AppState, action: AppState["actions"][number]) {
+  return !action.trashedAt && belongsToVisibleWorkspaceContext(state, action);
 }
 
 export function isVisibleWorkspaceProgress(state: AppState, entry: ProgressEntry) {
@@ -93,7 +101,7 @@ export function isVisibleWorkspaceKnowledge(state: AppState, item: KnowledgeItem
 export function selectWorkspaceActivity(state: AppState, now = new Date()): WorkspaceActivityCounts {
   const { start, end, startDate, endDate } = workspaceWeekBounds(now, state.workspaceTimezone);
   return {
-    completedActions: state.actions.filter((action) => action.status === "completed" && isVisibleWorkspaceAction(state, action) && withinDateRange(action.completedAt, start, end)).length,
+    completedActions: state.actions.filter((action) => action.status === "completed" && isHistoricalWorkspaceAction(state, action) && withinDateRange(action.completedAt, start, end)).length,
     progressUpdates: state.progressEntries.filter((entry: ProgressEntry) => isVisibleWorkspaceProgress(state, entry) && withinDateRange(entry.createdAt, start, end)).length,
     knowledgeAdded: state.knowledge.filter((item: KnowledgeItem) => isVisibleWorkspaceKnowledge(state, item) && withinDateRange(item.createdAt, start, end)).length,
     periodStart: startDate,

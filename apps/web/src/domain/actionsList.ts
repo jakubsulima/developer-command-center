@@ -1,6 +1,6 @@
 import { t } from "../i18n/language";
 import type { AppState, GoalAction } from "./types";
-import { isActionInTodayProjection, localDateForTimeZone } from "./activity";
+import { isActiveAction, isActionInTodayProjection, localDateForTimeZone } from "./activity";
 import { actionStatusLabels } from "./labels";
 import { isWaitingAction } from "./blockerReview";
 
@@ -35,10 +35,15 @@ export function actionListFilterFromState(state: AppState, filter: ActionListFil
 }
 
 export function isActionVisibleInList(state: AppState, action: GoalAction) {
+  return isActiveAction(action) && hasActiveActionContext(state, action);
+}
+
+export function hasActiveActionContext(state: AppState, action: GoalAction) {
   const goal = action.goalId ? state.goals.find((candidate) => candidate.id === action.goalId) : undefined;
   const actionProject = action.areaId ? state.areas.find((candidate) => candidate.id === action.areaId) : undefined;
   const goalProject = goal?.areaId ? state.areas.find((candidate) => candidate.id === goal.areaId) : undefined;
-  return (!action.goalId || Boolean(goal && goal.visibility === "active"))
+  return !action.archivedContext
+    && (!action.goalId || Boolean(goal && goal.visibility === "active"))
     && (!action.areaId || Boolean(actionProject && actionProject.visibility === "active"))
     && (!goal?.areaId || Boolean(goalProject && goalProject.visibility === "active"));
 }
