@@ -9,7 +9,9 @@ import { normalizeHttpUrl } from "./http-url";
 import { blocksKnowledgeKindChange, validateKnowledgeTarget } from "./knowledge";
 import { validateReviewOn } from "./blockerReview";
 import { isActionPriority } from "./actionPriority";
-import type { ActionChanges } from "./types";
+import { isActiveAction } from "./activity";
+import { setActionVisibility } from "./actionArchive";
+import type { ActionChanges, SetActionVisibilityInput } from "./types";
 
 export type InboxTriageIntent =
   | { kind: "goal"; goalId: string; actionId?: string; title: string; outcome: string; firstActionTitle?: string; areaId?: string; targetDate?: string; goalKind?: GoalKind; groupType?: ActionGroupType; templateId?: string; criteria?: Array<{ id: string; title: string; completed: boolean }> }
@@ -17,7 +19,8 @@ export type InboxTriageIntent =
   | { kind: "knowledge"; knowledgeId: string; linkId?: string; projectLinkId?: string; sourceLinkId?: string; sourceBookId?: string; knowledgeKind: KnowledgeKind; title: string; detail: string; goalId?: string; projectId?: string; sourceUrl?: string; resourceFormat?: "book"; resourceAuthor?: string; readingStatus?: ReadingStatus };
 
 export type DomainCommand =
-  { type: "save_action_view"; view: SavedActionView; expectedVersion: number } | { type: "delete_action_view"; id: string; expectedVersion: number } | { type: "save_project_category"; id: string; name: string; color: string; defaultPreset?: ProjectPreset } | { type: "delete_project_category"; id: string } | {
+  | ({ type: "set_action_visibility"; changedAt: string } & SetActionVisibilityInput)
+  | { type: "save_action_view"; view: SavedActionView; expectedVersion: number } | { type: "delete_action_view"; id: string; expectedVersion: number } | { type: "save_project_category"; id: string; name: string; color: string; defaultPreset?: ProjectPreset } | { type: "delete_project_category"; id: string } | {
   type: "triage_existing_knowledge";
   inboxId: string; knowledgeId: string; goalId?: string; projectId?: string; linkId: string; changedAt: string;
 } | {
@@ -385,7 +388,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       updatedAt: command.changedAt
     };
     const actions = command.updateFutureActions ? state.actions.map((action) => {
-      const editable = action.recurringTemplateId === template.id && Boolean(action.occurrenceDate && action.occurrenceDate >= command.effectiveFrom) && !["completed", "skipped", "cancelled"].includes(action.status);
+      const editable = isActiveAction(action) && action.recurringTemplateId === template.id && Boolean(action.occurrenceDate && action.occurrenceDate >= command.effectiveFrom) && !["completed", "skipped", "cancelled"].includes(action.status);
       return editable ? {
         ...action,
         title: updated.title,
@@ -541,6 +544,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
   if (command.type === "record_action_result") {
     const action = state.actions.find((candidate) => candidate.id === command.actionId);
     if (!action) throw new Error("action_not_found");
+    if (!isActiveAction(action)) throw new Error("action_is_archived");
     const existingResult = state.knowledgeLinks.find((link) => link.actionId === action.id && link.meaning === "result");
     if (existingResult) return state;
     const knowledgeId = command.knowledgeId;
@@ -640,9 +644,12 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     }, ...state.progressEntries] };
   }
 
+  if (command.type === "set_action_visibility") return setActionVisibility(state, command, command.changedAt);
+
   if (command.type === "update_action") {
     const action = state.actions.find((item) => item.id === command.actionId);
     if (!action) throw new Error("action_not_found");
+    if (!isActiveAction(action)) throw new Error("action_is_archived");
     if (command.expectedVersion !== undefined && action.version !== command.expectedVersion) throw new Error("action_version_conflict");
     if (command.title !== undefined && !command.title.trim()) throw new Error("action_title_required");
     if (command.priority !== undefined && !isActionPriority(command.priority)) throw new Error("invalid_action_priority");
@@ -672,13 +679,18 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
 
   if (command.type === "set_next_action") {
     const target = state.actions.find((action) => action.id === command.actionId && action.goalId === command.goalId);
-    if (!target || !["ready", "in_progress"].includes(target.status)) throw new Error("next_action_not_ready");
-    return { ...state, actions: state.actions.map((action) => action.goalId === command.goalId ? { ...action, isNext: action.id === command.actionId } : action) };
+    if (!target || !isActiveAction(target) || !["ready", "in_progress"].includes(target.status)) throw new Error("next_action_not_ready");
+    return { ...state, actions: state.actions.map((action) => {
+      const isNext = action.id === command.actionId;
+      return action.goalId === command.goalId && isActiveAction(action) && action.isNext !== isNext
+        ? { ...action, isNext, version: action.version + 1 } : action;
+    }) };
   }
 
   if (command.type === "set_action_status") {
     const action = state.actions.find((item) => item.id === command.actionId);
     if (!action) throw new Error("action_not_found");
+    if (!isActiveAction(action)) throw new Error("action_is_archived");
     if (command.expectedVersion !== undefined && action.version !== command.expectedVersion) throw new Error("action_version_conflict");
     const blocker = command.blocker?.trim();
     if (command.status === "blocked" && !blocker) throw new Error("action_blocker_required");
@@ -712,6 +724,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
   if (command.type === "undo_action_completion") {
     const action = state.actions.find((item) => item.id === command.actionId);
     if (!action) throw new Error("action_not_found");
+    if (!isActiveAction(action)) throw new Error("action_is_archived");
     if ((action.goalId ?? null) !== (command.goalId ?? null)) throw new Error("action_context_conflict");
     const restoredBlocker = command.restoreStatus === "blocked" ? command.restoreBlocker?.trim() : undefined;
     const restoredReviewOn = command.restoreStatus === "blocked" ? validateReviewOn(command.restoreReviewOn) : undefined;
@@ -786,7 +799,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       areaId: command.areaId,
       status: "ready",
       position,
-      isNext: Boolean(command.goalId && !state.actions.some((action) => action.goalId === command.goalId && action.isNext && ["ready", "in_progress"].includes(action.status))),
+      isNext: Boolean(command.goalId && !state.actions.some((action) => action.goalId === command.goalId && isActiveAction(action) && action.isNext && ["ready", "in_progress"].includes(action.status))),
       pinnedToToday: command.pinnedToToday ?? false,
       priority: "normal",
       scheduledFor: command.scheduledFor,

@@ -37,9 +37,11 @@ export function ActionOriginMarker({ action, verbose = false, routineTitle }: { 
   return <span className="action-origin-marker" title={t("To Działanie zostało utworzone przez Rutynę")}><Repeat2 aria-hidden="true" />{routineTitle ?? (verbose ? t("Wystąpienie Rutyny") : t("Z Rutyny"))}</span>;
 }
 
-export function ActionStatusTrigger({ action, disabled = false, density = "list", onClick }: { action: GoalAction; disabled?: boolean; density?: "compact" | "list" | "detail"; onClick: () => void }) {
+export function ActionStatusTrigger({ action, disabled = false, density = "list", onClick }: { action: GoalAction; disabled?: boolean; density?: "compact" | "list" | "detail"; onClick?: () => void }) {
   const Icon = statusIcons[action.status];
-  return <button type="button" className={`action-status-trigger action-status-${density} ${action.status}`} disabled={disabled} aria-label={t("Zmień status: {0} — {1}", actionStatusLabels[action.status], action.title)} onClick={onClick}>
+  const className = `action-status-trigger action-status-${density} ${action.status}`;
+  if (!onClick) return <span className={className}><Icon className="action-status-glyph" aria-hidden="true" /><span>{actionStatusLabels[action.status]}</span></span>;
+  return <button type="button" className={className} disabled={disabled} aria-label={t("Zmień status: {0} — {1}", actionStatusLabels[action.status], action.title)} onClick={onClick}>
     <Icon className="action-status-glyph" aria-hidden="true" />
     <span>{actionStatusLabels[action.status]}</span><ChevronDown className="action-status-trigger-chevron" aria-hidden="true" />
   </button>;

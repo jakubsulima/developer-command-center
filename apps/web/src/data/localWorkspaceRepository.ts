@@ -3,12 +3,13 @@ import { executeDomainCommand, type DomainCommand } from "../domain/commands";
 import { normalizeDemoWorkspace } from "./demo";
 import { routeForEntity } from "../domain/routes";
 import type { AppState } from "../domain/types";
-import { deriveWeeklyReview } from "../domain/weeklyReview";
-import { isVisibleWorkspaceAction, isVisibleWorkspaceKnowledge, isVisibleWorkspaceProgress, withinDateRange, zonedStartOfDay } from "../domain/activity";
+import { deriveWeeklyReview, isOpenAction } from "../domain/weeklyReview";
+import { isActiveAction, isHistoricalWorkspaceAction, isVisibleWorkspaceKnowledge, isVisibleWorkspaceProgress, withinDateRange, zonedStartOfDay } from "../domain/activity";
 import { createDemoAIGoalReview } from "../domain/demoAIGoalReview";
 import { createDemoAIInboxTriageProposal } from "../domain/demoAIInboxTriage";
 import type { AIInboxTriageFeedbackRating, AIInboxTriageProposal } from "../domain/aiInboxTriage";
-import { actionListFilterFromState, actionListSortDirection, actionListSortValue, matchesActionListFilter } from "../domain/actionsList";
+import { actionContextVisibility } from "../domain/actionArchive";
+import { actionListFilterFromState, isActionVisibleInList, actionListSortDirection, actionListSortValue, matchesActionListFilter } from "../domain/actionsList";
 import { emptyState } from "./empty";
 import { knowledgeSearchText, knowledgeSortValue, createKnowledgeFilter, duplicateKnowledgeResultTitles, knowledgeResultTitleKey } from "../domain/knowledgeFilters";
 import { filterableKnowledgeKinds, knowledgeSectionSize } from "../domain/knowledge-kinds";
@@ -65,6 +66,8 @@ function envelope(state: AppState): StoredWorkspace {
 
 function toWorkspaceCore(state: AppState): WorkspaceCore {
   const weekly = deriveWeeklyReview(state);
+  const openActions = state.actions.filter((action) => isOpenAction(action) && isActiveAction(action) && actionContextVisibility(state, action) !== "trashed");
+  const visibleActions = openActions.filter((action) => isActionVisibleInList(state, action));
   return {
     workspaceId: state.workspaceId,
     workspaceTimezone: state.workspaceTimezone,
@@ -74,15 +77,15 @@ function toWorkspaceCore(state: AppState): WorkspaceCore {
     goalTemplates: structuredClone(state.goalTemplates),
     goals: structuredClone(state.goals),
     goalCriteria: structuredClone(state.goalCriteria),
-    actions: structuredClone(state.actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status))),
+    actions: structuredClone(openActions),
     legacyProjects: structuredClone(state.projects),
     recurringActionTemplates: structuredClone(state.recurringActionTemplates),
     knowledgeLinks: structuredClone(state.knowledgeLinks),
     counts: {
       inbox: state.inbox.filter((item) => item.status === "unprocessed").length,
       knowledge: state.knowledge.filter((item) => !item.archivedAt && !item.trashedAt).length,
-      openActions: state.actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status)).length,
-      start: state.actions.filter((action) => action.pinnedToToday && !["completed", "cancelled", "skipped"].includes(action.status)).length
+      openActions: visibleActions.length,
+      start: visibleActions.filter((action) => action.pinnedToToday).length
     },
     weeklySummary: {
       periodStart: weekly.startDate,
@@ -99,7 +102,7 @@ function toWorkspaceCore(state: AppState): WorkspaceCore {
 function pageItems(state: AppState, collection: WorkspacePageQuery["collection"], goalId?: string): WorkspacePageItem[] {
   if (collection === "inbox") return state.inbox;
   if (collection === "goal-progress") return state.progressEntries.filter((entry) => !goalId || entry.goalId === goalId);
-  if (collection === "completed-actions") return state.actions.filter((action) => action.status === "completed");
+  if (collection === "completed-actions") return state.actions.filter((action) => action.status === "completed" && !action.trashedAt && actionContextVisibility(state, action) !== "trashed");
   return state.reviews;
 }
 
@@ -112,6 +115,10 @@ function pageSortValue(item: WorkspacePageItem, collection: WorkspacePageQuery["
 }
 
 export function pageLocalActions(state: AppState, query: WorkspacePageQuery) {
+  if (query.collection === "archived-actions") {
+    const archived = state.actions.filter((action) => action.archivedAt && !action.trashedAt && actionContextVisibility(state, action) !== "trashed");
+    return pageByCursor(archived, query.pageSize, query.cursor, (action) => action.archivedAt!, "desc");
+  }
   const filter = actionListFilterFromState(state, query.actionFilter ?? { view: "open" });
   const actions = state.actions.filter((action) => matchesActionListFilter(state, action, filter));
   return pageByCursor(actions, query.pageSize, query.cursor, (action) => actionListSortValue(action, filter), actionListSortDirection(filter.view));
@@ -156,7 +163,7 @@ function localWeeklyActivityItems(state: AppState, query: WorkspacePageQuery): W
     for (const action of state.actions) {
       const goal = action.goalId ? state.goals.find((candidate) => candidate.id === action.goalId) : undefined;
       const projectId = action.areaId ?? goal?.areaId;
-      if (action.status !== "completed" || !isVisibleWorkspaceAction(state, action) || !withinDateRange(action.completedAt, start, end)) continue;
+      if (action.status !== "completed" || !isHistoricalWorkspaceAction(state, action) || !withinDateRange(action.completedAt, start, end)) continue;
       if (query.activityGoalId && action.goalId !== query.activityGoalId) continue;
       if (query.activityProjectId && projectId !== query.activityProjectId) continue;
       items.push({ id: action.id, kind: activityKind, title: action.title, detail: action.detail, occurredAt: action.completedAt!, goalId: action.goalId, projectId });
@@ -302,13 +309,14 @@ export function createLocalWorkspaceRepository(options: LocalRepositoryOptions =
     },
     async loadPage(query: WorkspacePageQuery) {
       const state = await load() ?? structuredClone(emptyState);
+      if (query.collection === "archived-actions" && query.workspaceId !== (state.workspaceId ?? "demo")) return { items: [] };
       if (query.collection === "weekly-activity") {
         return pageLocalWeeklyActivity(state, query);
       }
       if (query.collection === "knowledge") {
         return pageLocalKnowledge(state, query);
       }
-      if (query.collection === "actions") return pageLocalActions(state, query);
+      if (query.collection === "actions" || query.collection === "archived-actions") return pageLocalActions(state, query);
       const items = pageItems(state, query.collection, query.goalId);
       if (query.collection === "inbox") {
         const filtered = (items as AppState["inbox"]).filter((item) => !query.inboxStatus || item.status === query.inboxStatus);
@@ -316,8 +324,11 @@ export function createLocalWorkspaceRepository(options: LocalRepositoryOptions =
       }
       return pageByCursor(items, query.pageSize, query.cursor, (item) => pageSortValue(item, query.collection));
     },
-    async loadAction(id) {
-      return (await load())?.actions.find((action) => action.id === id);
+    async loadAction(id, workspaceId) {
+      const state = await load();
+      if (!state || (workspaceId && workspaceId !== (state.workspaceId ?? "demo"))) return undefined;
+      const action = state.actions.find((item) => item.id === id);
+      return action && !action.trashedAt && actionContextVisibility(state, action) !== "trashed" ? action : undefined;
     },
     async loadKnowledgeItem(id: string) {
       return (await load())?.knowledge.find((item) => item.id === id);
@@ -341,7 +352,7 @@ export function createLocalWorkspaceRepository(options: LocalRepositoryOptions =
           && !item.resolvedToIds?.some((id) => matchingKnowledgeIds.has(id)))));
       const results: SearchResult[] = [
         ...state.goals.filter((item) => `${item.title} ${item.outcome}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "goal" as const, title: item.title, detail: item.outcome, route: `/goals/${item.id}` })),
-        ...state.actions.filter((item) => `${item.title} ${item.detail}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "action" as const, title: item.title, detail: item.detail, route: `/actions/${item.id}` })),
+        ...state.actions.filter((item) => isActionVisibleInList(state, item) && `${item.title} ${item.detail}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "action" as const, title: item.title, detail: item.detail, route: `/actions/${item.id}` })),
         ...knowledgeMatches.map((item) => ({ id: item.id, type: "knowledge" as const, title: item.title, detail: item.detail, route: `/knowledge/${item.id}` })),
         ...state.areas.filter((item) => item.visibility === "active" && `${item.name} ${item.description ?? ""}`.toLocaleLowerCase().includes(normalized)).map((item) => ({ id: item.id, type: "project" as const, title: item.name, detail: item.description, route: `/projects/${item.id}` })),
         ...inboxMatches.map((item) => ({ id: item.id, type: "inbox" as const, title: item.content, route: routeForEntity({ type: "inbox", id: item.id, status: item.status }) }))

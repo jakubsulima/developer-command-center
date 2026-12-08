@@ -8,7 +8,7 @@ import { useAuth } from "../auth/useAuth";
 import { demoState, normalizeDemoWorkspace } from "../data/demo";
 import { emptyState } from "../data/empty";
 import { createLocalWorkspaceRepository } from "../data/localWorkspaceRepository";
-import { executeDomainCommand, type InboxTriageIntent } from "../domain/commands";
+import { executeDomainCommand, type DomainCommand, type InboxTriageIntent } from "../domain/commands";
 import { migrateLegacyWorkspaceState } from "../domain/goals";
 import { materializeRecurringActions } from "../domain/recurrence";
 import { normalizeCapture } from "../domain/capture";
@@ -761,6 +761,65 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
           ]);
         }
       }
+    },
+    async setActionVisibility(input) {
+      const { workspaceId, action } = await resolveActionForMutation(input.actionId);
+      if (!action || (mode === "supabase" && !workspaceId)) throw new Error(t("Działanie jest niedostępne."));
+      const key = actionMutationLane(input.actionId, action.goalId);
+      const detailKey = ["workspace-action", mode, workspaceId, action.id];
+      let updated: GoalAction | undefined;
+      let savedDemoCommand: Extract<DomainCommand, { type: "set_action_visibility" }> | undefined;
+      try {
+        await mutationCoordinator.run({
+          key,
+          apply: () => {
+            const previous = stateRef.current;
+            if (identityRef.current !== identityKey || previous.workspaceId !== workspaceId) throw new Error(t("Działanie jest niedostępne."));
+            return { nextState: previous, rollback: (current) => current };
+          },
+          persist: async () => {
+            if (mode === "demo") {
+              const command = { type: "set_action_visibility", ...input, changedAt: new Date().toISOString() } as const;
+              const saved = executeDomainCommand(stateRef.current, command);
+              await localRepository.save(saved);
+              savedDemoCommand = command;
+              updated = saved.actions.find((item) => item.id === action.id);
+              return;
+            }
+            await runRemote(async () => {
+              updated = await (await loadRepository()).setActionVisibilityRemote(workspaceId!, input);
+            }, key);
+          },
+          reconcile: async () => {
+            if (savedDemoCommand) return executeDomainCommand(stateRef.current, savedDemoCommand);
+            if (!updated) return undefined;
+            await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+            const current = stateRef.current;
+            if (identityRef.current !== identityKey || current.workspaceId !== workspaceId) return undefined;
+            const latest = current.actions.find((item) => item.id === action.id);
+            if (latest && latest.version > updated.version) {
+              updated = latest;
+              return undefined;
+            }
+            queryClient.setQueryData(detailKey, updated);
+            return {
+              ...current,
+              actions: [...current.actions.filter((item) => item.id !== action.id), updated]
+            };
+          }
+        });
+      } catch (error) {
+        if (mode === "supabase" && identityRef.current === identityKey) {
+          await refreshWorkspace(true).catch(() => undefined);
+        }
+        throw error;
+      } finally {
+        if (identityRef.current === identityKey && stateRef.current.workspaceId === workspaceId) {
+          await invalidateActiveWorkspaceQueries();
+        }
+      }
+      if (!updated) throw new Error(t("Działanie jest niedostępne."));
+      return updated;
     },
     async setActionStatus(actionId, status, blocker, requestedVersion, reviewOn) {
       const { workspaceId, action: actionForLane } = await resolveActionForMutation(actionId);

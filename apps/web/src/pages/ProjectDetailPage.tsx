@@ -34,11 +34,12 @@ import type { KnowledgeItem, ProjectPreset, ReadingStatus } from "../domain/type
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { isActionInTodayProjection, localDateForTimeZone } from "../domain/activity";
 import { resolveCompactRoutineTitle } from "../domain/actionPresentation";
-import { isActionVisibleInList } from "../domain/actionsList";
+import { hasActiveActionContext } from "../domain/actionsList";
 import { useProjectKnowledgeItems } from "../hooks/useProjectKnowledgeItems";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { actionGroupType, actionGroupTypeLabels } from "../domain/actionGroups";
 import { isWaitingAction } from "../domain/blockerReview";
+import { isOpenAction } from "../domain/weeklyReview";
 import { ProjectOverviewContext } from "../components/ProjectOverview";
 import { useLaptopLayout } from "../hooks/useDesktopLayout";
 import { usePersistentDraft } from "../hooks/usePersistentDraft";
@@ -163,12 +164,13 @@ export function ProjectDetailPage() {
   const projectVisibility = project?.visibility;
   const actions = useMemo(() => state.actions.filter((action) => {
     const belongsToProject = action.areaId === projectId || Boolean(action.goalId && goalIds.has(action.goalId));
-    return belongsToProject && (projectVisibility !== "active" || isActionVisibleInList(state, action));
+    return belongsToProject && !action.trashedAt && (!action.archivedAt || !isOpenAction(action))
+      && (projectVisibility !== "active" || hasActiveActionContext(state, action));
   }), [goalIds, projectId, projectVisibility, state]);
   const knowledge = projectKnowledgeQuery.items;
   const displayedKnowledge = readingStatusFilter ? knowledge.filter((item) => item.resourceFormat === "book" && item.readingStatus === readingStatusFilter) : knowledge;
-  const openActions = actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status));
-  const historicalActions = actions.filter((action) => ["completed", "cancelled", "skipped"].includes(action.status));
+  const openActions = actions.filter(isOpenAction);
+  const historicalActions = actions.filter((action) => !isOpenAction(action));
   const today = localDateForTimeZone(new Date(), state.workspaceTimezone);
   const statusActionFilterOptions = [
     { value: "open" as const, label: projectActionFilterLabels.open, count: openActions.length, icon: <ListChecks /> },
@@ -228,6 +230,7 @@ export function ProjectDetailPage() {
     description?: string;
   } = {}) => {
     const statusKey = `project-action-status:${action.id}`;
+    const readOnly = Boolean(action.archivedAt);
     const error = mutation.error(statusKey);
     const group = action.goalId ? goals.find((goal) => goal.id === action.goalId) : undefined;
     const cardId = featured && !showAllSections ? "project-now-card" : undefined;
@@ -240,8 +243,8 @@ export function ProjectDetailPage() {
       className={featured ? "project-overview-featured-action" : undefined}
       linkLabel={showAllSections ? undefined : t("Otwórz Działanie: {0}", action.title)}
       timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} showUnscheduled={false}
-      busy={project.visibility !== "active" || mutation.isBusy(statusKey)} onOpenStatus={() => setStatusTarget({ action, menu: true })}
-      onToggleComplete={() => {
+      busy={project.visibility !== "active" || mutation.isBusy(statusKey)} onOpenStatus={readOnly ? undefined : () => setStatusTarget({ action, menu: true })}
+      onToggleComplete={readOnly ? undefined : () => {
         if (action.status === "completed") {
           void changeActionStatus(action, "ready");
         } else {
@@ -252,7 +255,7 @@ export function ProjectDetailPage() {
       indicator={indicator ? <span className="action-next-badge">{indicator}</span> : null}
       tools={featured ? <ChevronRight aria-hidden="true" /> : undefined}
       description={rowDescription}>
-      {error ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void mutation.retry(statusKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
+      {error && !readOnly ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void mutation.retry(statusKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
     </ActionListRow>;
   };
   const changeActionStatus = async (action: typeof actions[number], status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => {

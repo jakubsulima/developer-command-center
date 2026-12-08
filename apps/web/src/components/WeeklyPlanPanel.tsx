@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowDown, ChevronDown, Plus } from "lucide-react";
 import type { AppState, GoalAction } from "../domain/types";
-import { localDateForTimeZone } from "../domain/activity";
+import { isVisibleWorkspaceAction, localDateForTimeZone } from "../domain/activity";
 import { weeklyPlanActions } from "../domain/weeklyPlan";
 import { overdueActions } from "../domain/weeklyReview";
 import { useActionFeedback, type UndoNoticeInput } from "./action-feedback-context";
@@ -95,7 +95,7 @@ export function WeeklyPlanPanel({ state, week, period = "next", plannedActionIds
   const overdue = currentWeek ? [] : overdueActions(state, today);
   const selectableOverdue = overdue.filter((action) => action.status !== "blocked");
   const selectedOverdue = selectedOverdueIds.map((id) => selectableOverdue.find((action) => action.id === id)).filter((action): action is GoalAction => Boolean(action));
-  const pending = (currentWeek ? actions : state.actions).filter((action) => value.changes[action.id]);
+  const pending = (currentWeek ? actions : state.actions).filter((action) => value.changes[action.id] && isVisibleWorkspaceAction(state, action));
   const pendingIds = new Set(pending.map((action) => action.id));
   const stagedCount = Object.keys(value.changes).length;
   const filteredGoals = activeGoals.filter((goal) => goal.title.toLocaleLowerCase("pl").includes(goalSearch.trim().toLocaleLowerCase("pl")));

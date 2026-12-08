@@ -123,6 +123,7 @@ const pageRpc: Record<WorkspacePageQuery["collection"], string> = {
   knowledge: "get_knowledge_page",
   "goal-progress": "get_goal_progress_page",
   "completed-actions": "get_completed_actions_page",
+  "archived-actions": "get_archived_actions_page",
   actions: "get_actions_page",
   reviews: "get_reviews_page",
   "weekly-activity": "get_weekly_activity_page"
@@ -271,7 +272,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       const page = decodePage<WorkspacePageItem>(data, `WorkspacePage.${query.collection}`);
       if (groupedKnowledge) page.knowledgeGrouped = Boolean(sectionResult);
       if (query.collection === "actions") return { ...page, items: await withActionReviewDates((page.items as GoalAction[]).map(withActionPriority)) };
-      if (query.collection === "completed-actions") return { ...page, items: (page.items as GoalAction[]).map(withActionPriority) };
+      if (query.collection === "completed-actions" || query.collection === "archived-actions") return { ...page, items: (page.items as GoalAction[]).map(withActionPriority) };
       if (query.collection === "knowledge" && data && typeof data === "object" && "duplicateResultIds" in data && Array.isArray(data.duplicateResultIds)) {
         const counts = "kindCounts" in data ? data.kindCounts : undefined;
         const kindCounts = counts && typeof counts === "object"

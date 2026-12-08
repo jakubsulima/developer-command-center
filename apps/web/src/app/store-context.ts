@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { ActionChanges } from "../domain/types";
+import type { ActionChanges, GoalAction, SetActionVisibilityInput } from "../domain/types";
 import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, CommitmentStatus, CreateKnowledgeInput, GoalKind, InboxItem, InboxKind, InboxStatus, KnowledgeKind, KnowledgeRelationMeaning, KnowledgeRelationTarget, MissedOccurrencePolicy, NewLearningGoalInput, NewProjectInput, ProjectPreset, ReadingStatus, RecurrenceRule, WeeklyReviewSnapshot } from "../domain/types";
 import type { AuthMode } from "../auth/auth-context";
 import type { SyncState } from "./workspaceMutationCoordinator";
@@ -85,6 +85,7 @@ export interface AppStore {
   updateGoal: (goalId: string, changes: { groupType?: ActionGroupType; title?: string; outcome?: string; areaId?: string | null; priority?: "low" | "normal" | "high"; targetDate?: string | null; criteria?: Array<{ id: string; title: string; completed: boolean }> }, expectedVersion?: number) => Promise<void>;
   createAction: (input: NewActionInput, idempotencyKey?: string) => Promise<string>;
   updateAction: (actionId: string, changes: ActionChanges, expectedVersion?: number) => Promise<void>;
+  setActionVisibility: (input: SetActionVisibilityInput) => Promise<GoalAction>;
   setActionStatus: (actionId: string, status: ActionStatus, blocker?: string, expectedVersion?: number, reviewOn?: string | null) => Promise<void>;
   undoActionCompletion: (input: { actionId: string; goalId?: string; expectedVersion: number; restoreStatus: ActionStatus; restoreBlocker?: string; restoreReviewOn?: string | null; restoreIsNext: boolean; commandId: string }) => Promise<void>;
   setNextAction: (goalId: string, actionId: string) => Promise<void>;

@@ -66,7 +66,7 @@ export interface AIStartGuidanceSelection {
   signalLabels: string[];
 }
 
-const actionIsAvailable = (action: GoalAction) => !["completed", "cancelled", "skipped"].includes(action.status);
+const actionIsAvailable = (action: GoalAction) => !action.archivedAt && !action.trashedAt && !action.archivedContext && !["completed", "cancelled", "skipped"].includes(action.status);
 const goalIsAvailable = (goal: Goal) => goal.status === "active" && goal.visibility === "active";
 
 export function selectAIStartGuidance(review: AIGoalReview, goals: Goal[], actions: GoalAction[]): AIStartGuidanceSelection {

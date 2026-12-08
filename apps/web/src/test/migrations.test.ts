@@ -100,6 +100,7 @@ describe("migracje Supabase", () => {
     expect(await scalar("select count(*)::int from public.activity_events where correlation_id=$1", [priorityCommand])).toBe(0);
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261206125048_action_priority.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261207051222_preserve_linked_search_result_rank.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261207072406_action_archive.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -114,6 +115,151 @@ describe("migracje Supabase", () => {
   afterEach(async () => {
     await database.exec("reset role");
     await database.query("select set_config('request.jwt.claim.sub', '', false)");
+  });
+
+  it("atomowo archiwizuje Działania i zachowuje zapisane wykonanie tygodnia", async () => {
+    const [user, otherUser, project, group, routine, action, nextStep, waiting, done, undated, reviewId, material] = Array.from({ length: 12 }, () => crypto.randomUUID());
+    await database.query("insert into auth.users(id) values ($1), ($2)", [user, otherUser]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    const otherWorkspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [otherUser]);
+    const timezone = "Pacific/Kiritimati";
+    await database.query("update public.workspaces set timezone=$2 where id=$1", [workspace, timezone]);
+    const dates = await scalar<{ past: string; today: string; future: string; start: string; end: string }>(
+      "select jsonb_build_object('past', local_day - 1, 'today', local_day, 'future', local_day + 1, 'start', date_trunc('week',local_day::timestamp)::date, 'end', date_trunc('week',local_day::timestamp)::date + 7) from (select (now() at time zone $1)::date as local_day) d",
+      [timezone]
+    );
+    await database.query("insert into public.areas(id,workspace_id,name) values ($1,$2,'Projekt archiwizacji')", [project, workspace]);
+    await database.query("insert into public.goals(id,workspace_id,area_id,title,outcome) values ($1,$2,$3,'Grupa archiwizacji','Rezultat')", [group, workspace, project]);
+    await database.query("insert into public.recurring_action_templates(id,workspace_id,goal_id,title,starts_on,recurrence_rule) values ($1,$2,$3,'Rutyna archiwizacji',$4,'{\"unit\":\"day\",\"interval\":1}')", [routine, workspace, group, dates.past]);
+    const checklist = [{ id: "check", title: "Treść listy", completed: true }];
+    await database.query(
+      "insert into public.actions(id,workspace_id,goal_id,recurring_template_id,occurrence_date,title,detail,priority,scheduled_for,pinned_to_today,is_next,checklist) values ($1,$2,$3,$4,$5,'Archiwiczny wyróżnik','Opis','high',$5,true,true,$6), ($7,$2,$3,$4,$8,'Następne wystąpienie','','normal',$8,false,false,'[]')",
+      [action, workspace, group, routine, dates.past, JSON.stringify(checklist), nextStep, dates.future]
+    );
+    await database.query(
+      "insert into public.actions(id,workspace_id,title,status,blocker,review_on,scheduled_for) values ($1,$2,'Oczekujące archiwalne','blocked','Oczekiwanie',$3,$3)",
+      [waiting, workspace, dates.today]
+    );
+    await database.query(
+      "insert into public.actions(id,workspace_id,title,status,completed_at,scheduled_for) values ($1,$2,'Wynik zapisany w planie','completed',now(),$3), ($4,$2,'Samodzielny bez terminu','ready',null,null)",
+      [done, workspace, dates.today, undated]
+    );
+    await database.query("insert into public.entities(id,workspace_id,type,title) values ($1,$2,'resource','Powiązany materiał')", [material, workspace]);
+    await database.query("insert into public.knowledge_items(entity_id,workspace_id,detail) values ($1,$2,'Opis materiału')", [material, workspace]);
+    await database.query("insert into public.knowledge_links(workspace_id,knowledge_entity_id,action_id,meaning) values ($1,$2,$3,'material')", [workspace, material, action]);
+    const archivedLegacy = await scalar<string[]>(
+      "with inserted as (insert into public.actions(workspace_id,title,archived_at) values ($1,'Starszy A','2000-01-01'),($1,'Starszy B','2000-01-01') returning id) select array_agg(id order by id desc) from inserted",
+      [workspace]
+    );
+
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    const write = (id: string, version: number, visibility: "active" | "archived", key = crypto.randomUUID()) =>
+      scalar<Record<string, unknown>>("select public.set_action_visibility_checked($1,$2,$3,$4,$5)", [workspace, id, version, visibility, key]);
+    const detail = (id: string) => scalar<Record<string, unknown> | null>("select public.get_action_item($1)", [id]);
+    type Page = { items: Array<{ id: string }>; nextCursor: { sortValue: string; id: string } | null };
+    const archivePage = (size = 30, cursor?: NonNullable<Page["nextCursor"]>) => scalar<Page>(
+      "select public.get_archived_actions_page($1,$2,$3,$4)", [workspace, size, cursor?.sortValue ?? null, cursor?.id ?? null]
+    );
+    const summary = () => scalar<{ completedActions: number }>("select public.get_workspace_weekly_summary($1)", [workspace]);
+    const history = () => scalar<Page>("select public.get_weekly_activity_page($1,'actions',$2,$3,$4)", [workspace, dates.start, dates.end, timezone]);
+    const snapshot = {
+      version: 1,
+      period: { startDate: dates.start, endDateExclusive: dates.end, timeZone: timezone },
+      metrics: { completedActions: 1, knowledgeAdded: 0, progressUpdates: 0 },
+      plan: { actions: [{ id: done, title: "Wynik zapisany w planie", scheduledFor: dates.today, status: "ready", version: 1 }] }
+    };
+    await database.query("select public.complete_weekly_review_v3($1,$2,'Wykonanie','{}','{}',$3,$4,$5,$6,$2)",
+      [workspace, reviewId, dates.start, dates.end, timezone, JSON.stringify(snapshot)]);
+    expect((await summary()).completedActions).toBe(1);
+    expect((await history()).items.map((item) => item.id)).toEqual([done]);
+
+    await database.query("select public.update_action_with_priority_checked($1,1,'{\"priority\":\"high\",\"detail\":\"Poprawiony opis\"}',$2)", [action, crypto.randomUUID()]);
+    const archiveKey = crypto.randomUUID();
+    await expect(write(action, 1, "archived", archiveKey)).rejects.toThrow("action_version_conflict");
+    const archived = await write(action, 2, "archived", archiveKey);
+    expect(archived).toMatchObject({
+      id: action, goalId: group, recurringTemplateId: routine, occurrenceDate: dates.past,
+      version: 3, priority: "high", status: "ready", detail: "Poprawiony opis", checklist,
+      scheduledFor: dates.past, pinnedToToday: false, isNext: false, archivedAt: expect.any(String)
+    });
+    expect(await write(action, 2, "archived", archiveKey)).toEqual(archived);
+    expect(await detail(action)).toEqual(archived);
+    expect(await scalar("select knowledge_entity_id from public.knowledge_links where action_id=$1", [action])).toBe(material);
+    await expect(write(waiting, 1, "archived", archiveKey)).rejects.toThrow("action_visibility_command_conflict");
+    await expect(database.query("update public.actions set detail='Zmieniony po archiwizacji' where id=$1", [action])).rejects.toThrow("action_is_archived");
+    await write(waiting, 1, "archived");
+    await write(done, 1, "archived");
+    await write(undated, 1, "archived");
+
+    const recent = (await archivePage()).items.map((item) => item.id);
+    expect(recent).toEqual([undated, done, waiting, action, ...archivedLegacy]);
+    const paged: string[] = [];
+    let cursor: NonNullable<Page["nextCursor"]> | undefined;
+    do {
+      const page = await archivePage(1, cursor);
+      paged.push(...page.items.map((item) => item.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor && paged.length <= recent.length);
+    expect(paged).toEqual(recent);
+    expect((await scalar<Page>("select public.get_actions_page($1)", [workspace])).items.map((item) => item.id)).toEqual([nextStep]);
+    expect((await scalar<Page>("select public.get_actions_page($1,'completed')", [workspace])).items).toEqual([]);
+    expect((await scalar<Page>("select public.get_actions_filtered_page($1,'open','today',$2,$3,$4)", [workspace, project, group, dates.today])).items).toEqual([]);
+    expect((await scalar<Page>("select public.get_waiting_actions_page($1)", [workspace])).items).toEqual([]);
+    expect(await scalar("select public.search_workspace('Archiwiczny wyróżnik')")).toEqual([]);
+    const core = await scalar<{ actions: Array<{ id: string }>; counts: object }>("select public.get_workspace_core($1)", [user]);
+    expect(core.actions.map((item) => item.id)).toEqual([nextStep]);
+    expect(core.counts).toMatchObject({ openActions: 1, start: 0 });
+
+    expect((await summary()).completedActions).toBe(1);
+    expect((await history()).items.map((item) => item.id)).toEqual([done]);
+    expect((await scalar<Page>("select public.get_completed_actions_page($1)", [workspace])).items).toMatchObject([{ id: done, archivedAt: expect.any(String) }]);
+    expect((await scalar<Page>("select public.get_reviews_page($1)", [workspace])).items).toMatchObject([{ id: reviewId, snapshot }]);
+
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [otherUser]);
+    expect(await detail(action)).toBeNull();
+    expect((await archivePage()).items).toEqual([]);
+    expect(await scalar("select count(*)::int from public.activity_events where correlation_id=$1", [archiveKey])).toBe(0);
+    await expect(write(action, 3, "active")).rejects.toThrow("workspace_access_denied");
+    await expect(database.query("select public.set_action_visibility_checked($1,$2,3,'active',$3)", [otherWorkspace, action, crypto.randomUUID()])).rejects.toThrow("action_not_found");
+
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    await database.query("select public.set_next_action_checked($1,$2,$3)", [group, nextStep, crypto.randomUUID()]);
+    await database.query("select public.update_recurring_action_template($1,'{\"title\":\"Zmieniona Rutyna\"}',true,$2,$3)", [routine, dates.past, crypto.randomUUID()]);
+    expect(await detail(action)).toEqual(archived);
+    expect(await detail(nextStep)).toMatchObject({ title: "Zmieniona Rutyna", isNext: true, scheduledFor: dates.future });
+
+    await database.query("update public.areas set archived_at=now() where id=$1", [project]);
+    const archivedProjectCore = await scalar<typeof core>("select public.get_workspace_core($1)", [user]);
+    expect(archivedProjectCore.actions.map((item) => item.id)).toEqual([nextStep]);
+    expect(archivedProjectCore.counts).toMatchObject({ openActions: 0, start: 0 });
+    expect(await detail(action)).toMatchObject({ archivedContext: true });
+    const restoreKey = crypto.randomUUID();
+    const restored = await write(action, 3, "active", restoreKey);
+    expect(restored).toMatchObject({ archivedContext: true, archivedAt: null, version: 4, scheduledFor: null,
+      previousScheduledFor: dates.past, isNext: false, pinnedToToday: false, priority: "high", status: "ready", checklist });
+    expect(await scalar("select knowledge_entity_id from public.knowledge_links where action_id=$1", [action])).toBe(material);
+    expect((await scalar<Page>("select public.get_actions_page($1)", [workspace])).items).toEqual([]);
+    expect(await write(action, 2, "archived", archiveKey)).toEqual(restored);
+    expect(await write(action, 3, "active", restoreKey)).toEqual(restored);
+    expect(await scalar("select summary_diff from public.activity_events where correlation_id=$1", [restoreKey])).toMatchObject({
+      scheduledFor: dates.past, clearedSchedule: true, changedAt: expect.any(String), visibility: "active"
+    });
+    expect(await scalar("select count(*)::int from public.activity_events where entity_ids=array[$1::uuid] and command_name='set_action_visibility_checked'", [action])).toBe(2);
+
+    await database.query("update public.areas set archived_at=null where id=$1", [project]);
+    const future = await detail(nextStep);
+    await write(nextStep, Number(future?.version), "archived");
+    expect(await write(nextStep, Number(future?.version) + 1, "active")).toMatchObject({ scheduledFor: dates.future });
+    expect(await write(waiting, 2, "active")).toMatchObject({ scheduledFor: dates.today, status: "blocked", blocker: "Oczekiwanie", reviewOn: dates.today });
+    expect(await write(undated, 2, "active")).toMatchObject({ scheduledFor: null });
+    await write(action, 4, "archived");
+    await database.query("update public.areas set trashed_at=now() where id=$1", [project]);
+    expect(await detail(action)).toBeNull();
+    const trashedProjectCore = await scalar<typeof core>("select public.get_workspace_core($1)", [user]);
+    expect(trashedProjectCore.actions.map((item) => item.id)).not.toContain(nextStep);
+    expect((await archivePage()).items.map((item) => item.id)).not.toContain(action);
+    await expect(write(action, 5, "active")).rejects.toThrow("action_not_found");
   });
 
   it("zapisuje wersjonowany priorytet w Workspace i ustala kolejność przed kursorem wszystkich aktywnych list", async () => {

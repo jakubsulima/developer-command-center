@@ -3,9 +3,66 @@ import { emptyState } from "./empty";
 import { demoState } from "./demo";
 import { ensureGoalModel, migrateLegacyWorkspaceState } from "../domain/goals";
 import { createLocalWorkspaceRepository } from "./localWorkspaceRepository";
+import { selectWorkspaceActivity } from "../domain/activity";
+import { weeklyPlanActions } from "../domain/weeklyPlan";
+import { deriveHomeSummary } from "../domain/homeSummary";
 import type { GoalAction } from "../domain/types";
 
 describe("lokalne repozytorium Workspace", () => {
+  it("odtwarza zapis Archiwum po ponowieniu, a projekcje tygodnia i historia rozchodzą się po archiwizacji", async () => {
+    const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
+    const state = structuredClone(emptyState);
+    state.workspaceId = "archive-demo";
+    state.workspaceTimezone = "Europe/Warsaw";
+    const action: GoalAction = { id: "archive-local", title: "Planowany krok", version: 1, status: "ready", priority: "high",
+      detail: "Opis", scheduledFor: "2026-10-25", isNext: false, pinnedToToday: true, position: 0, checklist: [] };
+    const done: GoalAction = { ...action, id: "archive-local-done", title: "Wykonana praca", status: "completed", completedAt: "2026-10-26T14:00:00Z" };
+    state.actions = [action, done,
+      { ...action, id: "today", scheduledFor: "2026-10-26" },
+      { ...action, id: "future", scheduledFor: "2026-10-27" },
+      { ...action, id: "undated", scheduledFor: undefined }];
+    await repository.save(state);
+    const changedAt = "2026-10-25T23:30:00Z";
+    const command = { type: "set_action_visibility" as const, actionId: action.id, expectedVersion: 1,
+      visibility: "archived" as const, changedAt, commandId: "archive-command" };
+    await repository.execute({ type: "update_action", actionId: action.id, expectedVersion: 1, title: "Poprawiony planowany krok", changedAt });
+    await expect(repository.execute(command)).rejects.toThrow("action_version_conflict");
+    const archive = { ...command, expectedVersion: 2 };
+    await repository.execute(archive);
+    expect(await repository.search("Poprawiony planowany")).toEqual([]);
+    const archived = (await repository.load())!;
+    expect(weeklyPlanActions(archived, [], true, ["2026-10-25"], { plannedActionIds: [action.id] }).map((item) => item.id)).not.toContain(action.id);
+    expect(deriveHomeSummary(archived, new Date(changedAt)).todayActions.map((item) => item.id)).not.toContain(action.id);
+    expect(await repository.loadAction(action.id, "foreign")).toBeUndefined();
+    expect((await repository.loadPage({ workspaceId: "foreign", collection: "archived-actions", pageSize: 1 })).items).toEqual([]);
+
+    const restore = { ...archive, expectedVersion: 3, visibility: "active" as const, commandId: "restore-command" };
+    await repository.execute(restore);
+    const replay = await repository.execute(archive);
+    const restored = replay.actions.find((item) => item.id === action.id);
+    expect(restored).toMatchObject({
+      version: 4, title: "Poprawiony planowany krok", priority: "high",
+      previousScheduledFor: "2026-10-25", pinnedToToday: false
+    });
+    expect(restored?.archivedAt).toBeUndefined();
+    expect(restored?.scheduledFor).toBeUndefined();
+    expect(replay.actionVisibilityEvents).toHaveLength(2);
+    expect(replay.actionVisibilityEvents?.[1]).toMatchObject({ scheduledFor: "2026-10-25", changedAt, visibility: "active" });
+    for (const id of ["today", "future", "undated"]) {
+      await repository.execute({ ...command, actionId: id, commandId: `${id}-archive` });
+      await repository.execute({ ...restore, actionId: id, expectedVersion: 2, commandId: `${id}-restore` });
+      expect((await repository.loadAction(id))?.scheduledFor).toBe(state.actions.find((item) => item.id === id)?.scheduledFor);
+    }
+
+    const week = new Date("2026-10-27T12:00:00Z");
+    expect(selectWorkspaceActivity(replay, week).completedActions).toBe(1);
+    const recorded = await repository.execute({ ...command, actionId: done.id, commandId: "archive-completion" });
+    expect(selectWorkspaceActivity(recorded, week).completedActions).toBe(1);
+    const weekPage = await repository.loadPage({ workspaceId: state.workspaceId, collection: "weekly-activity", pageSize: 5,
+      activityKind: "actions", periodStart: "2026-10-26", periodEndExclusive: "2026-11-02", periodTimeZone: state.workspaceTimezone });
+    expect(weekPage.items.map((item) => item.id)).toEqual([done.id]);
+  });
+
   it("zachowuje oryginalne przykłady demo przy ponownym odczycie i w wyszukiwaniu", async () => {
     const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
     const oldDemo = migrateLegacyWorkspaceState(ensureGoalModel(structuredClone(demoState)));

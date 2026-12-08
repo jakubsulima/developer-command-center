@@ -130,3 +130,18 @@
   }
   .actions-toolbar .actions-results-summary { margin: 0; }
 }
+.action-archive-list > .action-list-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  padding-inline: 8px;
+}
+@media (max-width: 767px) {
+  .app-shell .main-content .action-archive-heading:not(.is-search-open) h1 {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    font-size: 17px;
+  }
+  .action-archive-heading:not(.is-search-open) .mobile-brand { display: none; }
+}

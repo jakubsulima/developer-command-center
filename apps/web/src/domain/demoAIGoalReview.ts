@@ -3,6 +3,7 @@ import { actionGroupType } from "./actionGroups";
 import type { AppState, Goal } from "./types";
 import type { AIGoalReview, AIGoalReviewRecommendation, AIGoalStatus } from "./aiGoalReview";
 import { AI_GOAL_REVIEW_SCHEMA_VERSION } from "./aiGoalReview";
+import { isVisibleWorkspaceAction } from "./activity";
 import { activeGoalsWithoutNextAction, isOpenAction } from "./weeklyReview";
 
 function day(value: Date) {
@@ -11,7 +12,7 @@ function day(value: Date) {
 
 function goalSignals(state: AppState, goal: Goal, now: Date) {
   const today = day(now);
-  const actions = state.actions.filter((action) => action.goalId === goal.id && isOpenAction(action));
+  const actions = state.actions.filter((action) => action.goalId === goal.id && isOpenAction(action) && isVisibleWorkspaceAction(state, action));
   const signals: string[] = [];
   if (actionGroupType(goal) === "task" && !actions.some((action) => action.isNext && ["ready", "in_progress"].includes(action.status))) signals.push(`goal:${goal.id}:missing-next-action`);
   if (actionGroupType(goal) === "task" && !state.goalCriteria.some((criterion) => criterion.goalId === goal.id)) signals.push(`goal:${goal.id}:missing-criteria`);
@@ -42,7 +43,7 @@ export function createDemoAIGoalReview(state: AppState, now = new Date()): AIGoa
 
   for (const goal of analyzed) {
     const signals = signalMap.get(goal.id) ?? [];
-    const blocked = state.actions.filter((action) => action.goalId === goal.id && action.status === "blocked");
+    const blocked = state.actions.filter((action) => action.goalId === goal.id && action.status === "blocked" && isVisibleWorkspaceAction(state, action));
     const missingNext = signals.includes(`goal:${goal.id}:missing-next-action`);
     if (blocked.length) recommendations.push({ id: `demo-blocked-${goal.id}`, title: t("Odblokuj: {0}", goal.title), reason: `${blocked.length} ${blocked.length === 1 ? t("Działanie jest zablokowane") : t("Działania są zablokowane")}.`, suggestedNextStep: t("Rozstrzygnij blokadę: {0}.", blocked[0]?.blocker ?? t("nazwij potrzebną decyzję")), horizon: "now", confidence: "high", goalIds: [goal.id], actionIds: blocked.map((action) => action.id), signalKeys: signals.filter((signal) => signal.includes(":blocked:")) });
     else if (missingNext) recommendations.push({ id: `demo-next-${goal.id}`, title: t("Ustal następny krok: {0}", goal.title), reason: t("Grupa działań nie ma oznaczonego następnego Działania."), suggestedNextStep: t("Dodaj jeden konkretny krok możliwy do rozpoczęcia bez dodatkowego planowania."), horizon: "now", confidence: "high", goalIds: [goal.id], actionIds: [], signalKeys: [`goal:${goal.id}:missing-next-action`], draftAction: { goalId: goal.id, title: t("Ustal następny krok dla: {0}", goal.title), detail: t("Przygotowane przez AI — sprawdź treść przed zapisaniem.") } });

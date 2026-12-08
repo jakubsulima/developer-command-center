@@ -37,8 +37,9 @@ import { usePersistentDraft } from "../hooks/usePersistentDraft";
 import { DraftStatus } from "../components/DraftStatus";
 import { DraftConflictNotice } from "../components/DraftConflictNotice";
 import { isDraftVersionConflict } from "../components/draftConflict";
-import { localDateForTimeZone } from "../domain/activity";
+import { isActiveAction, localDateForTimeZone } from "../domain/activity";
 import { resolveCompactRoutineTitle } from "../domain/actionPresentation";
+import { isOpenAction } from "../domain/weeklyReview";
 
 export function GoalDetailPage() {
   const { state, updateAction, setActionStatus, undoActionCompletion, setNextAction, addProgress, updateGoal, setGoalStatus, setGoalVisibility, linkKnowledge, unlinkKnowledge } = useStore();
@@ -99,7 +100,8 @@ export function GoalDetailPage() {
   if (!goal) return <AppShell><EmptyState icon={<Flag />} title={t("Nie znaleziono grupy")} detail={t("Grupa nie istnieje albo nie jest dostępna w tej przestrzeni pracy.")} action={<Button onClick={() => navigate("/goals")}>{t("Wróć do grup działań")}</Button>} /></AppShell>;
   const isCategory = actionGroupType(goal) === "category";
   const conversionBlocker = isCategory ? undefined : categoryConversionBlocker(state, goal);
-  const actions = state.actions.filter((item) => item.goalId === goal.id).sort((a, b) => a.position - b.position);
+  const groupActions = state.actions.filter((item) => item.goalId === goal.id && !item.trashedAt).sort((a, b) => a.position - b.position);
+  const actions = groupActions.filter(isActiveAction);
   const updates = mergePagedItems(state.progressEntries.filter((item) => item.goalId === goal.id), progressPage.data?.items ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const links = state.knowledgeLinks.filter((item) => item.goalId === goal.id);
   const linkedKnowledge = links.map((link) => ({ link, item: state.knowledge.find((item) => item.id === link.knowledgeItemId) })).filter((value) => value.item);
@@ -206,20 +208,21 @@ export function GoalDetailPage() {
 
   const actionNavigation = { breadcrumbs, returnTo: locationAddress(location), returnLabel: t("Grupa: {0}", goal.title) };
   const renderAction = (action: GoalAction, featured = false) => {
+    const readOnly = !isActiveAction(action);
     const actionKey = `goal-action:${action.id}`;
     const statusKey = `goal-action-status:${action.id}`;
     const error = actionMutation.error(actionKey) ?? actionMutation.error(statusKey);
     return <ActionListRow key={action.id} as="div" role="listitem" className={featured ? "goal-featured-action" : "goal-action"}
       action={action} navigation={actionNavigation}
       timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)}
-      busy={actionMutation.isBusy(statusKey)} onOpenStatus={() => setStatusTarget({ action, menu: true })}
-      onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeGoalAction(action))}
+      busy={actionMutation.isBusy(statusKey)} onOpenStatus={readOnly ? undefined : () => setStatusTarget({ action, menu: true })}
+      onToggleComplete={readOnly ? undefined : () => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeGoalAction(action))}
       indicator={featured || action.isNext ? <span className="action-next-badge">{t("Następne")}</span> : null}
       description={action.detail || undefined}
-      tools={<ActionOverflowButton action={action} busy={actionMutation.isBusy(actionKey)} onClick={() => setActionMenuId(action.id)} />}>
+      tools={!readOnly ? <ActionOverflowButton action={action} busy={actionMutation.isBusy(actionKey)} onClick={() => setActionMenuId(action.id)} /> : undefined}>
       {!featured && action.checklist.length ? <ActionChecklist action={action} busy={actionMutation.isBusy(actionKey) || actionMutation.isBusy(statusKey) || actionMutation.isBusy(`goal-action-edit:${action.id}`)} collapsible /> : null}
-      {error ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void (actionMutation.retry(actionKey) ?? actionMutation.retry(statusKey))?.()}>{t("Spróbuj ponownie")}</button></p> : null}
-      {!featured ? <>
+      {error && !readOnly ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void (actionMutation.retry(actionKey) ?? actionMutation.retry(statusKey))?.()}>{t("Spróbuj ponownie")}</button></p> : null}
+      {!featured && !readOnly ? <>
         <div className="action-menu">
           <Button variant="ghost" aria-label={t("Edytuj: {0}", action.title)} onClick={() => openActionEditor(action)}><Pencil /></Button>
           <Button variant="ghost" aria-label={t("Przesuń wyżej: {0}", action.title)} disabled={action.id === actions[0]?.id} onClick={() => void move(action.id, -1)}><ArrowUp /></Button>
@@ -237,7 +240,8 @@ export function GoalDetailPage() {
     </ActionListRow>;
   };
 
-  const historicalActions = actions.filter((action) => ["completed", "cancelled", "skipped"].includes(action.status));
+  const openActions = actions.filter(isOpenAction);
+  const historicalActions = groupActions.filter((action) => !isOpenAction(action));
   const saveProgress = (event: FormEvent) => {
     event.preventDefault();
     if (progressLocked.current || progressCompletion.receipt || !progress.content.trim() || !progressDraft.flush()) return;
@@ -276,12 +280,12 @@ export function GoalDetailPage() {
     {visibilityError && !trashOpen ? <p className="inline-mutation-error" role="alert">{visibilityError} <button type="button" onClick={() => void changeGoalVisibility("archived")}>{t("Spróbuj ponownie")}</button></p> : null}
     <div className="goal-detail-body">
     <Panel className="goal-next-step group-actions-surface" aria-labelledby="group-actions-title">
-      <div className="section-heading"><div><h2 id="group-actions-title">{t("Działania")}</h2><span>{actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status)).length} {t("otwartych ·")}{" "}{actions.filter((action) => action.status === "completed").length} {t("ukończonych")}</span></div></div>
+      <div className="section-heading"><div><h2 id="group-actions-title">{t("Działania")}</h2><span>{openActions.length} {t("otwartych ·")}{" "}{historicalActions.filter((action) => action.status === "completed").length} {t("ukończonych")}</span></div></div>
       {actions.length ? <ActionStatusHoldHint /> : null}
-      <div ref={actionsSectionRef} className="action-list" role="list">{actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status)).map((action) => renderAction(action, action.id === nextAction?.id))}</div>
+      <div ref={actionsSectionRef} className="action-list" role="list">{openActions.map((action) => renderAction(action, action.id === nextAction?.id))}</div>
       <InlineGoalAction goal={goal} inputRef={newActionInputRef} />
       {historicalActions.length ? <details className="goal-action-history"><summary><History />{t("Historia Działań")}{" "}<span>{historicalActions.length}</span></summary><div className="action-list" role="list">{historicalActions.map((action) => renderAction(action))}</div></details> : null}
-      {!isCategory && goal.status === "active" && actions.length > 0 && !actions.some((action) => !["completed", "cancelled", "skipped"].includes(action.status)) ? <div className="group-completion-notice"><p>{t("Nie ma już otwartych Działań. Jeśli cała praca jest gotowa, zamknij zadanie nadrzędne.")}</p><Button onClick={() => { setGoalStatusError(""); setPendingGoalStatus("achieved"); }}>{t("Zamknij zadanie")}</Button></div> : null}
+      {!isCategory && goal.status === "active" && historicalActions.length > 0 && !openActions.length ? <div className="group-completion-notice"><p>{t("Nie ma już otwartych Działań. Jeśli cała praca jest gotowa, zamknij zadanie nadrzędne.")}</p><Button onClick={() => { setGoalStatusError(""); setPendingGoalStatus("achieved"); }}>{t("Zamknij zadanie")}</Button></div> : null}
     </Panel>
     {!isCategory ? <section className="goal-criteria-surface" aria-labelledby="goal-criteria-title"><div className="goal-section-heading"><div><h2 id="goal-criteria-title">{t("Kryteria sukcesu")}</h2></div><strong>{criteria.length ? t("{0} z {1}", completedCriteria, criteria.length) : ""}</strong></div>{criteria.length ? <><ul className="plain-list">{visibleCriteria.map((item) => { const key = `criterion:${item.id}`; return <li key={item.id}><label className="criterion-check"><input type="checkbox" checked={item.completed} disabled={actionMutation.isBusy(key)} onChange={() => void actionMutation.run(key, () => updateGoal(goal.id, { criteria: criteria.map((criterion) => criterion.id === item.id ? { ...criterion, completed: !criterion.completed } : criterion) }))} />{item.completed ? <Check /> : <Circle />}<span>{item.title}</span></label>{actionMutation.error(key) ? <p className="inline-mutation-error" role="alert">{actionMutation.error(key)} <button type="button" onClick={() => void actionMutation.retry(key)?.()}>{t("Spróbuj ponownie")}</button></p> : null}</li>; })}</ul>{criteria.length > 3 ? <button type="button" className="show-more-link" onClick={() => setCriteriaExpanded((current) => !current)}>{criteriaExpanded ? t("Pokaż mniej") : t("Pokaż wszystkie ({0})", criteria.length)}</button> : null}</> : <div className="criteria-empty"><p className="muted-copy">{t("Nie określono jeszcze kryteriów sukcesu.")}</p><Button variant="ghost" onClick={openGoalEditor}><Plus />{t("Dodaj kryteria")}</Button></div>}</section> : null}
     <Panel className="goal-secondary" aria-label={t("Szczegóły grupy")}>

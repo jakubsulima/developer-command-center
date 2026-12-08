@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
@@ -9,6 +9,7 @@ import { demoState } from "../data/demo";
 import { emptyState } from "../data/empty";
 import { createLocalWorkspaceRepository } from "../data/localWorkspaceRepository";
 import { localDateForTimeZone } from "../domain/activity";
+import type { SetActionVisibilityInput } from "../domain/types";
 import { App } from "./App";
 import { StoreProvider } from "./store";
 import { StoreContext, type AppStore } from "./store-context";
@@ -47,6 +48,133 @@ function enableDesktopPreview() {
 }
 
 describe("lista wszystkich Działań", () => {
+  it("archiwizuje z klawiatury, stronicuje po odświeżeniu i przywraca ze szczegółów", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    const action = {
+      id: "archive-this", title: "Działanie do odłożenia", detail: "Zachowany opis", version: 1, status: "ready" as const,
+      priority: "high" as const, position: 0, isNext: false, pinnedToToday: true, scheduledFor: "2020-06-11",
+      checklist: [{ id: "kept", title: "Zachowany krok", completed: true }]
+    };
+    state.actions = [action, { ...action, id: "active-neighbor", title: "Bieżący sąsiad", priority: "normal" },
+      ...Array.from({ length: 31 }, (_, index) => ({
+        ...action, id: `older-${String(index).padStart(2, "0")}`, title: `Starsze Działanie ${index}`, archivedAt: "2020-01-01T10:00:00Z"
+      }))];
+    state.knowledge = [{ id: "archive-material", title: "Powiązany materiał", type: "resource", detail: "" }];
+    state.knowledgeLinks = [{ id: "archive-material-link", knowledgeItemId: "archive-material", actionId: action.id, meaning: "material", createdAt: "2020-06-11T12:00:00Z" }];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const list = renderApp();
+    const menu = await screen.findByRole("button", { name: "Opcje działania: Działanie do odłożenia" });
+    menu.focus();
+    await user.keyboard("{Enter}");
+    const archive = screen.getByRole("menuitem", { name: "Archiwizuj" });
+    archive.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("Zarchiwizowano Działanie.");
+    expect(screen.queryByRole("link", { name: action.title })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bieżący sąsiad" }).closest("section")).toHaveFocus();
+    await user.click(screen.getByRole("link", { name: "Archiwum" }));
+    expect(await screen.findByRole("heading", { name: "Archiwum Działań" })).toBeVisible();
+    expect(screen.getByTestId("location-address")).toHaveTextContent("/actions?view=archived");
+    list.unmount();
+
+    const archiveView = renderApp("/actions?view=archived");
+    expect(await screen.findByRole("link", { name: action.title })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Starsze Działanie 0" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pokaż więcej" }));
+    const last = await screen.findByRole("link", { name: "Starsze Działanie 0" });
+    await user.click(within(last.closest("li")!).getByRole("button", { name: "Przywróć: Starsze Działanie 0" }));
+    await screen.findByText("Przywrócono Działanie.");
+    expect(screen.queryByRole("link", { name: "Starsze Działanie 0" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: action.title }));
+    expect(await screen.findByRole("heading", { name: action.title })).toBeVisible();
+    archiveView.unmount();
+
+    renderApp("/actions/archive-this");
+    expect(await screen.findByText("W Archiwum")).toBeVisible();
+    expect(screen.getByText("Zachowany opis")).toBeVisible();
+    expect(screen.getByText("Wysoki priorytet")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Powiązany materiał/ })).toHaveAttribute("href", "/knowledge/archive-material");
+    expect(screen.queryByRole("button", { name: /Odłącz Powiązany materiał/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Zachowany krok" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Edytuj" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Przywróć" }));
+    await screen.findByText("Przywrócono Działanie.");
+    expect(screen.getByText(/Termin przed przywróceniem/)).toBeVisible();
+    expect(screen.queryByText("W Archiwum")).not.toBeInTheDocument();
+    const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
+    const restored = await repository.loadAction(action.id);
+    expect(restored).toMatchObject({ status: "ready", priority: "high", pinnedToToday: false, version: 3, previousScheduledFor: action.scheduledFor });
+    expect(restored?.archivedAt).toBeUndefined();
+    expect(restored?.scheduledFor).toBeUndefined();
+  });
+
+  it.each(["grupy", "Projektu"])("zachowuje ukończone Działanie w historii %s po archiwizacji", async (context) => {
+    vi.stubGlobal("innerWidth", 390);
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    const project = { ...demoState.areas[0]!, id: "archive-history-project", visibility: "active" as const };
+    const group = { ...demoState.goals[0]!, id: "archive-history-group", areaId: project.id, visibility: "active" as const };
+    const action = {
+      id: "archive-history-action", title: "Działanie w historii", detail: "", version: 1, status: "completed" as const,
+      goalId: group.id, areaId: project.id, completedAt: new Date().toISOString(),
+      position: 0, isNext: false, pinnedToToday: false, checklist: []
+    };
+    state.areas = [project];
+    state.goals = [group];
+    state.actions = [action];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const app = renderApp(context === "grupy" ? `/goals/${group.id}` : `/projects/${project.id}?view=actions&actions=history`);
+    if (context === "grupy") await user.click(await screen.findByText("Historia Działań"));
+    const linkName = context === "grupy" ? action.title : `Otwórz Działanie: ${action.title}`;
+    expect(await screen.findByRole("link", { name: linkName })).toBeVisible();
+
+    await act(async () => {
+      await app.store().setActionVisibility({ actionId: action.id, expectedVersion: 1, visibility: "archived", commandId: crypto.randomUUID() });
+    });
+
+    const row = screen.getByRole("link", { name: linkName }).closest<HTMLElement>("[data-action-id]")!;
+    expect(row).toBeVisible();
+    expect(row.querySelector(".action-list-row-status")).toBeNull();
+    expect(within(row).queryByRole("button", { name: /Edytuj|Więcej opcji/i })).not.toBeInTheDocument();
+  });
+
+  it.each(["konflikt wersji", "utrata odpowiedzi"])("ponawia archiwizację po błędzie: %s", async (failure) => {
+    const conflict = failure === "konflikt wersji";
+    const state = structuredClone(emptyState);
+    const action = {
+      id: "archive-retry-action", title: "Działanie do ponowienia", detail: "", version: 1, status: "ready" as const,
+      position: 0, isNext: false, pinnedToToday: false, checklist: []
+    };
+    state.actions = [action];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const attempts: SetActionVisibilityInput[] = [];
+    const app = renderApp(`/actions/${action.id}`, false, (store) => ({
+      ...store,
+      async setActionVisibility(input) {
+        attempts.push(input);
+        if (attempts.length === 1) {
+          if (conflict) await store.updateAction(action.id, { detail: "Równoległa edycja" });
+          else {
+            await store.setActionVisibility(input);
+            throw new Error("Nie odebrano odpowiedzi.");
+          }
+        }
+        return store.setActionVisibility(input);
+      }
+    }));
+
+    fireEvent.click(await screen.findByLabelText("Więcej opcji Działania"));
+    fireEvent.click(screen.getByText("Archiwizuj", { selector: "button" }));
+    fireEvent.click(await screen.findByText("Spróbuj ponownie", { selector: ".inline-mutation-error button" }));
+
+    await screen.findByText("Zarchiwizowano Działanie.");
+    expect(attempts.map(({ expectedVersion }) => expectedVersion)).toEqual(conflict ? [1, 2] : [1, 1]);
+    expect(new Set(attempts.map(({ commandId }) => commandId)).size).toBe(conflict ? 2 : 1);
+    expect(app.store().state.actions[0]).toMatchObject({ archivedAt: expect.any(String), version: conflict ? 3 : 2 });
+  });
+
   it("ustawia priorytet z dalszej strony, zachowuje go po odświeżeniu i przywraca Normalny w szczegółach", async () => {
     vi.stubGlobal("innerWidth", 390);
     const user = userEvent.setup();

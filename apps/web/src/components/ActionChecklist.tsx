@@ -18,7 +18,7 @@ export function ActionChecklist({ action, busy = false, collapsible = false }: {
   const [expanded, setExpanded] = useState(false);
   const [lastChange, setLastChange] = useState<ChecklistChange>();
   const completeCount = action.checklist.filter((entry) => entry.completed).length;
-  const readOnly = ["completed", "cancelled", "skipped"].includes(action.status);
+  const readOnly = Boolean(action.archivedAt || action.archivedContext) || ["completed", "cancelled", "skipped"].includes(action.status);
   const disabled = busy || readOnly || mutation.isBusy(action.id);
   const error = mutation.error(action.id);
 

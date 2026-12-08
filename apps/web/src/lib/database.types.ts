@@ -2935,6 +2935,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      get_archived_actions_page: {
+        Args: { target_workspace_id: string; page_size?: number; cursor_sort_value?: string; cursor_id?: string }
+        Returns: Json
+      }
+      set_action_visibility_checked: {
+        Args: { target_workspace_id: string; target_action_id: string; expected_version: number; target_visibility: string; command_idempotency_key: string }
+        Returns: Json
+      }
       get_action_item: { Args: { target_action_id: string }; Returns: Json }
       get_actions_filtered_page: {
         Args: {
