@@ -27,10 +27,10 @@ function allowedMeanings(kind: KnowledgeKind): KnowledgeRelationMeaning[] {
   return ["material", "reference"];
 }
 
-export function ActionKnowledgeRelations({ action, navigation, variant = "compact", onAddResult }: { action: GoalAction; navigation?: { breadcrumbs: NavigationBreadcrumb[]; returnTo: string; returnLabel: string }; variant?: "compact" | "detail"; onAddResult?: () => void }) {
+export function ActionKnowledgeRelations({ action, navigation, variant = "compact", onAddResult }: { action: GoalAction; navigation?: { breadcrumbs: NavigationBreadcrumb[]; returnTo: string; returnLabel: string }; variant?: "compact" | "detail" | "focus"; onAddResult?: () => void }) {
   const { mode, state, linkKnowledge, unlinkKnowledge } = useStore();
   const mutation = useKeyedMutation();
-  const readOnly = Boolean(action.archivedAt || action.archivedContext);
+  const readOnly = variant === "focus" || Boolean(action.archivedAt || action.archivedContext);
   const location = useLocation();
   const [selectedId, setSelectedId] = useState("");
   const [expandedGroups, setExpandedGroups] = useState<Partial<Record<KnowledgeRelationMeaning, boolean>>>({});
@@ -69,7 +69,8 @@ export function ActionKnowledgeRelations({ action, navigation, variant = "compac
       </div>
     </div>;
   };
-  if (variant === "detail") return <section className="action-relations-detail" aria-labelledby={`action-relations-${action.id}`}>
+  if (variant === "focus" && !links.length) return null;
+  if (variant !== "compact") return <section className="action-relations-detail" aria-labelledby={`action-relations-${action.id}`}>
     <h2 id={`action-relations-${action.id}`} aria-label={t("Wiedza Działania")}>{t("Wiedza")}</h2>
     {!readOnly ? <div className="action-knowledge-tools">
       {onAddResult ? <Button variant="ghost" onClick={onAddResult}><Plus aria-hidden="true" />{t("Dodaj rezultat")}</Button> : null}

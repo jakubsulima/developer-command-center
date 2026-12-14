@@ -21,6 +21,62 @@ function renderApp(path: string) {
 }
 
 describe("codzienna pętla Działania na Starcie", () => {
+  it("cofa ukończenie przypiętego wystąpienia bez modyfikacji serii", async () => {
+    const state = structuredClone(demoState);
+    const step = state.actions.find(item => item.id === "action-budget-today")!;
+    step.recurringTemplateId = "series-budget";
+    step.occurrenceDate = "2026-08-04";
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const user = userEvent.setup();
+    renderApp("/");
+    await screen.findByText("Najważniejsze teraz");
+    const snapshot = () => JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;
+    await waitFor(() => expect(snapshot().actions).toBeDefined());
+    const before = snapshot();
+    const row = screen.getByText("Najważniejsze teraz").closest("li")!;
+    expect(row.closest("details")).toBeNull();
+    expect(within(row).getByText(/Przegląd budżetu/)).toBeVisible();
+    await user.click(within(row).getByRole("button", { name: /Ukończ:/ }));
+    await user.click(await screen.findByRole("button", { name: "Cofnij" }));
+    await screen.findByText("Najważniejsze teraz");
+    await waitFor(() => {
+      const after = snapshot();
+      expect(after.actions.find((a: { id: string }) => a.id === step.id)).toMatchObject({
+        pinnedToToday: true, occurrenceDate: step.occurrenceDate, status: "ready"
+      });
+      expect(after.recurringActionTemplates).toEqual(before.recurringActionTemplates);
+      expect(after.reviews).toEqual(before.reviews);
+    });
+  });
+
+  it("ukrywa edycję i przywracanie archiwalnego kroku w skupieniu", async () => {
+    const state = structuredClone(demoState);
+    const action = state.actions.find(item => item.id === "action-budget-today")!;
+    action.archivedAt = "2026-12-01T10:00:00Z";
+    action.checklist = [{ id: "c", title: "Test", completed: true }];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    renderApp("/actions/action-budget-today?focus=1");
+    expect(await screen.findByLabelText("Test")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^(Ukończ|Przywróć|Edytuj)$/ })).toBeNull();
+    expect(screen.getByLabelText("Wyjdź ze skupienia")).toBeVisible();
+  });
+
+  it("kończy w skupieniu, cofa i zapisuje jeden rezultat", async () => {
+    const user = userEvent.setup();
+    renderApp("/actions/action-budget-today?focus=1");
+    await user.click(await screen.findByRole("button", { name: "Ukończ" }));
+    await user.click(await screen.findByRole("button", { name: "Cofnij" }));
+    await user.click(await screen.findByRole("button", { name: "Ukończ" }));
+    await user.click(await screen.findByRole("button", { name: "Dodaj rezultat" }));
+    const form = within(screen.getByRole("form", { name: "Utwórz rezultat" }));
+    await user.dblClick(form.getByRole("button", { name: "Utwórz" }));
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;
+      expect(saved.knowledgeLinks.filter((link: { meaning: string; actionId: string }) =>
+        link.meaning === "result" && link.actionId === "action-budget-today")).toHaveLength(1);
+    });
+  });
+
   it("kończy z listy jednym dotknięciem, pokazuje Cofnij i przywraca Działanie", async () => {
     const user = userEvent.setup();
     const app = renderApp("/");

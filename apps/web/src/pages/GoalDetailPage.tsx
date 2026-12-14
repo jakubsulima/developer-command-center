@@ -241,6 +241,7 @@ export function GoalDetailPage() {
   };
 
   const openActions = actions.filter(isOpenAction);
+  if (!isCategory && nextAction) openActions.sort((a, b) => Number(b.id === nextAction.id) - Number(a.id === nextAction.id));
   const historicalActions = groupActions.filter((action) => !isOpenAction(action));
   const saveProgress = (event: FormEvent) => {
     event.preventDefault();
@@ -294,7 +295,7 @@ export function GoalDetailPage() {
           <summary><span className="goal-secondary-icon"><History /></span><span className="goal-secondary-label"><strong>{t("Historia postępu")}</strong><small>{t("Decyzje, rezultaty i wcześniejsze aktualizacje")}</small></span><span className="goal-secondary-count">{updates.length}{progressPage.hasNextPage ? "+" : ""}</span><ChevronDown /></summary>
           <div className="goal-secondary-content"><div className="timeline">{updates.map((entry) => <div key={entry.id}><span>{progressKindLabels[entry.kind]}</span><p>{entry.content}</p><time>{new Date(entry.createdAt).toLocaleString(locale)}</time></div>)}{!updates.length && <p className="muted-copy">{t("Pierwsza krótka aktualizacja zbuduje historię postępu.")}</p>}</div>{progressPage.isError && updates.length ? <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać dalszej historii postępu.")}</p> : null}{updates.length && progressPage.hasNextPage ? <div className="list-pagination"><Button loading={progressPage.isFetchingNextPage} onClick={() => void progressPage.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}</div>
         </details>
-        <details className="goal-secondary-section">
+        <details className="goal-secondary-section" open={isCategory || undefined}>
           <summary><span className="goal-secondary-icon"><Link2 /></span><span className="goal-secondary-label"><strong>{t("Powiązana Wiedza")}</strong><small>{t("Materiały wspierające tę grupę")}</small></span><span className="goal-secondary-count">{linkedKnowledge.length}</span><ChevronDown /></summary>
           <div className="goal-secondary-content">{linkedKnowledge.map(({ link, item }) => <div className="linked-knowledge" key={link.id} data-navigation-card-id={navigationCardId("knowledge", item!.id)} tabIndex={-1}><NavigationLink to={routeForEntity({ type: "knowledge", id: item!.id })} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={t("Grupa: {0}", goal.title)} sourceCardId={navigationCardId("knowledge", item!.id)}>{item!.title}</NavigationLink><Button variant="ghost" aria-label={t("Odłącz {0}", item!.title)} onClick={() => void unlinkKnowledge(link.id)}>×</Button></div>)}<div className="inline-link"><select aria-label={t("Element Wiedzy")} value={knowledgeId} onChange={(event) => setKnowledgeId(event.target.value)}><option value="">{t("Wybierz materiał…")}</option>{state.knowledge.filter((item) => !links.some((link) => link.knowledgeItemId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><Button disabled={!knowledgeId} onClick={() => void linkKnowledge(knowledgeId, { goalId: goal.id }, "material").then(() => setKnowledgeId(""))}>{t("Połącz")}</Button></div></div>
         </details>
@@ -317,7 +318,7 @@ export function GoalDetailPage() {
           <label className="field-label" htmlFor="edit-goal-outcome">{editedGroupIsTask ? t("Opis i rezultat") : t("Opis")}</label>
           <textarea id="edit-goal-outcome" disabled={dialogSaving} rows={3} value={goalForm.outcome} onChange={(event) => setGoalForm((current) => ({ ...current, outcome: event.target.value }))} />
           <ActionGroupTypePicker value={editedGroupType} disabled={dialogSaving} conversionBlocker={conversionBlocker} onChange={(groupType) => setGoalForm((current) => ({ ...current, groupType }))} />
-          {editedGroupType !== actionGroupType(goal) ? <p className="muted-copy">{t("Zmiana typu zachowuje opis, Działania, Wiedzę i historię. Kategoria służy stałemu porządkowaniu pracy.")}</p> : null}
+          {editedGroupType !== actionGroupType(goal) ? <p className="muted-copy">{t("Zmiana typu zachowuje opis, Działania, Wiedzę i historię.")}</p> : null}
           {editedGroupIsTask ? <>
             <label className="field-label" htmlFor="edit-goal-criteria">{t("Kryteria sukcesu")}{" "}<span className="optional-label">{t("jedno w linii")}</span></label>
             <textarea id="edit-goal-criteria" disabled={dialogSaving} rows={4} value={goalForm.criteria} onChange={(event) => setGoalForm((current) => ({ ...current, criteria: event.target.value }))} />

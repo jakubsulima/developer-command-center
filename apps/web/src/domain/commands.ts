@@ -58,6 +58,7 @@ export type DomainCommand =
   changedAt: string;
 } | {
   type: "create_action";
+  weeklyNext?: boolean;
   id: string;
   title: string;
   detail?: string;
@@ -88,6 +89,7 @@ export type DomainCommand =
   changedAt: string;
 } | {
   type: "set_next_action";
+  onlyIfEmpty?: boolean;
   goalId: string;
   actionId: string;
 } | ({
@@ -685,6 +687,16 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     } : item) };
   }
 
+  if ((command.type === "set_next_action" && command.onlyIfEmpty) || (command.type === "create_action" && command.weeklyNext)) {
+    const goal = state.goals.find(item => item.id === command.goalId);
+    const id = command.type === "create_action" ? command.id : command.actionId;
+    if (!goal || actionGroupType(goal) !== "task" || goal.status !== "active" || goal.visibility !== "active"
+      || state.actions.some(a => a.goalId === goal.id && a.id !== id && isActiveAction(a)
+        && (command.type === "create_action" ? ["ready", "in_progress", "testing", "blocked"].includes(a.status) : a.isNext))) {
+      throw new Error("next_action_changed");
+    }
+  }
+
   if (command.type === "set_next_action") {
     const target = state.actions.find((action) => action.id === command.actionId && action.goalId === command.goalId);
     if (!target || !isActiveAction(target) || !["ready", "in_progress"].includes(target.status)) throw new Error("next_action_not_ready");
@@ -800,7 +812,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     const position = state.actions.filter((action) => action.goalId === command.goalId).length;
     return { ...state, actions: [...state.actions, {
       id: command.id,
-      version: 1,
+      version: command.weeklyNext ? 2 : 1,
       title,
       detail: command.detail?.trim() ?? "",
       goalId: command.goalId,

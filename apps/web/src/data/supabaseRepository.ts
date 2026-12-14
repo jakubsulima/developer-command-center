@@ -482,6 +482,14 @@ export async function updateGoalRemote(goalId: string, expectedVersion: number, 
 }
 
 export async function createActionRemote(workspaceId: string, id: string, input: NewActionInput, materialLinks: Array<{ id: string; knowledgeItemId: string }> = []) {
+  if (input.weeklyNext && input.goalId) {
+    dataOrThrow(await getSupabase().rpc("choose_weekly_action", {
+      target_goal_id: input.goalId, target_action_id: id, action_title: input.title,
+      action_detail: input.detail ?? "", action_scheduled_for: input.scheduledFor,
+      action_pinned_to_today: input.pinnedToToday ?? false
+    }), t("Utworzenie Działania"));
+    return;
+  }
   dataOrThrow(await getSupabase().rpc("create_action_item", {
     target_workspace_id: workspaceId,
     target_action_id: id,
@@ -568,7 +576,13 @@ export async function undoActionCompletionRemote(input: {
   }), t("Cofnięcie ukończenia Działania"));
 }
 
-export async function setNextActionRemote(goalId: string, actionId: string) {
+export async function setNextActionRemote(goalId: string, actionId: string, onlyIfEmpty = false) {
+  if (onlyIfEmpty) {
+    dataOrThrow(await getSupabase().rpc("choose_weekly_action", {
+      target_goal_id: goalId, target_action_id: actionId
+    }), t("Wybór następnego Działania"));
+    return;
+  }
   dataOrThrow(await getSupabase().rpc("set_next_action_checked", {
     target_goal_id: goalId,
     target_action_id: actionId,

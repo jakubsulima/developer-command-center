@@ -1,5 +1,7 @@
 import { locale, t } from "../i18n/language";
 import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
+import { InlineGoalAction } from "../components/InlineGoalAction";
+import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { WeeklyKnowledge } from "../components/WeeklyKnowledge";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
@@ -16,8 +18,8 @@ import { AppShell, PageHeading } from "../components/AppShell";
 import { DraftStatus } from "../components/DraftStatus";
 import { horizontalTabIndex } from "../components/horizontalTabIndex";
 import { Badge, Button, Panel } from "../components/ui";
-import { blockedActions, deriveWeeklyReview } from "../domain/weeklyReview";
-import { formatWorkspaceDateRange, localDateForTimeZone } from "../domain/activity";
+import { isOpenAction, blockedActions, deriveWeeklyReview } from "../domain/weeklyReview";
+import { isVisibleWorkspaceAction, formatWorkspaceDateRange, localDateForTimeZone } from "../domain/activity";
 import { pluralForm } from "../domain/labels";
 import { usePersistentDraft } from "../hooks/usePersistentDraft";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
@@ -53,7 +55,7 @@ interface WeeklyReviewNoteDraft { note: string; pendingRevisionId?: string }
 
 export function ReviewPage() {
   const desktop = useDesktopLayout();
-  const { state, mode, completeReview, updateAction, setActionStatus, createAction } = useStore();
+  const { state, mode, setNextAction, completeReview, updateAction, setActionStatus, createAction } = useStore();
   const location = useLocation();
   const navigate = useNavigate();
   const reviewsPage = useWorkspaceInfinitePage<ReviewRecord>("reviews", 100);
@@ -165,14 +167,46 @@ export function ReviewPage() {
   const restoreKnowledge = Boolean(restoreId?.startsWith("knowledge-"));
   useNavigationRestoration(activeTab === "summary" && !restoreKnowledge);
   const items = groups?.items ?? [];
-  const groupLinks = items.map(item => {
+  const decisions = useKeyedMutation();
+  const [decisionId, setDecisionId] = useState<string>();
+  const focusAfterDecision = (index: number) => requestAnimationFrame(() => {
+    const links = document.querySelectorAll<HTMLElement>("#weekly-review-panel-summary:not([hidden]) .weekly-group-link");
+    const target = links[index] ?? links[links.length - 1] ?? document.querySelector<HTMLElement>("#weekly-attention-title");
+    target?.focus();
+  });
+  const groupLinks = items.map((item, index) => {
+    const goal = state.goals.find(candidate => candidate.id === item.id);
+    const choosing = item.id === decisionId;
+    const actions = choosing ? state.actions.filter(action => action.goalId === item.id && isVisibleWorkspaceAction(state, action) && isOpenAction(action)) : [];
+    const key = "weekly-next:" + item.id;
+    const choose = (actionId: string) => decisions.run(key, async () => {
+      await setNextAction(item.id, actionId, true);
+      focusAfterDecision(index);
+    });
     const cardId = navigationCardId("goal", item.id);
-    return <NavigationLink key={item.id} className="weekly-overview-row weekly-group-link" to={item.to}
+    return <div key={item.id} className="weekly-decision"><NavigationLink className="weekly-overview-row weekly-group-link" to={item.to}
       returnTo={returnTo} returnLabel={returnLabel} breadcrumbs={[{ label: returnLabel, to: returnTo }]}
       sourceCardId={cardId} data-navigation-card-id={cardId}>
-      <span><strong>{item.title}</strong><small>{item.label}</small></span>
+      <span><strong>{item.title}</strong><small className="sr-only">{item.label}</small></span>
       <ChevronRight aria-hidden="true" />
-    </NavigationLink>;
+    </NavigationLink>
+    {activeTab === "summary" && (items.length === 1 || expanded) && <>
+      <Button variant="ghost" aria-expanded={choosing} aria-label={t("Wybierz krok dla grupy {0}", item.title)}
+        onClick={() => setDecisionId(choosing ? undefined : item.id)}>{item.label}{choosing ? <ChevronDown /> : <ChevronRight />}</Button>
+      {choosing && <div>
+      {goal && !actions.length && <InlineGoalAction goal={goal} onWeeklyCreated={() => focusAfterDecision(index)} />}
+      {actions.map(action => <div key={action.id} className="weekly-decision-action">
+        <NavigationLink to={"/actions/" + encodeURIComponent(action.id)} returnTo={returnTo} returnLabel={returnLabel}
+          breadcrumbs={[{ label: returnLabel, to: returnTo }]} sourceCardId={cardId}>
+          {action.title}{action.status === "blocked" && <small>{t("Zablokowane")} · {action.blocker}</small>}
+        </NavigationLink>
+        {["ready", "in_progress"].includes(action.status) && <Button disabled={decisions.isBusy(key)}
+          onClick={() => void choose(action.id)}>{t("Ustaw jako następne")}</Button>}
+      </div>)}
+      </div>}
+    </>}
+    {activeTab === "summary" && decisions.error(key) && <p role="alert" className="inline-mutation-error">{decisions.error(key)} <Button onClick={() => void decisions.retry(key)?.()}>{t("Spróbuj ponownie")}</Button></p>}
+    </div>;
   });
   const hasPendingPlanChanges = Object.keys(planDraft.value.changes).length > 0;
   const selectedGoals = planDraft.value.selectedGoalIds

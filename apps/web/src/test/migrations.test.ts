@@ -103,6 +103,8 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261207072406_action_archive.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261213090000_link_open_action.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261213091000_material_sources.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214091805_high_priority_actions.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214092507_weekly_next_action.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -117,6 +119,28 @@ describe("migracje Supabase", () => {
   afterEach(async () => {
     await database.exec("reset role");
     await database.query("select set_config('request.jwt.claim.sub', '', false)");
+  });
+
+  it("zapisuje wybór tygodnia raz i nie zastępuje równoległej decyzji", async () => {
+    const user = crypto.randomUUID(), other = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1), ($2)", [user, other]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    expect(await scalar("select has_function_privilege('anon','public.choose_weekly_action(uuid,uuid,text,text,date,boolean)','EXECUTE')")).toBe(false);
+    expect(await scalar("select has_function_privilege('anon','public.get_high_priority_actions_page(uuid,text,text,uuid,uuid,date,integer,text,uuid)','EXECUTE')")).toBe(false);
+    const weeklyGoal = crypto.randomUUID(), weeklyStep = crypto.randomUUID();
+    await database.query("insert into public.goals(id,workspace_id,title,outcome) values ($1,$2,'Tydzień','')", [weeklyGoal, workspace]);
+    for (let i = 0; i < 2; i++) expect(await scalar("select public.choose_weekly_action($1,$2,'Nowy')", [weeklyGoal, weeklyStep])).toBe(weeklyStep);
+    expect(await scalar("select version from public.actions where id=$1 and is_next", [weeklyStep])).toBe(2);
+    await expect(scalar("select public.choose_weekly_action($1,$2,'Inny')", [weeklyGoal, crypto.randomUUID()])).rejects.toThrow("next_action_changed");
+    expect(await scalar("select count(*)::int from public.actions where goal_id=$1", [weeklyGoal])).toBe(1);
+    const group = crypto.randomUUID(), step = crypto.randomUUID();
+    await database.query("insert into public.goals(id,workspace_id,title,outcome) values ($1,$2,'Druga','')", [group, workspace]);
+    await database.query("select public.create_action_item($1,$2,$3,null,'Krok','',null,false,$2)", [workspace, step, group]);
+    expect(await scalar("select public.choose_weekly_action($1,$2)", [group, step])).toBe(step);
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+    await expect(scalar("select public.choose_weekly_action($1,$2)", [group, step])).rejects.toThrow("goal_not_found");
   });
 
   it("atomowo archiwizuje Działania i zachowuje zapisane wykonanie tygodnia", async () => {
@@ -312,6 +336,7 @@ describe("migracje Supabase", () => {
       expect(ids.length).toBeLessThanOrEqual(11);
     }
     expect(ids).toEqual([6, 5, 1, 2, 3, 4, 11, 9, 7, 10, 8].map(id));
+    expect(await scalar("select public.get_high_priority_actions_page($1,'open','unscheduled',null,$2,$3,1)", [workspace, group, today])).toMatchObject({ items: [{ id: id(10) }], nextCursor: null });
     const filtered = await scalar<Page>("select public.get_actions_filtered_page($1,'open','today',null,null,$2,1)", [workspace, today]);
     expect(filtered.items[0]).toMatchObject({ id: id(5), priority: "high" });
     expect((await scalar<Page>("select public.get_actions_filtered_page($1,'open','today',null,null,$2,1,$3,$4)", [workspace, today, filtered.nextCursor!.sortValue, filtered.nextCursor!.id])).items[0]?.id).toBe(id(1));
@@ -330,6 +355,7 @@ describe("migracje Supabase", () => {
     expect((await scalar<Page>("select public.get_waiting_actions_page($1,'waiting',null,null,$2,1)", [workspace, today])).items[0]?.id).toBe(id(1));
 
     await database.query("select set_config('request.jwt.claim.sub',$1,false)", [otherUser]);
+    expect(await scalar("select public.get_high_priority_actions_page($1)", [workspace])).toMatchObject({ items: [] });
     await expect(update(5, version + 1, { priority: "high" })).rejects.toThrow("action_not_found");
     expect(await scalar("select public.get_action_item($1)", [id(5)])).toBeNull();
     expect((await first()).items).toEqual([]);
@@ -635,7 +661,7 @@ describe("migracje Supabase", () => {
     const ids = Array.from({length:6},(_,i)=>`ac041000-0000-0000-0000-${String(i+10).padStart(12,'0')}`);
     for(let i=0;i<5;i++)await database.query("select public.save_action_view($1,$2,'Today','{\"view\":\"today\"}'::jsonb,$3,0)",[workspace,ids[i],i]);
     await expect(database.query("select public.save_action_view($1,$2,'Sixth','{\"view\":\"open\"}'::jsonb,0,0)",[workspace,ids[5]])).rejects.toThrow(/limit/);
-    await database.query("select public.save_action_view($1,$2,'Renamed','{\"view\":\"today\"}'::jsonb,0,1)",[workspace,ids[0]]);
+    await database.query("select public.save_action_view($1,$2,'Renamed','{\"priority\":\"high\",\"view\":\"today\"}'::jsonb,0,1)",[workspace,ids[0]]);
     await expect(database.query("select public.delete_action_view($1,1)",[ids[0]])).rejects.toThrow(/conflict/);
     expect(await scalar("select count(*)::int from public.saved_action_views where workspace_id=$1",[workspace])).toBe(5);
     await database.query("select set_config('request.jwt.claim.sub',$1,false)",[other]);

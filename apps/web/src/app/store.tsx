@@ -74,21 +74,28 @@ function runScopedCommand(
   command: Parameters<typeof executeDomainCommand>[1],
   scopes: MutationScope[],
   persist: () => Promise<void>,
-  prepare = (state: AppState) => state
+  prepare = (state: AppState) => state,
+  waitForConfirmation = false
 ) {
   let previous: AppState;
+  let confirmed = false;
   return coordinator.run({
     key,
     apply: () => {
       previous = getState();
       const nextState = executeDomainCommand(prepare(previous), command);
+      if (waitForConfirmation) return { nextState: previous, rollback: (current: AppState) => current };
       return {
         nextState,
         rollback: (current) => restoreMutationScopes(current, previous, scopes),
         reapply: (fresh) => executeDomainCommand(prepare(fresh), command)
       };
     },
-    persist
+    persist: waitForConfirmation ? async () => { await persist(); confirmed = true; } : persist,
+    reconcile: waitForConfirmation ? async () => {
+      if (!confirmed) return;
+      return executeDomainCommand(prepare(getState()), command);
+    } : undefined
   });
 }
 
@@ -714,7 +721,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const command = { type: "create_action", id, ...input, materialKnowledgeLinks, createdAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `action:${id}`, command, [{ collection: "actions", ids: [id] }, { collection: "knowledgeLinks", ids: materialKnowledgeLinks.map((link) => link.id) }], async () => {
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).createActionRemote(stateRef.current.workspaceId!, id, input, materialKnowledgeLinks), `action:${id}`);
-      });
+      }, undefined, input.weeklyNext);
       return id;
     },
     async updateAction(actionId, changes, requestedVersion) {
@@ -959,12 +966,12 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         throw error;
       }
     },
-    async setNextAction(goalId, actionId) {
-      const command = { type: "set_next_action", goalId, actionId } as const;
+    async setNextAction(goalId, actionId, onlyIfEmpty = false) {
+      const command = { type: "set_next_action", goalId, actionId, onlyIfEmpty } as const;
       const affected = stateRef.current.actions.filter((action) => action.goalId === goalId && (action.isNext || action.id === actionId)).map((action) => action.id);
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `goal:${goalId}:actions`, command, [{ collection: "actions", ids: affected }], async () => {
-        if (mode !== "demo") await runRemote(async () => (await loadRepository()).setNextActionRemote(goalId, actionId), `goal:${goalId}:actions`);
-      });
+        if (mode !== "demo") await runRemote(async () => (await loadRepository()).setNextActionRemote(goalId, actionId, onlyIfEmpty), `goal:${goalId}:actions`);
+      }, undefined, onlyIfEmpty);
     },
     async addProgress(goalId, kind, content, actionId, knowledgeItemId, idempotencyKey) {
       const id = idempotencyKey ?? crypto.randomUUID();

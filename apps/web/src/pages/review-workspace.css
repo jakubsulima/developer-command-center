@@ -250,3 +250,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.weekly-decision { min-width: 0; overflow-wrap: anywhere; }
+.weekly-decision > .button { min-height: 44px; padding: 8px; }
+.weekly-decision-action, .weekly-decision .inline-create { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; }
+.weekly-decision-action small { display: block; color: var(--muted-foreground); }
+.weekly-decision-action a { text-decoration: underline; }

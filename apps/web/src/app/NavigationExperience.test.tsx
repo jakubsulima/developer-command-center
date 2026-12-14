@@ -8,6 +8,9 @@ import { emptyState } from "../data/empty";
 import type { AppState } from "../domain/types";
 import { App } from "./App";
 import { StoreProvider } from "./store";
+import { StoreContext } from "./store-context";
+import { useStore } from "./useStore";
+import * as discovery from "../data/knowledgeDiscovery";
 
 function renderApp(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -25,6 +28,109 @@ function seedNavigationState() {
 }
 
 describe("spójna nawigacja kontekstowa", () => {
+  it("zachowuje nierozwiązaną grupę i szkic po błędzie, a ponowienie wskazuje ten sam krok", async () => {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    state.actions[0]!.isNext = false;
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const calls = vi.fn().mockRejectedValueOnce(new Error("next_action_changed"));
+    function FailOnce() {
+      const store = useStore();
+      return <StoreContext.Provider value={{ ...store, setNextAction: async (...args) => {
+        await calls(...args);
+        return store.setNextAction(...args);
+      } }}><App /></StoreContext.Provider>;
+    }
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/review"]}><QueryClientProvider client={new QueryClient()}><DemoAuthProvider><StoreProvider><FailOnce /></StoreProvider></DemoAuthProvider></QueryClientProvider></MemoryRouter>);
+    const note = await screen.findByLabelText(/Najważniejsza decyzja/);
+    await user.type(note, "Ważne");
+    await user.click(screen.getByLabelText(/Wybierz krok dla grupy/));
+    await user.click(screen.getByText("Ustaw jako następne"));
+    const group = screen.getByText("Ustaw jako następne").closest(".weekly-decision")!;
+    await user.click(await within(group as HTMLElement).findByText("Spróbuj ponownie"));
+    await waitFor(() => expect(group).not.toBeInTheDocument());
+    expect(calls.mock.calls).toEqual([["nav-goal", "nav-action", true], ["nav-goal", "nav-action", true]]);
+    expect(note).toHaveValue("Ważne");
+  });
+
+  it.each(["late", "error"])("nie blokuje Startu podczas odczytu źródła (%s)", async mode => {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    state.knowledgeLinks = [];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    let finish!: (items: AppState["knowledge"]) => void;
+    const slow = new Promise<AppState["knowledge"]>(resolve => { finish = resolve; });
+    const read = vi.spyOn(discovery, "findKnowledgeSuggestions").mockImplementation(() =>
+      mode === "late" ? slow : Promise.reject(new Error("test")));
+    try {
+      const user = userEvent.setup();
+      renderApp("/");
+      await user.click(await screen.findByRole("button", { name: "Ukończ: Wykonać krok" }));
+      expect(read).toHaveBeenCalled();
+      await screen.findByText("Działanie ukończone.");
+      finish([{ id: "late", type: "resource", title: "Spóźniony", detail: "" }]);
+      await slow;
+      expect(screen.queryByText("Spóźniony")).toBeNull();
+      expect(screen.queryByText("Najważniejsze teraz")).toBeNull();
+    } finally { read.mockRestore(); }
+  });
+
+  it("zachowuje skupienie i checklistę po powrocie z Wiedzy", async () => {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    state.actions[0]!.checklist = [{ id: "check", title: "Test checklisty", completed: false }];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const user = userEvent.setup();
+    renderApp("/projects/nav-project?view=actions");
+    await user.click(await screen.findByRole("link", { name: /Wykonać krok/ }));
+    await user.click(await screen.findByLabelText("Więcej opcji Działania"));
+    await user.click(screen.getByText("Skupienie"));
+    expect(screen.queryByText("Połącz wiedzę")).toBeNull();
+    await user.click(screen.getByLabelText("Test checklisty"));
+    await user.click(screen.getByText("Wiedza Nawigacji"));
+    await screen.findByRole("heading", { name: "Wiedza Nawigacji" });
+    await user.click(screen.getByRole("link", { name: /Działanie: Wykonać krok/ }));
+    await user.click(await screen.findByLabelText("Wyjdź ze skupienia"));
+    await waitFor(() => expect(screen.getByText("Skupienie")).toHaveFocus());
+    expect(screen.getByLabelText("Test checklisty")).toBeChecked();
+    expect(screen.getByRole("button", { name: /Zmień status: Do zrobienia/ })).toBeVisible();
+  });
+
+  it("otwiera jedyny aktywny Materiał i po powrocie pokazuje go tylko w ostatniej pracy", async () => {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    state.knowledge = [{ id: "resource", type: "resource", title: "Testowy artykuł", detail: "Źródło" },
+      { id: "hidden", type: "resource", title: "Ukryty", detail: "", archivedAt: "2026-10-10" }];
+    state.knowledgeLinks = state.knowledge.map(item => ({ id: item.id, knowledgeItemId: item.id, areaId: "nav-project", meaning: "material", createdAt: "" }));
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const user = userEvent.setup();
+    renderApp("/");
+    await user.click(await screen.findByRole("link", { name: /Jedyny Materiał w Projekcie.*Testowy artykuł/ }));
+    await screen.findByRole("heading", { name: "Testowy artykuł" });
+    await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("button", { name: "Start" }));
+    await screen.findByText("Wróć do pracy");
+    expect(screen.getAllByText("Testowy artykuł")).toHaveLength(1);
+  });
+
+  it("wyróżnia jedno bezpośrednie źródło i usuwa je po zmianie kroku", async () => {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    state.knowledge.push({ id: "other", type: "resource", title: "Nowy artykuł", detail: "", updatedAt: "2026-12-01" });
+    state.knowledgeLinks.push({ id: "other-link", knowledgeItemId: "other", areaId: "nav-project", meaning: "material", createdAt: "" });
+    state.actions.push({ ...state.actions[0]!, id: "second", title: "Drugi", isNext: false, pinnedToToday: true, areaId: undefined, goalId: undefined });
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const user = userEvent.setup();
+    renderApp("/");
+    await screen.findByText("Najważniejsze teraz");
+    expect(document.querySelector(".start-source")).toBeNull();
+    await user.click(screen.getByText("Najważniejsze teraz").closest("li")!.querySelector("button")!);
+    const link = await screen.findByRole("link", { name: /Powiązane bezpośrednio.*Wiedza Nawigacji/ });
+    expect(link).toHaveAttribute("href", "/knowledge/nav-knowledge");
+    await user.click(screen.getByText("Cofnij"));
+    await waitFor(() => expect(document.querySelector(".start-source")).toBeNull());
+  });
+
   it("rozwija wszystkie grupy w Podsumowaniu i przywraca fokus na siódmej", async () => {
     const user = userEvent.setup();
     const state = structuredClone(emptyState);
@@ -50,6 +156,19 @@ describe("spójna nawigacja kontekstowa", () => {
     await user.click(screen.getByRole("button", { name: "Podsumowanie tygodnia" }));
     const restored = await screen.findByRole("link", { name: /Temat 7.*Wybierz następne/ });
     await waitFor(() => expect(restored).toHaveFocus());
+    const note = screen.getByLabelText(/Najważniejsza decyzja/);
+    await user.type(note, "Zostaje");
+    await user.click(screen.getByLabelText("Wybierz krok dla grupy Temat 7"));
+    await user.dblClick(screen.getByRole("button", { name: "Ustaw jako następne" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: /Temat 8/ })).toHaveFocus());
+    await user.click(screen.getByLabelText("Wybierz krok dla grupy Temat 8"));
+    await user.type(screen.getByLabelText("Nowe Działanie"), "Utworzony");
+    await user.click(screen.getByRole("button", { name: "Dodaj i ustaw jako następne" }));
+    await screen.findByRole("button", { name: /7 grup działań/ });
+    expect(note).toHaveValue("Zostaje");
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions).toMatchObject([
+      { id: "step", isNext: true }, { goalId: "8", title: "Utworzony", isNext: true }
+    ]));
   });
 
   it("prowadzi wprost do jedynej pustej grupy z Podsumowania", async () => {

@@ -7,6 +7,14 @@ vi.mock("../lib/supabase", () => ({ getSupabase: getClient }));
 describe("adapter listy Działań Supabase", () => {
   beforeEach(() => getClient.mockReset());
 
+  it("łączy wysoki priorytet z terminem po stronie bazy", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { items: [], nextCursor: null }, error: null });
+    getClient.mockReturnValue({ rpc });
+    await createSupabaseWorkspaceRepository().loadPage({ workspaceId: "workspace-1", collection: "actions", pageSize: 30,
+      actionFilter: { view: "open", priority: "high", schedule: "unscheduled" } });
+    expect(rpc).toHaveBeenCalledWith("get_high_priority_actions_page", expect.objectContaining({ target_schedule: "unscheduled" }));
+  });
+
   it("przekazuje widok, filtry i kursor do RPC oraz dekoduje stronę", async () => {
     const rpc = vi.fn(async (name: string) => name === "get_actions_page"
       ? { data: { items: [{ id: "action-1", title: "Krok", status: "ready" }], nextCursor: { sortValue: "2026-09-08", id: "action-1" } }, error: null }

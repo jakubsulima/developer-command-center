@@ -57,11 +57,11 @@ function isActionScheduleView(view: ActionListView): view is ActionScheduleView 
 }
 
 function readActionSelection(params: URLSearchParams) {
-  const { view, schedule, projectId, goalId } = savedActionFilters(params);
+  const { view, priority, schedule, projectId, goalId } = savedActionFilters(params);
   const status: ActionStatusView = isActionScheduleView(view) ? "open" : view;
   const date: ActionScheduleView = schedule ?? (isActionScheduleView(view) ? view : "open");
-  const count = Number(status !== "open") + Number(date !== "open") + Number(Boolean(projectId)) + Number(Boolean(goalId));
-  return { view, status, date, projectId, goalId, count };
+  const count = Number(Boolean(priority)) + Number(status !== "open") + Number(date !== "open") + Number(Boolean(projectId)) + Number(Boolean(goalId));
+  return { view, priority, status, date, projectId, goalId, count };
 }
 
 function setScheduleParam(params: URLSearchParams, schedule: ActionScheduleView) {
@@ -70,7 +70,7 @@ function setScheduleParam(params: URLSearchParams, schedule: ActionScheduleView)
 }
 
 function clearFilterParams(params: URLSearchParams) {
-  for (const name of ["view", "schedule", "project", "goal"]) params.delete(name);
+  for (const name of ["view", "priority", "schedule", "project", "goal"]) params.delete(name);
 }
 
 function restoreActionParams(params: URLSearchParams, key: string) {
@@ -155,7 +155,7 @@ function ActiveActionsPage() {
     ? `command-actions-filters:${user.id}:${state.workspaceId ?? "demo-workspace"}`
     : undefined;
   const restoreFilters = Boolean(preferenceKey) && !location.state?.actionsFiltersResolved
-    && !["view", "schedule", "project", "goal", "highlight", "preview"].some((name) => urlParams.has(name));
+    && !["view", "priority", "schedule", "project", "goal", "highlight", "preview"].some((name) => urlParams.has(name));
   const params = useMemo(() => restoreFilters && preferenceKey ? restoreActionParams(urlParams, preferenceKey) : urlParams, [preferenceKey, restoreFilters, urlParams]);
   useEffect(() => {
     if (restoreFilters) setParams(params, { replace: true, state: { ...location.state, actionsFiltersResolved: true } });
@@ -175,15 +175,15 @@ function ActiveActionsPage() {
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const previewTriggerRef = useRef<HTMLElement | null>(null);
   const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
-  const { view, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
+  const { view, priority, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
   const [filterDraft, setFilterDraft] = useState<{ baseQuery: string; params: URLSearchParams }>();
   const query = params.toString();
   const draft = filterDraft?.baseQuery === query ? filterDraft.params : undefined;
   const draftSelection = readActionSelection(draft ?? params);
   const now = useWorkspaceClock();
   const today = localDateForTimeZone(now, state.workspaceTimezone);
-  const selectionScope = JSON.stringify([user?.id, state.workspaceId, view, scheduleView, projectId, goalId, today]);
-  const actionFilter = useMemo<ActionListFilter>(() => ({ view, schedule: scheduleView === "open" ? undefined : scheduleView, projectId, goalId, today }), [goalId, projectId, today, view, scheduleView]);
+  const selectionScope = JSON.stringify([user?.id, state.workspaceId, view, priority, scheduleView, projectId, goalId, today]);
+  const actionFilter = useMemo<ActionListFilter>(() => ({ view, priority, schedule: scheduleView === "open" ? undefined : scheduleView, projectId, goalId, today }), [goalId, priority, projectId, today, view, scheduleView]);
   const actionsPage = useWorkspaceInfinitePage<GoalAction>("actions", 30, { actionFilter });
   const highlightId = params.get("highlight") || undefined;
   const highlightQuery = useQuery({
@@ -245,7 +245,7 @@ function ActiveActionsPage() {
 
   useEffect(() => {
     const pending = focusAfterMutation.current;
-    if (!pending || statusTarget) return;
+    if (!pending || statusTarget || actionsPage.isPending) return;
     if (pending.scope !== selectionScope) {
       focusAfterMutation.current = undefined;
       return;
@@ -259,7 +259,7 @@ function ActiveActionsPage() {
     const neighbor = pending.neighborIds.map((id) => rowRefs.current.get(id)).find(Boolean);
     const target = neighbor ?? document.querySelector<HTMLElement>("[data-actions-empty]");
     target?.focus({ preventScroll: true });
-  }, [mutation, orderedItems, selectionScope, statusTarget, visibility]);
+  }, [actionsPage.isPending, mutation, orderedItems, selectionScope, statusTarget, visibility]);
 
   useEffect(() => {
     const row = focusRequest && rowRefs.current.get(focusRequest.actionId);
@@ -479,6 +479,11 @@ function ActiveActionsPage() {
                 </button>)}
               </div>
             </div>
+            <button type="button" className="action-filter-option" aria-pressed={Boolean(draftSelection.priority)}
+              onClick={() => updateDraft(next => draftSelection.priority ? next.delete("priority") : next.set("priority", "high"))}>
+              <span className="action-filter-option-icon" aria-hidden="true">{draftSelection.priority && <Check />}</span>
+              {t("Tylko wysoki priorytet")}
+            </button>
             <div className="actions-filter-context">
               <label className="actions-filter-field"><span>{t("Projekt")}</span><select aria-label={t("Filtr Projektu")} value={draftSelection.projectId ?? ""} onChange={(event) => setContextFilter("project", event.target.value)}>
                 <option value="">{t("Wszystkie projekty")}</option>{state.areas.filter((area) => area.visibility === "active").map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
@@ -493,7 +498,7 @@ function ActiveActionsPage() {
             }} />
           </ActionFilterControl>
         </div>
-        {hasFilters ? <div className="actions-active-filters" aria-label={t("Aktywne filtry")}><Filter />{view !== "open" ? <Badge>{actionListViewLabels[view]}</Badge> : null}{scheduleView !== "open" && scheduleView !== view ? <Badge>{actionScheduleViewLabels[scheduleView]}</Badge> : null}{projectId ? <Badge>{filterLabel(projectId, "project", state)}</Badge> : null}{goalId ? <Badge>{filterLabel(goalId, "goal", state)}</Badge> : null}<Button variant="ghost" onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button></div> : null}
+        {hasFilters ? <div className="actions-active-filters" aria-label={t("Aktywne filtry")}><Filter />{priority && <Badge>{t("Tylko wysoki priorytet")}</Badge>}{view !== "open" ? <Badge>{actionListViewLabels[view]}</Badge> : null}{scheduleView !== "open" && scheduleView !== view ? <Badge>{actionScheduleViewLabels[scheduleView]}</Badge> : null}{projectId ? <Badge>{filterLabel(projectId, "project", state)}</Badge> : null}{goalId ? <Badge>{filterLabel(goalId, "goal", state)}</Badge> : null}<Button variant="ghost" onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button></div> : null}
         <div className="actions-results-summary" aria-live="polite"><span>{resultCountLabel(items.length, listView)}</span>{projectId && goalId ? <small>{t("Projekt i grupa muszą pasować jednocześnie.")}</small> : null}</div>
       </section>
 
@@ -553,7 +558,11 @@ function ActiveActionsPage() {
               <AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
                 items={[
                   ...(desktop ? [{ label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }] : []),
-                  ...actionPriorityMenuItems(action, (priority) => void changeActionPriority(action, priority, updateAction, mutation.run)),
+                  ...actionPriorityMenuItems(action, (value) => void changeActionPriority(action, value, async (...args) => {
+                    if (priority) rememberFocus(action, priorityKey);
+                    await updateAction(...args);
+                    await refreshActions();
+                  }, mutation.run)),
                   { label: t("Archiwizuj"), icon: <Archive aria-hidden="true" />, onClick: () => void visibility.change(action, "archived", () => rememberFocus(action, action.id)) }
                 ]} />
             </>}

@@ -11,6 +11,47 @@ const action = (id: string, changes: Partial<typeof emptyState.actions[number]> 
 describe("deriveHomeSummary", () => {
   const now = new Date("2026-08-21T09:00:00.000Z");
 
+  it("oddziela decyzje od pracy i przelicza wybór po ukończeniu oraz cofnięciu", () => {
+    const state = structuredClone(emptyState);
+    state.actions = [
+      action("late", { scheduledFor: "2026-08-20" }),
+      action("tomorrow", { scheduledFor: "2026-08-22", pinnedToToday: true }),
+      action("blocked", { status: "blocked", reviewOn: "2026-08-21", pinnedToToday: true }),
+      action("hidden", { archivedAt: "2026-08-21", pinnedToToday: true }),
+      action("today", { scheduledFor: "2026-08-21", priority: "high" }),
+      action("manual", { pinnedToToday: true })
+    ];
+    const choose = () => deriveHomeSummary(state, now).recommendation.action?.id;
+    const before = structuredClone(state);
+    expect(choose()).toBe("manual");
+    expect(state).toEqual(before);
+    state.actions[5]!.status = "completed";
+    expect(choose()).toBe("today");
+    state.actions[5]!.status = "ready";
+    expect(choose()).toBe("manual");
+    expect(deriveHomeSummary(state, now).attentionCount).toBe(2);
+  });
+
+  it("przy samych Rutynach proponuje dostępny krok Projektu poza planem", () => {
+    const state = structuredClone(emptyState);
+    state.areas = [{ id: "p", name: "Projekt", visibility: "active", createdAt: "", updatedAt: "" }];
+    state.actions = [action("routine", { recurringTemplateId: "r", scheduledFor: "2026-08-21" }), action("work", { areaId: "p" })];
+    expect(deriveHomeSummary(state, now)).toMatchObject({ dayPlan: [], recommendation: { kind: "next_action", action: { id: "work" } } });
+  });
+
+  it("dzieli przed limitem i liczy przypięte wystąpienie tylko raz", () => {
+    const state = structuredClone(emptyState);
+    state.actions = Array.from({ length: 11 }, (_, i) => action(String(i), {
+      recurringTemplateId: i < 7 ? "series" + i : undefined, scheduledFor: "2026-08-21"
+    }));
+    expect(deriveHomeSummary(state, now).dayPlan).toHaveLength(4);
+    state.actions[0]!.pinnedToToday = true;
+    const { dayPlan, routines } = deriveHomeSummary(state, now);
+    expect(dayPlan[0]?.id).toBe("0");
+    expect(routines).toHaveLength(6);
+    expect(new Set([...dayPlan, ...routines].map(item => item.id)).size).toBe(11);
+  });
+
   it("uwzględnia plan tygodnia przed priorytetem przy tym samym terminie", () => {
     const state = structuredClone(emptyState);
     state.actions = [

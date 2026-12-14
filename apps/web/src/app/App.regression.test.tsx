@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import DemoAuthProvider from "../auth/DemoAuthProvider";
+import { emptyState } from "../data/empty";
 import { demoState } from "../data/demo";
 import * as localWorkspace from "../data/localWorkspaceRepository";
 import type { ReviewRecord, WeeklyReviewSnapshot } from "../domain/types";
@@ -253,6 +254,31 @@ describe("regresje nowego modelu grup działań", () => {
     expect(within(profileCenter).queryByText("Działanie cykliczne")).not.toBeInTheDocument();
   });
 
+  it("pozwala przypiąć krok przy trzech Rutynach i przy niepustym planie", async () => {
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: state.workspaceTimezone }).format(new Date());
+    state.actions = Array.from({ length: 5 }, (_, i) => ({
+      id: "step" + i, title: "Krok " + i, version: 1, position: i, status: "ready", isNext: false,
+      pinnedToToday: false, detail: "", checklist: [], recurringTemplateId: i < 3 ? "series" + i : undefined,
+      scheduledFor: i < 3 ? today : undefined
+    }));
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    renderApp();
+    await user.click(await screen.findByText("Rutyny · 3"));
+    await user.click(screen.getByText("Przypnij istniejące"));
+    const picker = screen.getByLabelText("Wybierz istniejące Działanie");
+    expect(within(picker).getAllByRole("option")).toHaveLength(3);
+    await user.selectOptions(picker, "step3");
+    await user.click(screen.getByRole("button", { name: "Przypnij na dziś" }));
+    expect(await screen.findByText("Plan dnia · 1")).toBeVisible();
+    await user.click(screen.getByText("Przypnij istniejące"));
+    expect(screen.queryByRole("option", { name: /Krok 3/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByText("Cofnij"));
+    expect(await screen.findByText("Plan dnia · 0")).toBeVisible();
+  });
+
   it("pokazuje Na dziś i odkrywa wskazówki dopiero na żądanie", async () => {
     const user = userEvent.setup();
     const state = structuredClone(demoState);
@@ -269,11 +295,14 @@ describe("regresje nowego modelu grup działań", () => {
     renderApp();
 
     const today = await screen.findByRole("region", { name: "Na dziś" });
-    expect(screen.queryByRole("region", { name: "Najważniejsze teraz" })).not.toBeInTheDocument();
+    const selected = within(today).getByText("Najważniejsze teraz").closest("li")!;
+    expect(within(selected).getByText("Spisać stałe koszty")).toBeVisible();
+    expect(within(selected).getByText("To Działanie zostało przez Ciebie przypięte na dziś.")).toBeVisible();
     const help = screen.getByText("Pomóż wybrać następny krok");
     expect(help.closest("details")).not.toHaveAttribute("open");
     await user.click(help);
     const guidance = screen.getByRole("region", { name: "Kierunek od AI" });
+    expect(within(today).getByText("Najważniejsze teraz").closest("li")).toBe(selected);
     expect(Boolean(today.compareDocumentPosition(guidance) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
 
   });

@@ -33,7 +33,9 @@ describe("product improvements",()=>{
     state.actions=state.actions.filter((item)=>item.id!=="pinned");
     expect(deriveHomeSummary(state,now,"demo",["goal"]).recommendation.title).toContain("priority");
     state.actions=[...state.actions,action("due",{status:"blocked",reviewOn:"2026-10-04"})];
-    expect(deriveHomeSummary(state,now).recommendation.title).toContain("due");
+    const summary = deriveHomeSummary(state, now);
+    expect(summary.recommendation.action?.id).toBe("priority");
+    expect(summary.attentionSignals[0]?.actionId).toBe("due");
   });
   it("compares URLs conservatively without removing meaningful query or fragment content",()=>{
     expect(knowledgeUrlKey(" HTTPS://EXAMPLE.COM:443 ")).toBe("https://example.com/");

@@ -93,13 +93,29 @@ Zdecydować, co robić teraz, i wrócić do pracy bez ponownego planowania.
 
 | Odbiór | Karta | Wymaga | Rozmiar |
 | --- | --- | --- | --- |
-| [ ] | [D01 · Oddziel Rutyny i pozwól przypinać przy pełnym planie](D01.md) | — | M |
-| [ ] | [D02 · Najważniejsze teraz bez czekania na AI](D02.md) | [S02](S02.md) | M |
-| [ ] | [D03 · Materiał do bieżącego zadania na Starcie](D03.md) | [D02](D02.md) | M |
-| [ ] | [D04 · Kategoria czy Zadanie nadrzędne](D04.md) | — | S |
-| [ ] | [D05 · Decyzje o następnym kroku bez wychodzenia z tygodnia](D05.md) | [S03](S03.md) | M |
-| [ ] | [D06 · Opcjonalny tryb skupienia w szczegółach Działania](D06.md) | — | M |
-| [ ] | [D07 · Filtr wysokiego priorytetu i zapisany widok](D07.md) | — | M |
+| [x] | [D01 · Oddziel Rutyny i pozwól przypinać przy pełnym planie](D01.md) | — | M |
+| [x] | [D02 · Najważniejsze teraz bez czekania na AI](D02.md) | [S02](S02.md) | M |
+| [x] | [D03 · Materiał do bieżącego zadania na Starcie](D03.md) | [D02](D02.md) | M |
+| [x] | [D04 · Kategoria czy Zadanie nadrzędne](D04.md) | — | S |
+| [x] | [D05 · Decyzje o następnym kroku bez wychodzenia z tygodnia](D05.md) | [S03](S03.md) | M |
+| [x] | [D06 · Opcjonalny tryb skupienia w szczegółach Działania](D06.md) | — | M |
+| [x] | [D07 · Filtr wysokiego priorytetu i zapisany widok](D07.md) | — | M |
+
+**Odbiór etapu 4 · 14 grudnia 2026** — ukończono 7/7 kart i 21 punktów odbioru w kolejności D07 → D01 → D02 → D03 → D04 → D05 → D06. Końcowe `pnpm test` przeszło 890/890 w 92 plikach. Przeszły też `pnpm lint`, `pnpm typecheck`, `VITE_DATA_BACKEND=demo pnpm build` i `git diff --check`. Liczby w kartach dotyczą przebiegów cząstkowych. W D02 dołączono productImprovements, a w D05 testy migracji.
+
+| Próba na danych demo | Wynik |
+| --- | --- |
+| D07 · Działania i Moje widoki | Zapisano filtr wysokiego priorytetu, otwarto go po odświeżeniu i wyczyszczono. Wstecz odtworzyło adres z priority=high. Sprawdzono zamknięcie dialogu klawiszem Escape. |
+| D01–D03 · Start | Przy trzech Rutynach przypięto krok bez terminu. W planie znalazł się jeden wyróżniony krok z uzasadnieniem i źródłem. Po otwarciu źródła i powrocie pojawił się skrót Wróć do pracy. Sprawdzono także angielskie wyróżnienie i rozmiar tekstu 200% na głównym elemencie dokumentu. |
+| D04 · Grupy i nowe Działanie | Użyto klawiatury w wyborze rodzaju i zamknięto formularz przez Escape. Zapisano Działanie bez grupy z długim tytułem przy wysokości widoku 460 px. |
+| D05 · Tydzień | Wskazano gotowy krok w siódmej grupie i utworzono krok w ósmej. Pozostało siedem z dziewięciu spraw i zachował się tekst decyzji. |
+| D06 · Projekt i Skupienie | Zaznaczono punkt, otwarto źródło i wrócono. Zachowały się checklista i focus=1. Wyjście ustawiło fokus na przełączniku. Escape zamknął menu, Wstecz przywróciło widok Działań Projektu. |
+
+**Zakres prób** — Chromium w nowych profilach przy 330 × 844, 390 × 844 i 1366 × 850. Zmniejszenie wysokości symulowało ograniczoną przestrzeń. Nie używano fizycznego telefonu ani jego klawiatury. W testach DOM pozostaje ostrzeżenie o braku implementacji `window.scrollTo`. Dodatkowe testy obejmują cofnięcie ukończenia przypiętego wystąpienia, opóźnienie i awarię podpowiedzi, ponowienie zapisu decyzji, archiwalny krok i jeden Rezultat po dwukliku. Nie wywoływano modelu AI.
+
+**Baza i zgodność** — lokalnie sprawdzono w PGlite migracje [filtra priorytetu](../../../supabase/migrations/20261214091805_high_priority_actions.sql) oraz [wyboru kroku tygodnia](../../../supabase/migrations/20261214092507_weekly_next_action.sql), w tym uprawnienia, izolację przestrzeni i ponowienie po utracie odpowiedzi. Przed użyciem nowych funkcji z Supabase zastosuj obie migracje w tej kolejności. Stare widoki v1 bez pola priority pokazują wszystkie priorytety. W przypadku cofnięcia klienta zachowaj obsługę nowego pola w dekoderze widoków. Nie uruchamiano zdalnych migracji, wdrożenia ani prób z działającym PostgREST.
+
+**Wdrożenie bazy · 14 grudnia 2026** — po odbiorze na osobne polecenie zastosowano w projekcie Supabase `command` migracje `20261214091805_high_priority_actions` i `20261214092507_weekly_next_action`. Ponowna kontrola nie wykazała oczekujących migracji. Zdalnie potwierdzono dostęp do obu nowych funkcji dla roli `authenticated` i brak dostępu dla `anon`. Docker nie zapisał lokalnej kopii katalogu pg-delta z powodu ograniczeń montowania katalogu projektu.
 
 ### 5. Pomoc AI na żądanie
 

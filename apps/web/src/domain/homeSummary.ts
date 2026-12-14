@@ -1,6 +1,7 @@
 import { t } from "../i18n/language";
 import { selectWeeklyMetrics } from "./weeklyMetrics";
 import { blockerTiming, prioritizeWithinSlots, sortRecommendedActions } from "./actionRecommendation";
+import { actionProjectId } from "./actionGroups";
 import { compareActionPriority } from "./actionPriority";
 import type { AppState, Goal, GoalAction, InboxItem } from "./types";
 import { isActionInTodayProjection, isVisibleWorkspaceAction, localDateForTimeZone } from "./activity";
@@ -22,6 +23,7 @@ export interface HomeAttentionSignal {
 }
 
 export interface HomeRecommendation {
+  action?: GoalAction;
   kind: HomeRecommendationKind;
   title: string;
   detail: string;
@@ -41,6 +43,8 @@ export interface HomeSummary {
   today: string;
   isPristineWorkspace: boolean;
   todayActions: GoalAction[];
+  dayPlan: GoalAction[];
+  routines: GoalAction[];
   overdueActions: GoalAction[];
   upcomingActions: GoalAction[];
   attentionSignals: HomeAttentionSignal[];
@@ -111,8 +115,6 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
   );
   const goalsWithoutNextAction = [...activeGoalsWithoutNextAction(state)].filter((goal) => !state.actions.some((action) => action.goalId === goal.id && isVisibleWorkspaceAction(state, action) && ((action.status === "blocked" && blockerTiming(action, today) === "future") || (action.isNext && action.scheduledFor && action.scheduledFor > today)))).sort((a, b) => (a.createdAt ?? "9999").localeCompare(b.createdAt ?? "9999") || a.id.localeCompare(b.id));
   const activeGoalIds = new Set(state.goals.filter((goal) => goal.status === "active" && goal.visibility === "active").map((goal) => goal.id));
-  const nextActions = sortRecommendedActions(state.actions
-    .filter((action) => isOpenAction(action) && isVisibleWorkspaceAction(state, action) && ["ready", "in_progress", "testing"].includes(action.status) && (!action.scheduledFor || action.scheduledFor <= today) && action.isNext && Boolean(action.goalId && activeGoalIds.has(action.goalId))), priorityGoalIds);
   const queue = [...knowledgeQueue(state)].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const todayActions = sortRecommendedActions(state.actions
     .filter((action) => isOpenAction(action) && action.status !== "blocked" && isVisibleWorkspaceAction(state, action) && isActionInTodayProjection(action, today)), priorityGoalIds);
@@ -127,11 +129,27 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
     ...queue.map((item) => ({ id: `knowledge-${item.id}`, kind: "knowledge_queue" as const, title: item.content, detail: t("Element Skrzynki czeka na decyzję."), to: `/knowledge?section=inbox&status=${item.status}&item=${encodeURIComponent(item.id)}`, inboxItemId: item.id }))
   ];
 
+  const dayPlan = todayActions.filter(action => !action.recurringTemplateId || action.pinnedToToday);
+  const routines = todayActions.filter(action => action.recurringTemplateId && !action.pinnedToToday);
+  const planned = dayPlan.find(action => !action.scheduledFor || action.scheduledFor === today);
+  const available = planned ? [] : sortRecommendedActions(state.actions.filter(action =>
+    !action.scheduledFor && !action.recurringTemplateId && isOpenAction(action) && action.status !== "blocked"
+    && (!action.goalId || activeGoalIds.has(action.goalId)) && isVisibleWorkspaceAction(state, action)
+  ), priorityGoalIds);
+  const next = available.find(action => action.goalId && action.isNext)
+    ?? (routines.length && !dayPlan.length ? available.find(action => actionProjectId(state, action)) : undefined);
+
   let recommendation: HomeRecommendation;
-  if (blocked[0]) recommendation = { kind: "blocked", title: t("Odblokuj: {0}", blocked[0].title), detail: blocked[0].blocker ?? t("Podejmij decyzję, która pozwoli ruszyć dalej."), to: actionQueueRoute("blocked", blocked[0].id) };
+  if (planned) recommendation = {
+    kind: "today_action", action: planned, title: planned.title, to: actionRoute(planned),
+    detail: planned.pinnedToToday ? t("To Działanie zostało przez Ciebie przypięte na dziś.") : t("To najbliższe Działanie zaplanowane na dziś.")
+  };
+  else if (next) recommendation = {
+    kind: "next_action", action: next, title: next.title, context: actionContext(next, state), to: actionRoute(next),
+    detail: next.isNext ? t("Poza planem · następny krok aktywnej grupy.") : t("Poza planem · dostępny krok Projektu bez terminu.")
+  };
+  else if (blocked[0]) recommendation = { kind: "blocked", title: t("Odblokuj: {0}", blocked[0].title), detail: blocked[0].blocker ?? t("Podejmij decyzję, która pozwoli ruszyć dalej."), to: actionQueueRoute("blocked", blocked[0].id) };
   else if (overdue[0]) recommendation = { kind: "overdue", title: t("Zdecyduj o zaległym Działaniu: {0}", overdue[0].title), detail: t("Ukończ, przełóż albo anuluj — nie przenoś go bez decyzji."), to: actionQueueRoute("overdue", overdue[0].id) };
-  else if (todayActions[0]) recommendation = { kind: "today_action", title: t("Zacznij od: {0}", todayActions[0].title), detail: todayActions[0].scheduledFor === today ? t("To najbliższe Działanie zaplanowane na dziś.") : t("To Działanie zostało przez Ciebie przypięte na dziś."), to: actionRoute(todayActions[0]) };
-  else if (nextActions[0]) recommendation = { kind: "next_action", title: nextActions[0].title, detail: t("To świadomie wybrane następne Działanie dla aktywnego grupy."), context: actionContext(nextActions[0], state), to: actionRoute(nextActions[0]) };
   else if (undatedBlocked[0]) recommendation = { kind: "blocked", title: t("Ustal, kiedy wrócić do blokady: {0}", undatedBlocked[0].title), detail: undatedBlocked[0].blocker ?? t("Wybierz datę ponownego sprawdzenia."), to: actionQueueRoute("blocked", undatedBlocked[0].id) };
   else if (goalsWithoutNextAction[0]) recommendation = { kind: "goal_without_next_action", title: t("Ustal następny krok: {0}", goalsWithoutNextAction[0].title), detail: t("Aktywne zadanie nadrzędne potrzebuje jednego konkretnego ruchu."), to: `/goals/${encodeURIComponent(goalsWithoutNextAction[0].id)}` };
   else if (queue[0]) recommendation = { kind: "knowledge_queue", title: t("Przejrzyj kolejkę Wiedzy: {0}", queue[0].content), detail: t("Podejmij decyzję, zanim element zacznie obciążać pamięć."), to: `/knowledge?section=inbox&status=${queue[0].status}&item=${encodeURIComponent(queue[0].id)}` };
@@ -142,6 +160,8 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
     today,
     isPristineWorkspace: state.areas.length === 0 && state.goals.length === 0 && state.actions.length === 0 && state.knowledge.length === 0 && state.inbox.length === 0,
     todayActions,
+    dayPlan,
+    routines,
     overdueActions: overdue,
     upcomingActions,
     attentionSignals,
