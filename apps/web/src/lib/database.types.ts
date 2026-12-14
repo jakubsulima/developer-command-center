@@ -2958,6 +2958,10 @@ export type Database = {
         }
         Returns: Json
       }
+      link_open_action: {
+        Args: { target_workspace_id: string; target_knowledge_id: string; target_action_id: string; target_link_id: string; target_meaning: string }
+        Returns: string
+      }
       get_actions_page: {
         Args: {
           cursor_id?: string

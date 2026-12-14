@@ -37,8 +37,8 @@ export function ActionKnowledgeRelations({ action, navigation, variant = "compac
   const [meaning, setMeaning] = useState<KnowledgeRelationMeaning>("reference");
   const openCreate = () => requestAppQuickAdd({ mode: "library", libraryKind: "resource", actionId: action.id, areaId: action.areaId, goalId: action.goalId, draftKey: `action-${action.id}-knowledge` });
   const links = state.knowledgeLinks.filter((link) => link.actionId === action.id);
-  const missingIds = readOnly ? [...new Set(links.map((link) => link.knowledgeItemId)
-    .filter((id) => !state.knowledge.some((item) => item.id === id)))].sort() : [];
+  const missingIds = [...new Set(links.map((link) => link.knowledgeItemId)
+    .filter((id) => !state.knowledge.some((item) => item.id === id)))].sort();
   const relatedKnowledge = useQuery({
     queryKey: ["knowledge-related", mode, state.workspaceId, action.id, missingIds],
     enabled: mode === "supabase" && Boolean(state.workspaceId && missingIds.length),

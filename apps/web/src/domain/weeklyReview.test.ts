@@ -5,6 +5,22 @@ import { deriveWeeklyReview, weekBounds } from "./weeklyReview";
 import { formatCount } from "./labels";
 
 describe("automatyczne podsumowanie tygodnia", () => {
+  it("rozróżnia wybór, przegląd i brak kroku, pomija kategorię i przelicza po wyborze", () => {
+    const state = structuredClone(emptyState);
+    state.goals = ["ready", "blocked", "testing", "empty", "category"].map(id => ({
+      id, title: id, groupType: id === "category" ? "category" : "task", status: "active", visibility: "active", priority: "normal", kind: "custom", outcome: ""
+    }));
+    state.actions = (["ready", "blocked", "testing"] as const).map(status => ({
+      id: status, goalId: status, title: status, status, version: 1, pinnedToToday: false, isNext: false, position: 0, checklist: [], detail: ""
+    }));
+    const groups = () => deriveWeeklyReview(state).suggestions.find(item => item.id === "next-actions");
+    expect(groups()?.items?.map(item => item.label)).toEqual(["Wybierz następne", "Sprawdź stan", "Sprawdź stan", "Dodaj pierwszy krok"]);
+    state.actions[0]!.isNext = true;
+    expect(groups()?.count).toBe(3);
+    state.goals = state.goals.filter(goal => goal.id === "category");
+    expect(groups()).toBeUndefined();
+  });
+
   it("wyznacza tydzień od poniedziałku do poniedziałku", () => {
     const { start, end } = weekBounds(new Date("2026-08-08T12:00:00.000Z"));
     expect(start.toISOString()).toBe("2026-08-02T22:00:00.000Z");

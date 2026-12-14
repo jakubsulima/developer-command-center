@@ -1,5 +1,9 @@
 # Plan rozwoju aplikacji opartej na Projektach i Celach
 
+## Wiedza i codzienna praca · 13 grudnia 2026
+
+[Plan 33 osobnych zadań](./2026-12-13-rozwoj-command/README.md) obejmuje stabilność, zapisywanie i odnajdywanie Wiedzy, powiązania z Działaniami, plan dnia, opcjonalne AI oraz pomiary wydajności. Każda karta ma własne kryteria odbioru, testy i polecenie do osobnej rozmowy.
+
 ## Projekt i grupy Działań z 14 listopada 2026
 
 [Plan usprawnienia Projektu i grupowania Działań](./2026-11-14-project-workspace-and-action-groups-plan.md)

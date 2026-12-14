@@ -17,12 +17,12 @@ function deferred<T>() {
 }
 
 const repository = vi.hoisted(() => ({
-  loadSupabaseState: vi.fn(), captureRemote: vi.fn(), resolveInboxRemote: vi.fn(), startFocusRemote: vi.fn(),
+  loadCaptureWorkspace: vi.fn(), loadSupabaseState: vi.fn(), captureRemote: vi.fn(), resolveInboxRemote: vi.fn(), startFocusRemote: vi.fn(),
   endFocusRemote: vi.fn(), recordLearningEvidenceRemote: vi.fn(), updateScratchpadRemote: vi.fn(),
   decideAIProposalRemote: vi.fn(), completeReviewRemote: vi.fn(), createProjectRemote: vi.fn(),
   createGoalRemote: vi.fn(), createLearningGoalRemote: vi.fn(), exportWorkspaceRemote: vi.fn(), setEntityVisibilityRemote: vi.fn(),
   setInboxStatusRemote: vi.fn(), releaseDueInboxItemsRemote: vi.fn(), setCommitmentStatusRemote: vi.fn(), setLearningGoalStatusRemote: vi.fn(),
-  recordActionResultRemote: vi.fn(), updateActionRemote: vi.fn(), setActionStatusRemote: vi.fn(), undoActionCompletionRemote: vi.fn()
+  linkOpenActionRemote: vi.fn(), recordActionResultRemote: vi.fn(), updateActionRemote: vi.fn(), setActionStatusRemote: vi.fn(), undoActionCompletionRemote: vi.fn()
 }));
 vi.mock("../data/supabaseRepository", () => repository);
 const goalReviewRepository = vi.hoisted(() => ({
@@ -113,6 +113,99 @@ describe("StoreProvider", () => {
     goalReviewRepository.loadAction.mockReset();
     goalReviewRepository.loadKnowledgeItems.mockReset();
     repository.recordActionResultRemote.mockReset().mockResolvedValue(undefined);
+  });
+
+  it.each([30_000, 0])("chroni pełne dane przy powrocie z /capture (staleTime %i)", async (staleTime) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
+    const full = {
+      ...structuredClone(emptyState), workspaceId: "workspace-1", actions: demoState.actions.slice(0, 3),
+      areas: Array.from({ length: 7 }, (_, index) => ({ ...demoState.areas[0], id: String(index) })),
+      knowledgeLinks: [{ ...demoState.knowledgeLinks[1], areaId: "6" }]
+    };
+    const delayed = deferred<typeof full>();
+    repository.loadSupabaseState.mockResolvedValueOnce(full).mockReturnValueOnce(delayed.promise);
+    repository.loadCaptureWorkspace.mockResolvedValue({ ...emptyState, workspaceId: full.workspaceId });
+    const frames: string[] = [];
+    function Counts() {
+      const { state } = useStore();
+      const counts = [state.actions.length, state.areas.length, state.knowledgeLinks[0]?.areaId].join("/");
+      frames.push(counts);
+      return <span>{counts}</span>;
+    }
+    const tree = (captureOnly: boolean) => <QueryClientProvider client={client}><AuthContext.Provider value={auth}>
+      <StoreProvider captureOnly={captureOnly}>{captureOnly ? <span>capture</span> : <Counts />}</StoreProvider>
+    </AuthContext.Provider></QueryClientProvider>;
+    const view = render(tree(false));
+    await screen.findByText("3/7/6");
+    frames.length = 0;
+    view.rerender(tree(true));
+    await screen.findByText("capture");
+    view.rerender(tree(false));
+    expect(screen.getByText("3/7/6")).toBeVisible();
+    expect(new Set(frames)).toEqual(new Set(["3/7/6"]));
+    await waitFor(() => expect(repository.loadSupabaseState).toHaveBeenCalledTimes(staleTime ? 1 : 2));
+    delayed.resolve({ ...full });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+  });
+
+  it("po bezpośrednim /capture czeka na pełny odczyt, pozwala ponowić i pokazuje puste konto", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const workspace = { ...emptyState, workspaceId: "empty" };
+    repository.loadCaptureWorkspace.mockResolvedValue(workspace);
+    repository.loadSupabaseState.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ...workspace });
+    const tree = (captureOnly: boolean) => <QueryClientProvider client={client}><AuthContext.Provider value={auth}>
+      <StoreProvider captureOnly={captureOnly}><Probe /></StoreProvider>
+    </AuthContext.Provider></QueryClientProvider>;
+    const view = render(tree(true));
+    await screen.findByText("empty");
+    expect(repository.loadSupabaseState).not.toHaveBeenCalled();
+    view.rerender(tree(false));
+    expect(screen.queryByText("empty")).toBeNull();
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    await screen.findByText("empty");
+    expect(screen.getByTestId("inbox-status")).toBeEmptyDOMElement();
+  });
+
+  it("po zapisie w /capture odświeża świeżą Skrzynkę i zachowuje jeden wpis", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const key = ["workspace-page", "inbox", "supabase", "workspace-1"];
+    const workspace = { ...emptyState, workspaceId: "workspace-1" };
+    const receipt = { ...demoState.inbox[0], id: "server-item", content: "Nowy zdalny capture" };
+    repository.loadSupabaseState.mockResolvedValueOnce(workspace).mockResolvedValueOnce({ ...workspace, inbox: [receipt] });
+    repository.captureRemote.mockResolvedValueOnce(receipt);
+    const tree = (captureOnly: boolean) => <QueryClientProvider client={client}><AuthContext.Provider value={auth}>
+      <StoreProvider captureOnly={captureOnly}><Probe /></StoreProvider>
+    </AuthContext.Provider></QueryClientProvider>;
+    const view = render(tree(false));
+    await screen.findByText("workspace-1");
+    client.setQueryData(key, []);
+    view.rerender(tree(true));
+    await userEvent.click(screen.getByText("Capture"));
+    await screen.findByText(receipt.content);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    view.rerender(tree(false));
+    await waitFor(() => expect(repository.loadSupabaseState).toHaveBeenCalledTimes(2));
+    expect(repository.captureRemote).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(receipt.content)).toBeVisible();
+  });
+
+  it.each(["ready", "completed"])("sprawdza cel %s i wpis spoza pierwszych stron przy łączeniu", async status => {
+    goalReviewRepository.loadAction.mockResolvedValue({ ...demoState.actions[0], id: "older-action", areaId: undefined, goalId: undefined, status });
+    goalReviewRepository.loadKnowledgeItems.mockResolvedValue([{ id: "older-note", type: "note", title: "Starsza notatka", detail: "" }]);
+    repository.linkOpenActionRemote.mockImplementation(async (_, id) => id);
+    function Picker() {
+      const { state, linkKnowledge } = useStore();
+      const [result, setResult] = useState("");
+      return <><span>{state.workspaceId}</span><button onClick={() => void linkKnowledge("older-note", { actionId: "older-action" }, "material", true)
+        .then(() => setResult("linked")).catch(error => setResult(error.message))}>Link</button><span>{result}</span></>;
+    }
+    renderStore(<Picker />);
+    await screen.findByText("workspace-1");
+    await userEvent.click(screen.getByText("Link"));
+    await screen.findByText(status === "ready" ? "linked" : "action_not_found");
+    expect(goalReviewRepository.loadAction).toHaveBeenCalledWith("older-action", "workspace-1");
+    expect(repository.linkOpenActionRemote).toHaveBeenCalledTimes(status === "ready" ? 1 : 0);
   });
 
   it("archives Knowledge outside the initial Workspace page", async () => {

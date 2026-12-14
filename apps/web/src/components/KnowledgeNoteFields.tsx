@@ -3,6 +3,7 @@ import type { ReactNode, KeyboardEvent } from "react";
 
 export function KnowledgeNoteFields({
   idPrefix,
+  describedBy,
   content,
   onContentChange,
   title,
@@ -14,6 +15,7 @@ export function KnowledgeNoteFields({
   disabled = false
 }: {
   idPrefix: string;
+  describedBy?: string;
   content: string;
   onContentChange: (value: string) => void;
   title: string;
@@ -34,7 +36,7 @@ export function KnowledgeNoteFields({
   return <div className="knowledge-note-fields">
     <label className="knowledge-note-content-label" htmlFor={`${idPrefix}-content`}>
       <span className="sr-only">{t("Treść notatki")}</span>
-      <textarea id={`${idPrefix}-content`} required rows={5} placeholder={t("Zapisz myśl…")} value={content} disabled={disabled} onChange={(event) => onContentChange(event.target.value)} onKeyDown={handleKeyDown} />
+      <textarea aria-describedby={describedBy} id={`${idPrefix}-content`} required rows={5} placeholder={t("Zapisz myśl…")} value={content} disabled={disabled} onChange={(event) => onContentChange(event.target.value)} onKeyDown={handleKeyDown} />
     </label>
     {context && !contextInDetails ? <p className="knowledge-note-context">{context}</p> : null}
     <details className="knowledge-note-more">

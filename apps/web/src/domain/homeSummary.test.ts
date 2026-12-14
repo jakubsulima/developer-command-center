@@ -11,6 +11,29 @@ const action = (id: string, changes: Partial<typeof emptyState.actions[number]> 
 describe("deriveHomeSummary", () => {
   const now = new Date("2026-08-21T09:00:00.000Z");
 
+  it("uwzględnia plan tygodnia przed priorytetem przy tym samym terminie", () => {
+    const state = structuredClone(emptyState);
+    state.actions = [
+      action("planned", { scheduledFor: "2026-08-21", goalId: "selected" }),
+      action("high", { scheduledFor: "2026-08-21", priority: "high" })
+    ];
+    expect(deriveHomeSummary(state, now, "demo", ["selected"]).todayActions[0]?.id).toBe("planned");
+    expect(deriveHomeSummary(state, now).todayActions[0]?.id).toBe("high");
+  });
+
+  it("zachowuje pozycję daty między przypiętymi krokami bez terminu", () => {
+    const state = structuredClone(emptyState);
+    state.actions = [
+      action("early", { pinnedToToday: true, createdAt: "2026-08-18" }),
+      action("dated", { pinnedToToday: true, scheduledFor: "2026-08-19" }),
+      action("late", { pinnedToToday: true, createdAt: "2026-08-20" })
+    ];
+    const order = () => deriveHomeSummary(state, now).todayActions.map(item => item.id);
+    expect(order()).toEqual(["early", "dated", "late"]);
+    state.actions[2]!.priority = "high";
+    expect(order()).toEqual(["late", "dated", "early"]);
+  });
+
   it.each([
     ["blocked", { actions: [action("blocked", { status: "blocked", scheduledFor: "2026-08-20" })] }],
     ["overdue", { actions: [action("overdue", { scheduledFor: "2026-08-20" })] }],

@@ -15,8 +15,8 @@ export type QuickAddRequest = {
   isBook?: boolean;
   readingStatus?: ReadingStatus;
   actionId?: string;
-  sourceBookId?: string;
-  sourceBookTitle?: string;
+  sourceMaterialId?: string;
+  sourceMaterialTitle?: string;
   goalKind?: GoalKind;
   groupType?: ActionGroupType;
   /** Distinguishes drafts belonging to contextual entry points. */
@@ -24,12 +24,12 @@ export type QuickAddRequest = {
 };
 
 export type CreationReceipt = { id: string; url: string; message: string; pendingOccurrences?: boolean };
-export type QuickAddDraft = { groupType?: ActionGroupType; schemaVersion?: 2 | 3; attempted?: boolean; goalKind?: GoalKind; goalTemplateId?: string; goalCriteria?: string; firstActionTitle?: string; isBook?: boolean; resourceAuthor?: string; readingStatus?: ReadingStatus; sourceBookId?: string; sourceBookTitle?: string; actionId?: string; actionMeaning?: "material" | "reference" | "decision"; routineEndsOn?: string; routineChecklist?: string; routineMissedPolicy?: "skip_missed" | "carry_one"; receipt?: CreationReceipt; materialKnowledgeIds?: string[]; projectCategoryIds?: string[]; projectPreset?: ProjectPreset; projectPresetManuallyChosen?: boolean; mode: QuickAddMode; content: string; title: string; detail: string; context: string; scheduledFor: string; pinnedToToday: boolean; libraryKind: CreatableKnowledgeKind; sourceUrl: string; goalIds: string[]; routineUnit: "day" | "week" | "month"; routineInterval: string; routineStartsOn: string; routineWeekdays: number[]; knowledgeIdempotencyKey: string; contexts?: Partial<Record<QuickAddMode, string>> };
+export type QuickAddDraft = { groupType?: ActionGroupType; schemaVersion?: 2 | 3; attempted?: boolean; goalKind?: GoalKind; goalTemplateId?: string; goalCriteria?: string; firstActionTitle?: string; isBook?: boolean; resourceAuthor?: string; readingStatus?: ReadingStatus; sourceMaterialId?: string; sourceMaterialTitle?: string; actionId?: string; actionMeaning?: "material" | "reference" | "decision"; routineEndsOn?: string; routineChecklist?: string; routineMissedPolicy?: "skip_missed" | "carry_one"; receipt?: CreationReceipt; materialKnowledgeIds?: string[]; projectCategoryIds?: string[]; projectPreset?: ProjectPreset; projectPresetManuallyChosen?: boolean; mode: QuickAddMode; content: string; title: string; detail: string; context: string; scheduledFor: string; pinnedToToday: boolean; libraryKind: CreatableKnowledgeKind; sourceUrl: string; goalIds: string[]; routineUnit: "day" | "week" | "month"; routineInterval: string; routineStartsOn: string; routineWeekdays: number[]; knowledgeIdempotencyKey: string; contexts?: Partial<Record<QuickAddMode, string>> };
 export const emptyDraft: QuickAddDraft = { schemaVersion: 3, mode: "action", content: "", title: "", detail: "", context: "", scheduledFor: "", pinnedToToday: false, libraryKind: "note", sourceUrl: "", goalIds: [], routineUnit: "week", routineInterval: "1", routineStartsOn: "", routineWeekdays: [], knowledgeIdempotencyKey: "", projectPreset: "standard", projectPresetManuallyChosen: false };
 export const isQuickAddDraft = (value: unknown): value is QuickAddDraft => {
   if (!value || typeof value !== "object") return false;
   const draft = value as QuickAddDraft;
-  return draft.schemaVersion === 3 && [draft.content, draft.title, draft.detail, draft.context, draft.scheduledFor, draft.sourceUrl, draft.routineInterval, draft.routineStartsOn].every((field) => typeof field === "string")
+  return !("sourceBookId" in draft) && draft.schemaVersion === 3 && [draft.content, draft.title, draft.detail, draft.context, draft.scheduledFor, draft.sourceUrl, draft.routineInterval, draft.routineStartsOn].every((field) => typeof field === "string")
     && (draft.groupType === undefined || ["category", "task"].includes(draft.groupType))
     && typeof draft.pinnedToToday === "boolean"
     && (quickAddModes as readonly string[]).includes(draft.mode)
@@ -46,7 +46,7 @@ export const isQuickAddDraft = (value: unknown): value is QuickAddDraft => {
 export function migrateQuickAddDraft(value: unknown, initialDraft: QuickAddDraft): QuickAddDraft | undefined {
   if (typeof value === "string") return { ...initialDraft, content: value, mode: "inbox" };
   if (!value || typeof value !== "object") return undefined;
-  const legacy = value as Partial<QuickAddDraft> & { content?: string; name?: string; description?: string; areaId?: string; projectId?: string; goalId?: string; kind?: CreatableKnowledgeKind; idempotencyKey?: string; sourceBookId?: string };
+  const legacy = value as Partial<QuickAddDraft> & { content?: string; name?: string; description?: string; areaId?: string; projectId?: string; goalId?: string; kind?: CreatableKnowledgeKind; idempotencyKey?: string; sourceBookId?: string; sourceBookTitle?: string };
   if (typeof legacy.name === "string") return { ...initialDraft, title: legacy.name, detail: legacy.description ?? "", projectCategoryIds: legacy.projectCategoryIds ?? [] };
   if (typeof legacy.content !== "string" && typeof legacy.title !== "string") return undefined;
   const mode = legacy.mode === "knowledge" ? "inbox" : (quickAddModes as readonly unknown[]).includes(legacy.mode) ? legacy.mode! : initialDraft.mode;
@@ -62,9 +62,10 @@ export function migrateQuickAddDraft(value: unknown, initialDraft: QuickAddDraft
   if (legacy.goalId) migrated.context = `goal:${legacy.goalId}`;
   else if (areaId !== undefined) migrated.context = areaId ? `area:${areaId}` : "";
   if (legacy.idempotencyKey) migrated.knowledgeIdempotencyKey = legacy.idempotencyKey;
-  if (legacy.sourceBookId) migrated.sourceBookId = legacy.sourceBookId;
+  migrated.sourceMaterialId = legacy.sourceMaterialId ?? legacy.sourceBookId;
+  migrated.sourceMaterialTitle = legacy.sourceMaterialTitle ?? legacy.sourceBookTitle;
   if (mode === "library" && migrated.libraryKind === "note" && typeof legacy.content === "string" && legacy.detail === undefined) { migrated.title = legacy.title ?? ""; migrated.detail = legacy.content; }
-  for (const field of ["isBook", "resourceAuthor", "readingStatus", "groupType", "goalKind", "goalTemplateId", "goalCriteria", "firstActionTitle", "routineEndsOn", "routineChecklist", "routineMissedPolicy", "attempted", "receipt", "materialKnowledgeIds", "projectCategoryIds", "projectPreset", "projectPresetManuallyChosen", "contexts", "sourceBookTitle", "actionId", "actionMeaning"] as const) {
+  for (const field of ["isBook", "resourceAuthor", "readingStatus", "groupType", "goalKind", "goalTemplateId", "goalCriteria", "firstActionTitle", "routineEndsOn", "routineChecklist", "routineMissedPolicy", "attempted", "receipt", "materialKnowledgeIds", "projectCategoryIds", "projectPreset", "projectPresetManuallyChosen", "contexts", "sourceMaterialTitle", "actionId", "actionMeaning"] as const) {
     if (legacy[field] !== undefined) Object.assign(migrated, { [field]: legacy[field] });
   }
   // v2 could alias keys across types. Unsubmitted drafts can safely get their

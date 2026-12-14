@@ -688,6 +688,13 @@ export async function materializeRecurringOccurrenceRemote(workspaceId: string, 
   }), t("Utworzenie wystąpienia cyklicznego"));
 }
 
+export async function linkOpenActionRemote(workspaceId: string, id: string, knowledgeId: string, actionId: string, meaning: string) {
+  return dataOrThrow(await getSupabase().rpc("link_open_action", {
+    target_workspace_id: workspaceId, target_knowledge_id: knowledgeId, target_action_id: actionId,
+    target_link_id: id, target_meaning: meaning
+  }), t("Powiązanie Wiedzy"));
+}
+
 export async function linkKnowledgeRemote(workspaceId: string, id: string, knowledgeItemId: string, target: { targetKnowledgeItemId?: string; areaId?: string; goalId?: string; actionId?: string; recurringTemplateId?: string }, meaning: string) {
   dataOrThrow(await getSupabase().from("knowledge_links").insert({
     id, workspace_id: workspaceId, knowledge_entity_id: knowledgeItemId,

@@ -104,7 +104,7 @@ export interface AppStore {
   createRecurringAction: (input: NewRecurringActionInput) => Promise<string>;
   updateRecurringAction: (templateId: string, changes: Partial<NewRecurringActionInput>, updateFutureActions?: boolean) => Promise<void>;
   materializeRecurring: (today?: string) => Promise<void>;
-  linkKnowledge: (knowledgeItemId: string, target: KnowledgeRelationTarget, meaning?: KnowledgeRelationMeaning) => Promise<string>;
+  linkKnowledge: (knowledgeItemId: string, target: KnowledgeRelationTarget, meaning?: KnowledgeRelationMeaning, requireOpenAction?: boolean) => Promise<string>;
   triageExistingKnowledge: (inboxId: string, knowledgeId: string, goalId?: string, projectId?: string) => Promise<void>;
   unlinkKnowledge: (linkId: string) => Promise<void>;
   triageInboxIntent: (inboxItemId: string, intent: NewInboxTriageIntent) => Promise<void>;

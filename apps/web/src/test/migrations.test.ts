@@ -101,6 +101,8 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261206125048_action_priority.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261207051222_preserve_linked_search_result_rank.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261207072406_action_archive.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261213090000_link_open_action.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261213091000_material_sources.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -479,7 +481,7 @@ describe("migracje Supabase", () => {
     expect(await scalar("select count(*)::int from public.goals where id=$1", [invalidGoal])).toBe(0);
   });
 
-  it("triage keeps note references to Project and Goal separate from its source book", async () => {
+  it.each([true, false])("triage keeps note references separate from the source (book %s)", async (isBook) => {
     const user = crypto.randomUUID();
     await database.query("insert into auth.users(id) values ($1)", [user]);
     const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
@@ -487,7 +489,7 @@ describe("migracje Supabase", () => {
     await database.query("insert into public.areas(id,workspace_id,name) values ($1,$2,'Project')", [project, workspace]);
     await database.query("insert into public.goals(id,workspace_id,title,outcome,area_id) values ($1,$2,'Goal','Outcome',$3)", [goal, workspace, project]);
     await database.query("insert into public.entities(id,workspace_id,type,title) values ($1,$2,'resource','Book')", [book, workspace]);
-    await database.query("insert into public.knowledge_items(entity_id,workspace_id,detail,resource_format,reading_status) values ($1,$2,'','book','to_read')", [book, workspace]);
+    await database.query("insert into public.knowledge_items(entity_id,workspace_id,detail,resource_format,reading_status) values ($1,$2,'',$3,$4)", [book, workspace, isBook ? 'book' : null, isBook ? 'to_read' : null]);
     await database.exec("set role authenticated");
     await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
     const inbox = await scalar<string>("select (public.capture_item($1,'Body only','text',$2)).id", [workspace, crypto.randomUUID()]);
@@ -825,6 +827,14 @@ describe("migracje Supabase", () => {
     expect(await scalar<number>("select count(*)::int from public.knowledge_links where id=any($1::uuid[])", [[actionLink, goalLink]])).toBe(2);
     await database.query("delete from public.knowledge_links where id=any($1::uuid[])", [[actionLink, goalLink]]);
     expect(await scalar<number>("select count(*)::int from public.knowledge_links where knowledge_entity_id=$1", [book])).toBe(0);
+    const linkSql = "select public.link_open_action($1,$2,$3,gen_random_uuid(),'material')";
+    const linked = await scalar<string>(linkSql, [workspace, book, action]);
+    expect(await scalar<string>(linkSql, [workspace, book, action])).toBe(linked);
+    await expect(database.query(linkSql, [crypto.randomUUID(), book, action])).rejects.toThrow("action_not_found");
+    await database.exec("reset role");
+    await database.query("update public.actions set archived_at=now() where id=$1", [action]);
+    await database.exec("set role authenticated");
+    await expect(database.query(linkSql, [workspace, book, action])).rejects.toThrow("action_not_found");
   });
 
   it("filtruje stronę Wiedzy po Projekcie, Celu i widoczności przed paginacją", async () => {
@@ -1032,6 +1042,10 @@ describe("migracje Supabase", () => {
     expect(await scalar<string>("select preset from public.areas where id = $1", [project])).toBe("standard");
     expect(await scalar<string>("select reading_status from public.knowledge_items where entity_id = $1", [book])).toBe("reading");
     await database.query("insert into public.knowledge_links(id, workspace_id, knowledge_entity_id, target_knowledge_entity_id, meaning) values ('ca990000-0000-0000-0000-000000000044',$1,$2,$3,'source')", [workspace, note, book]);
+    const article = crypto.randomUUID();
+    await database.query("insert into public.entities(id,workspace_id,type,title) values ($1,$2,'resource','Artykuł')", [article, workspace]);
+    await database.query("insert into public.knowledge_items(entity_id,workspace_id,detail) values ($1,$2,'Opis')", [article, workspace]);
+    await expect(database.query("insert into public.knowledge_links(workspace_id,knowledge_entity_id,target_knowledge_entity_id,meaning) values ($1,$2,$3,'source')", [workspace, note, article])).rejects.toThrow("knowledge_source_already_linked");
     await database.query("update public.entities set trashed_at = now() where id = $1", [book]);
     await expect(database.query("insert into public.knowledge_links(id, workspace_id, knowledge_entity_id, target_knowledge_entity_id, meaning) values ('ca990000-0000-0000-0000-000000000045',$1,$2,$3,'source')", [workspace, otherNote, book])).rejects.toThrow(/knowledge_target_trashed/);
     expect(await scalar<number>("select count(*)::int from public.knowledge_links where target_knowledge_entity_id = $1", [book])).toBe(1);

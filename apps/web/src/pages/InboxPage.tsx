@@ -47,6 +47,8 @@ const modes: Array<{ id: InboxKind; label: string; icon: typeof TextCursorInput 
 ];
 const legacyModes = [...modes, { id: "voice" as const, label: t("Głos (historyczny)"), icon: Mic }, { id: "file" as const, label: t("Plik (historyczny)"), icon: File }];
 const inboxViews = ["unprocessed", "snoozed", "resolved", "discarded"] as const;
+import { suggestCaptureKind } from "../domain/capture";
+
 type Intent = "goal" | "action" | "knowledge";
 type InboxNoteDraft = { sourceBookId?: string; title: string; detail: string; goalId: string; projectId: string; idempotencyKey: string };
 
@@ -375,6 +377,8 @@ export function KnowledgeInbox() {
     return true;
   };
 
+  const suggestionKind = item && !intent && !aiProposal && !formDraft.dirty && !noteDraft.dirty
+    ? suggestCaptureKind(item.content) : undefined;
   const editorTitle = aiProposal && !intent ? t("Podgląd propozycji AI") : intent ? intent === "goal" ? t("Utwórz grupę") : intent === "action" ? t("Dodaj Działanie") : t("Zapisz w Bibliotece") : t("Co chcesz z tym zrobić?");
   const panelTitle = item ? editorTitle : finished ? t("Wynik") : requestedId ? t("Zapis ze Skrzynki") : t("Wybierz wpis ze Skrzynki");
   const aiScope = <p className="ai-inbox-scope" id="inbox-ai-scope">{t("AI otrzyma ten wpis i ograniczony kontekst aktywnych grup oraz Projektów. Przed zapisem zobaczysz propozycję.")}</p>;
@@ -481,9 +485,9 @@ export function KnowledgeInbox() {
       {intent ? <p className="quick-add-context-summary">{t("Miejsce zapisu:")}{" "}{(() => { const goalId = intent === "knowledge" && form.knowledgeKind === "note" ? noteDraft.value.goalId : intent === "goal" ? "" : form.goalId; const areaId = intent === "knowledge" ? form.knowledgeKind === "note" ? noteDraft.value.projectId : form.projectId : form.areaId; return [goalId ? t("Grupa: {0}", state.goals.find((goal) => goal.id === goalId)?.title ?? t("Niedostępna grupa działań")) : "", areaId ? t("Projekt: {0}", state.areas.find((area) => area.id === areaId)?.name ?? t("Niedostępny Projekt")) : ""].filter(Boolean).join(" · ") || t("Bez powiązania"); })()}</p> : null}
       {!intent && aiProposal && noteProposalConflict ? <div role="alert"><p>{t("Masz własny szkic notatki. Wybierz, którą treść chcesz edytować.")}</p><div className="button-row"><Button onClick={() => { setNoteProposalConflict(false); chooseIntent("knowledge"); setForm((current) => ({ ...current, knowledgeKind: "note" })); }}>{t("Otwórz zapisany szkic")}</Button><Button onClick={() => applyAIProposal(true)}>{t("Zastąp szkic propozycją AI")}</Button></div></div> : null}
       {!intent && aiProposal ? <AIInboxTriagePreview proposal={aiProposal} state={state} onApprove={() => void approveAIProposal()} onEdit={() => applyAIProposal()} onReject={() => { setAIProposal(undefined); setNoteProposalConflict(false); }} onFeedback={(rating) => void submitInboxTriageFeedback(aiProposal.proposalId, rating)} /> : !intent ? <div className="intent-list">
-        <button onClick={() => chooseIntent("action")}><ListPlus aria-hidden="true" /><span><strong>{t("Dodaj Działanie")}</strong>{!desktop && <small>{t("Konkretny krok do wykonania.")}</small>}</span></button>
-        <button onClick={() => { setForm((current) => ({ ...current, knowledgeKind: "note" })); chooseIntent("knowledge"); }}><Archive /><span><strong>{t("Zapisz notatkę")}</strong></span></button>
-        <button onClick={() => { setForm((current) => ({ ...current, knowledgeKind: "resource" })); chooseIntent("knowledge"); }}><Link2 /><span><strong>{t("Zapisz materiał")}</strong></span></button>
+        <button aria-describedby={suggestionKind === "action" ? "capture-reason" : undefined} onClick={() => chooseIntent("action")}><ListPlus aria-hidden="true" /><span><strong>{t("Dodaj Działanie")}</strong>{suggestionKind === "action" && <small id="capture-reason" aria-hidden="true"><b>{t("Sugestia · konkretny krok")}</b></small>}{!desktop && <small>{t("Konkretny krok do wykonania.")}</small>}</span></button>
+        <button aria-describedby={suggestionKind === "note" ? "capture-reason" : undefined} onClick={() => { setForm((current) => ({ ...current, knowledgeKind: "note" })); chooseIntent("knowledge"); }}><Archive /><span><strong>{t("Zapisz notatkę")}</strong>{suggestionKind === "note" && <small id="capture-reason" aria-hidden="true"><b>{t("Sugestia · własna obserwacja")}</b></small>}</span></button>
+        <button aria-describedby={suggestionKind === "resource" ? "capture-reason" : undefined} onClick={() => { setForm((current) => ({ ...current, knowledgeKind: "resource" })); chooseIntent("knowledge"); }}><Link2 /><span><strong>{t("Zapisz materiał")}</strong>{suggestionKind === "resource" && <small id="capture-reason" aria-hidden="true"><b>{t("Sugestia · sam adres internetowy")}</b></small>}</span></button>
         {desktop ? <>
           <button onClick={() => chooseIntent("goal")}><Flag aria-hidden="true" /><strong>{t("Utwórz grupę")}</strong></button>
           <div className="inbox-secondary-decisions">{secondaryDecisions}</div>

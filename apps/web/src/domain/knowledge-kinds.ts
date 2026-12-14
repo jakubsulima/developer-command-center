@@ -24,6 +24,7 @@ export function isFilterableKnowledgeKind(
 
 export const knowledgeKindGuidance: Record<CreatableKnowledgeKind, {
   label: string;
+  example: string;
   description: string;
   titleLabel: string;
   titlePlaceholder: string;
@@ -33,6 +34,7 @@ export const knowledgeKindGuidance: Record<CreatableKnowledgeKind, {
   saveLabel: string;
 }> = {
   note: {
+    example: t("Notatka — mój wniosek"),
     label: t("Notatka"),
     description: t("Własny zapis, obserwacja lub wniosek."),
     titleLabel: t("Tytuł notatki"),
@@ -43,16 +45,18 @@ export const knowledgeKindGuidance: Record<CreatableKnowledgeKind, {
     saveLabel: t("Zapisz notatkę")
   },
   resource: {
+    example: t("Materiał — źródło, do którego wrócę"),
     label: t("Materiał"),
     description: t("Zewnętrzne źródło, dokumentacja lub link."),
     titleLabel: t("Nazwa materiału"),
     titlePlaceholder: t("Np. Dokumentacja indeksów PostgreSQL"),
-    detailLabel: t("Dlaczego warto zachować?"),
-    detailPlaceholder: t("Dodaj krótki opis lub najważniejszy fragment."),
+    detailLabel: t("Do czego mi się przyda?"),
+    detailPlaceholder: t("Wykorzystam przy następnym przeglądzie zapytań"),
     detailRequired: false,
     saveLabel: t("Zapisz materiał")
   },
   decision: {
+    example: t("Decyzja — co wybieram i dlaczego"),
     label: t("Decyzja"),
     description: t("Podjęty wybór wraz z jego uzasadnieniem."),
     titleLabel: t("Co zostało zdecydowane?"),

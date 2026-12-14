@@ -16,9 +16,13 @@ export function ProjectPresetPicker({ value, categories, categoryIds, onChange, 
     <select id="project-preset" aria-describedby="project-preset-description" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as ProjectPreset)}>
       {Object.values(projectPresets).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
     </select>
-    <small id="project-preset-description">{projectPresets[value].description}</small>
+    <small id="project-preset-description" aria-live="polite">
+      {projectPresets[value].description}{" "}
+      {projectPresets[value].defaultView === "overview" ? t("Najpierw otworzy się Przegląd.") : t("Najpierw otworzy się Wiedza.")}
+    </small>
+    <small>{t("Kategoria opisuje temat. Szablon ustala układ Projektu. Zmiana układu zachowuje wpisy i powiązania.")}</small>
     <small role={suggestion.conflict ? "status" : undefined}>{suggestion.conflict
-      ? t("Wybrane kategorie proponują różne szablony. Domyślnie wybrano Standardowy.")
+      ? t("Różne kategorie sugerują różne szablony. Wybierz układ Projektu.")
       : t("Sugerowany szablon: {0}. Możesz wybrać inny szablon.", suggestedLabel)}</small>
   </div>;
 }

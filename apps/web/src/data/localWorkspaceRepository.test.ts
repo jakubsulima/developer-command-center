@@ -250,6 +250,9 @@ describe("lokalne repozytorium Workspace", () => {
     const first = await repository.loadPage(query);
     expect(first.items).toHaveLength(50);
     expect(first.items[0]?.id).toBe("legacy");
+    const second = await repository.loadPage({ ...query, cursor: first.nextCursor });
+    expect(second.items).toHaveLength(15);
+    expect(new Set([...first.items, ...second.items].map(item => item.id)).size).toBe(65);
     expect(first.items.every((item) => item.id.startsWith("note-") || item.id === "legacy")).toBe(true);
     const expected = { items: ["note-59", "note-58", "note-57", "d", "c", "b"], counts: { note: 61, investigation: 4 } };
     const grouped = { ...query, knowledgeGrouped: true };

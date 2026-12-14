@@ -1,3 +1,4 @@
+import { knowledgeDisplayDetail } from "../domain/knowledgeNote";
 import { t } from "../i18n/language";
 import { GroupedProjectActions } from "../components/GroupedProjectActions";
 import { ProjectActionFilterPicker } from "../components/ProjectActionFilterPicker";
@@ -105,6 +106,7 @@ export function ProjectDetailPage() {
   const planRead = useCurrentWeekPlan(now);
   const currentPlan = planRead.plan;
   const signal = project ? projectSignal(state, project.id, now, currentPlan?.snapshot?.plan.selectedGoals.map((goal) => goal.id)) : undefined;
+  const [focusPreset, setFocusPreset] = useState(false);
   const [dialog, setDialog] = useState<"existing-book" | "edit" | "archive" | "trash">();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -239,7 +241,7 @@ export function ProjectDetailPage() {
     const rowDescription = showAllSections
       ? action.detail || (featured && !hasBlocker ? signal?.description : undefined)
       : hasBlocker ? undefined : description;
-    return <ActionListRow key={action.id} action={action} cardId={cardId} navigation={projectNavigation}
+    return <ActionListRow key={action.id} action={action} cardId={cardId} navigation={projectNavigation} showPriority
       className={featured ? "project-overview-featured-action" : undefined}
       linkLabel={showAllSections ? undefined : t("Otwórz Działanie: {0}", action.title)}
       timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} showUnscheduled={false}
@@ -251,7 +253,7 @@ export function ProjectDetailPage() {
           void mutation.run(statusKey, () => completeActionWithUndo({ action, setActionStatus, undoActionCompletion, notifyActionStatus }));
         }
       }}
-      context={group && (showAllSections || !description) ? { label: t("Grupa: {0}", group.title), to: `/goals/${encodeURIComponent(group.id)}` } : undefined}
+      context={group ? { label: t("Grupa: {0}", group.title), to: `/goals/${encodeURIComponent(group.id)}` } : undefined}
       indicator={indicator ? <span className="action-next-badge">{indicator}</span> : null}
       tools={featured ? <ChevronRight aria-hidden="true" /> : undefined}
       description={rowDescription}>
@@ -265,7 +267,8 @@ export function ProjectDetailPage() {
       notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
     });
   };
-  const openProjectEditor = () => {
+  const openProjectEditor = (presetFirst = false) => {
+    setFocusPreset(presetFirst);
     setError("");
     setDialog("edit");
   };
@@ -287,11 +290,12 @@ export function ProjectDetailPage() {
   const openActionForm = () => requestAppQuickAdd({ mode: "action", areaId: project.id, draftKey: `project-${project.id}-actions` });
   const openGroupForm = () => requestAppQuickAdd({ mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` });
   const selectedProjectCategories = (state.projectCategories ?? []).filter((category) => project.categoryIds?.includes(category.id));
+  const bookRequest = { mode: "library" as const, libraryKind: "resource" as const, isBook: true, areaId: project.id, draftKey: `project-${project.id}-knowledge` };
   const addAction: AppShellAddAction = {
     label: t("Dodaj"),
     ariaLabel: t("Dodaj w Projekcie {0}", project.name),
     menu: [
-      ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: { mode: "library" as const, libraryKind: "resource" as const, isBook: true, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }] : []),
+      ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: bookRequest }] : []),
       { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
       { label: t("Grupa działań"), icon: <Flag />, request: { mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` } },
       ...([ [t("Notatka"), "note"], [t("Materiał"), "resource"], [t("Decyzja"), "decision"] ] as const).map(([label, libraryKind]) => ({ label, icon: <FileText />, request: { mode: "library" as const, libraryKind, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }))
@@ -310,6 +314,7 @@ export function ProjectDetailPage() {
             <option value="all">{t("Wszystkie książki i materiały")}</option>
             {Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
+          {project.visibility === "active" && <Button onClick={() => requestAppQuickAdd(bookRequest)}><BookMarked aria-hidden="true" />{t("Dodaj książkę")}</Button>}
           {project.visibility === "active" && <Button variant="ghost" onClick={() => setDialog("existing-book")}><BookOpen aria-hidden="true" />{t("Połącz książkę")}</Button>}
         </div> : null}
       </div>
@@ -317,7 +322,8 @@ export function ProjectDetailPage() {
       {showAllSections && projectKnowledgeQuery.isPending && !displayedKnowledge.length ? <p className="project-list-empty" role="status">{t("Ładowanie Wiedzy Projektu…")}</p> : null}
       {displayedKnowledge.length ? <ul className="workspace-list" role="list">{displayedKnowledge.map((item) => {
         const book = item.resourceFormat === "book";
-        const details = book ? [item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ") || item.detail : item.detail;
+        const body = knowledgeDisplayDetail(item);
+        const details = book ? [item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ") || body : body;
         return <WorkspaceListRow key={item.id} id={item.id} type="knowledge" title={item.title} navigation={projectNavigation} linkLabel={t("Otwórz Wiedzę: {0}", item.title)}
           leading={book ? <BookMarked aria-hidden="true" /> : <FileText aria-hidden="true" />}
           description={[book ? t("Książka") : knowledgeKindLabels[item.type], details].filter(Boolean).join(" · ")} />;
@@ -374,6 +380,11 @@ export function ProjectDetailPage() {
               closeProjectMenu(event.currentTarget);
               openProjectEditor();
             }}><Pencil aria-hidden="true" />{t("Edytuj Projekt")}</Button>
+            {(view === "knowledge" || showAllSections) && <Button role="menuitem" onClick={(event) => {
+              event.currentTarget.closest("details")?.querySelector("summary")?.focus({ preventScroll: true });
+              closeProjectMenu(event.currentTarget);
+              openProjectEditor(true);
+            }}><BookMarked aria-hidden="true" />{t("Zmień szablon Projektu")}</Button>}
             <AIContextExport target={{ type: "project", id: project.id }} />
             <div className="project-menu-separator" />
             <Button role="menuitem" variant="ghost" onClick={(event) => { closeProjectMenu(event.currentTarget); setDialog("archive"); }}><Archive aria-hidden="true" />{t("Archiwizuj Projekt")}</Button>
@@ -447,7 +458,7 @@ export function ProjectDetailPage() {
     <Modal open={dialog === "existing-book"} title={t("Połącz książkę z Biblioteki")} onClose={() => setDialog(undefined)}><p className="modal-intro">{t("Książka pozostaje tym samym elementem Wiedzy; Projekt dostaje wspólne powiązanie.")}</p>{existingBooksQuery.isError ? <p className="auth-message error" role="alert">{t("Nie udało się wczytać książek.")}{" "}<button type="button" onClick={() => void existingBooksQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}{availableBooks.length ? <div className="project-entity-list">{availableBooks.map((item) => <Panel className="entity-card" key={item.id}><BookMarked /><span><strong>{item.title}</strong><small>{[item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ")}</small></span><Button loading={saving} onClick={() => linkExistingBook(item)}>{t("Połącz")}</Button></Panel>)}</div> : existingBooksQuery.isError ? null : <EmptyState icon={<BookOpen />} title={t("Brak dostępnych książek")} detail={t("Dodaj książkę do Biblioteki albo zmień istniejący Materiał na książkę.")} />}{existingBooksQuery.hasNextPage ? <div className="list-pagination"><Button loading={existingBooksQuery.isFetchingNextPage} onClick={() => void existingBooksQuery.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button onClick={() => setDialog(undefined)}>{t("Zamknij")}</Button></div></Modal>
         {(() => { const action = actions.find((candidate) => candidate.id === statusTarget?.action.id); const key = action ? `project-action-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} busy={Boolean(key && mutation.isBusy(key))} error={key ? mutation.error(key) : undefined} compact onClose={closeStatusEditor} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
 
-    <Modal open={dialog === "edit"} closeDisabled={saving} title={t("Edytuj Projekt")} onClose={closeProjectEditor}>
+    <Modal initialFocusSelector={focusPreset ? "#project-preset" : undefined} open={dialog === "edit"} closeDisabled={saving} title={t("Edytuj Projekt")} onClose={closeProjectEditor}>
       <form onSubmit={(event) => { event.preventDefault(); saveProject(); }}>
         <label className="field-label" htmlFor="edit-project-name">{t("Nazwa")}</label>
         <input id="edit-project-name" value={projectForm.name} disabled={saving} onChange={(event) => setProjectForm((current) => ({ ...current, name: event.target.value }))} required />

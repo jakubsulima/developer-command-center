@@ -63,6 +63,7 @@ export function validateKnowledgeTarget(state: AppState, sourceId: string, sourc
   if (meaning === "source") {
     if (sourceType !== "note" || target.kind !== "knowledge") throw new Error("knowledge_source_requires_note_and_material");
     const sourceMaterial = state.knowledge.find((item) => item.id === target.id);
+    if (state.knowledgeLinks.some(link => link.knowledgeItemId === sourceId && link.meaning === "source" && link.targetKnowledgeItemId !== target.id)) throw new Error("knowledge_source_already_linked");
     if (sourceMaterial?.type !== "resource") throw new Error("knowledge_source_requires_note_and_material");
   }
   const fields = knowledgeTargetToFields(target);
@@ -100,7 +101,7 @@ export function resolveKnowledgeRelations(state: AppState, knowledgeId: string) 
   return { outgoing, incoming };
 }
 
-export function resolveKnowledgeProjectContexts(state: AppState, knowledgeId: string): KnowledgeProjectContext[] {
+export function resolveKnowledgeProjectContexts(state: Pick<AppState, "knowledgeLinks" | "goals" | "recurringActionTemplates"> & { actions: Pick<AppState["actions"][number], "id" | "areaId" | "goalId">[] }, knowledgeId: string): KnowledgeProjectContext[] {
   const contexts = new Map<string, KnowledgeProjectContext>();
   for (const link of state.knowledgeLinks.filter((candidate) => candidate.knowledgeItemId === knowledgeId)) {
     if (link.areaId) contexts.set(`direct:${link.areaId}`, { projectId: link.areaId, source: "direct", sourceId: link.areaId });

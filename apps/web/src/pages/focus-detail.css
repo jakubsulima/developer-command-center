@@ -190,18 +190,18 @@
   overflow-wrap: anywhere;
 }
 .focus-detail .book-reading-status-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted-foreground); font-size: 13px; }
-.focus-detail .book-reading-status-control select { width: auto; min-width: 150px; min-height: 40px; }
-.focus-detail .book-reading-notes { display: grid; gap: var(--space-4); min-width: 0; padding: 16px; }
+.focus-detail .book-reading-status-control select { width: auto; max-width: 100%; min-height: 44px; }
+.focus-detail .book-reading-notes { display: grid; gap: 8px; min-width: 0; padding: 16px; }
 .focus-detail .book-reading-notes > .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .focus-detail .book-reading-notes > .section-heading h2 { margin: 0; font-size: 18px; }
-.focus-detail .book-reading-notes > .section-heading span { color: var(--muted-foreground); font-size: 12px; }
 .focus-detail .book-note-search { width: 100%; }
-.focus-detail .book-note-card { min-width: 0; padding: var(--space-4) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.focus-detail .book-note-card { min-width: 0; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .focus-detail .book-note-card > a { color: var(--foreground); font-weight: 600; text-decoration: none; }
 .focus-detail .book-note-card > a:hover { color: var(--ring); }
 .focus-detail .book-note-card p { margin: 8px 0 0; color: var(--foreground); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .focus-detail .book-note-card details > summary { margin-top: 8px; color: var(--ring); cursor: pointer; font-size: 13px; }
 .focus-detail .book-note-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted-foreground); }
+.focus-detail .book-note-card-footer > .button { margin-inline-start: auto; min-width: 44px; min-height: 44px; padding: 0; }
 .focus-detail .book-note-composer { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--secondary); }
 .focus-detail .book-note-composer .button-row { justify-content: flex-end; flex-wrap: wrap; }
 .detail-surface .knowledge-body {
@@ -213,7 +213,9 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.knowledge-detail-sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.knowledge-detail-entry { display: grid; gap: 16px; }
+.knowledge-detail-entry:empty { display: none; }
+.knowledge-detail-sources { display: flex; flex-wrap: wrap; gap: 8px; }
 .knowledge-detail-sources .source-link {
   min-height: 44px;
   max-width: 100%;
@@ -226,24 +228,48 @@
   overflow-wrap: anywhere;
 }
 .knowledge-detail-sources .source-link svg { flex: none; }
-.detail-surface-main > .knowledge-reading-progress { margin: 0; padding: 8px 16px; }
-.detail-surface-main > .knowledge-reading-progress > summary { min-height: 44px; align-content: center; }
-.detail-surface-main > .knowledge-reading-progress:not([open]) { padding-block: 0; }
-.detail-surface-aside > .panel {
+.knowledge-detail-options > details {
   margin: 0;
   padding: 0;
   border: 0;
+  border-block-end: 1px solid var(--border);
   border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
-.detail-surface-aside > .panel + .panel { padding-block-start: 16px; border-block-start: 1px solid var(--border); }
-.detail-surface-aside > .panel h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
-.detail-surface-aside .inline-link { display: flex; flex-wrap: wrap; gap: 8px; }
-.detail-surface-aside .inline-link select { min-width: 0; flex: 1 1 160px; }
-.detail-surface-aside .button-row { flex-wrap: wrap; gap: 8px; }
-.detail-surface-aside .button { max-width: 100%; white-space: normal; text-align: start; }
-.detail-surface-aside .muted-copy { margin: 0; }
+.knowledge-detail-options > details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.knowledge-detail-options > details > summary::-webkit-details-marker { display: none; }
+.knowledge-detail-options > details > summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+  color: var(--muted-foreground);
+}
+.knowledge-detail-options > details[open] > summary::after { transform: rotate(225deg); }
+.knowledge-detail-options > details > summary:hover { background: var(--accent); }
+.knowledge-detail-option-content,
+.knowledge-detail-options .knowledge-reading-progress > form { padding: 0 8px 16px; overflow-wrap: anywhere; }
+.knowledge-detail-option-content > .muted-copy { margin: 0; }
+.knowledge-detail-option-content .inline-link { flex-wrap: wrap; gap: 8px; margin-top: 0; }
+.knowledge-detail-option-content .inline-link select { flex: 1 1 160px; }
+.knowledge-detail-option-content .button-row { flex-wrap: wrap; gap: 8px; }
+.knowledge-detail-option-content .button { max-width: 100%; white-space: normal; text-align: start; }
+.knowledge-detail-option-content .history-link { flex-wrap: wrap; }
+.knowledge-origin h2 { margin: 8px 0; font-size: 14px; font-weight: 600; }
 .knowledge-context-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -265,7 +291,10 @@
 .focus-detail .knowledge-projects-panel { margin: 0; padding: 0; border: 0; }
 .focus-detail .knowledge-project-connect h3 { margin: var(--space-2) 0; font-size: 14px; }
 .focus-detail .knowledge-connect { margin-top: var(--space-2); }
-.focus-detail .decision-evidence-panel > p { font-size: 13px; }
+.decision-evidence-panel { padding-block-start: 16px; border-block-start: 1px solid var(--border); }
+.decision-evidence-panel h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.decision-evidence-panel .linked-knowledge { overflow-wrap: anywhere; }
+.decision-evidence-panel .linked-knowledge .button { min-width: 44px; min-height: 44px; }
 @media (min-width: 1024px) {
   .focus-detail .goal-detail-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); column-gap: 40px; align-items: start; }
   .focus-detail .goal-next-step { grid-column: 1; grid-row: 1; }

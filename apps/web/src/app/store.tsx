@@ -165,9 +165,17 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
   const aiReviewSignatureRef = useRef<string | undefined>(undefined);
   const aiReviewSettingsSignatureRef = useRef<string | undefined>(undefined);
 
+  const [loaded, setLoaded] = useState<{ identity: string; full: boolean }>();
+  const fullReady = loaded?.identity === identityKey && loaded.full;
+  const needsBootstrap = captureOnly && !fullReady;
+  const captureQuery = useQuery({
+    queryKey: ["workspace-state", user?.id, "capture"],
+    enabled: mode === "supabase" && Boolean(user) && needsBootstrap,
+    queryFn: async () => (await loadRepository()).loadCaptureWorkspace(user!.id)
+  });
   const remoteQuery = useQuery({
-    queryKey: captureOnly ? ["workspace-state", user?.id, "capture"] : ["workspace-state", user?.id],
-    enabled: mode === "supabase" && Boolean(user),
+    queryKey: ["workspace-state", user?.id],
+    enabled: mode === "supabase" && Boolean(user) && !captureOnly,
     // Reconnect refreshes are owned by WorkspaceDataFreshness below. Leaving
     // React Query's default enabled would schedule the same full read twice.
     refetchOnReconnect: false,
@@ -181,7 +189,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const startedAt = performance.now();
       try {
         const repository = await loadRepository();
-        const snapshot = await (captureOnly ? repository.loadCaptureWorkspace(user!.id) : repository.loadSupabaseState(user!.id));
+        const snapshot = await repository.loadSupabaseState(user!.id);
         readMetadataRef.current.set(snapshot as object, { identityKey: requestedIdentity, writeRevision });
         return snapshot;
       } finally {
@@ -197,6 +205,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     latestReviewRequestRef.current++;
     goalReviewGenerationRef.current++;
     appliedSnapshotsRef.current = new WeakSet<object>();
+    setLoaded(undefined);
     freshness.reset();
     mutationCoordinator.reset();
     const empty = structuredClone(emptyState);
@@ -213,6 +222,18 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     aiReviewSignatureRef.current = undefined;
     aiReviewSettingsSignatureRef.current = undefined;
   }, [freshness, identityKey, mode, mutationCoordinator]);
+
+  // Capture reads carry no collections. Only bootstrap a cold session and
+  // keep receipts and any other local changes across subsequent light reads.
+  useEffect(() => {
+    if (!needsBootstrap || mode !== "supabase" || !captureQuery.data) return;
+    const { workspaceId, workspaceTimezone } = captureQuery.data;
+    const next = { ...stateRef.current, workspaceId, workspaceTimezone };
+    stateRef.current = next;
+    setState(next);
+    setLoaded({ identity: identityKey, full: false });
+    markStartupPhase("workspace-resolved");
+  }, [captureQuery.data, identityKey, mode, needsBootstrap]);
 
   useEffect(() => {
     if (mode === "demo" && localHydrated) markStartupPhase("workspace-resolved");
@@ -253,6 +274,8 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       queryClient.invalidateQueries({ queryKey: ["actions-highlight"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["workspace-action"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["knowledge-item"], refetchType: "active" }),
+      queryClient.invalidateQueries({ queryKey: ["knowledge-recent"], refetchType: "active" }),
+      queryClient.invalidateQueries({ queryKey: ["knowledge-actions"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["knowledge-related"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["inbox-item"], refetchType: "active" }),
       queryClient.invalidateQueries({ queryKey: ["inbox-result"], refetchType: "active" }),
@@ -261,10 +284,11 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
   }, [queryClient]);
 
   const applyRemoteSnapshot = useCallback((snapshot: AppState, metadata?: { identityKey: string; writeRevision: number }) => {
-    if (metadata && metadata.identityKey !== identityKey) return "rejected" as const;
+    if (identityRef.current !== identityKey || (metadata && metadata.identityKey !== identityKey)) return "rejected" as const;
     if (appliedSnapshotsRef.current.has(snapshot as object)) return "already-applied" as const;
     const hydrated = migrateLegacyWorkspaceState(snapshot);
     if (!mutationCoordinator.refresh(hydrated, metadata?.writeRevision)) return "rejected" as const;
+    setLoaded({ identity: identityKey, full: true });
     appliedSnapshotsRef.current.add(snapshot as object);
     return "applied" as const;
   }, [identityKey, mutationCoordinator]);
@@ -324,6 +348,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
   }, [applyRemoteSnapshot, freshness, identityKey, invalidateActiveWorkspaceQueries, remoteQuery.data, remoteQuery.dataUpdatedAt]);
 
   useEffect(() => {
+    if (captureOnly) return;
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshWorkspace(false).catch(() => undefined);
     };
@@ -334,7 +359,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.removeEventListener("online", refreshWhenOnline);
     };
-  }, [refreshWorkspace]);
+  }, [captureOnly, refreshWorkspace]);
 
   // Batch post-mutation reads; the coordinator rejects snapshots started before a newer write.
   useEffect(() => {
@@ -346,11 +371,16 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const snapshot = mutationCoordinator.getSyncState();
       if (revision === lastRevision || snapshot.pendingCount > 0) return;
       lastRevision = revision;
+      if (captureOnly) {
+        void queryClient.invalidateQueries({ queryKey: ["workspace-state", user?.id], exact: true });
+        void queryClient.invalidateQueries({ queryKey: ["workspace-page", "inbox"] });
+        return;
+      }
       clearTimeout(timer);
       timer = setTimeout(() => { void mutationCoordinator.whenIdle().then(() => refreshWorkspace(true)).catch(() => undefined); }, 150);
     });
     return () => { clearTimeout(timer); unsubscribe(); };
-  }, [mode, mutationCoordinator, refreshWorkspace]);
+  }, [captureOnly, mode, mutationCoordinator, queryClient, refreshWorkspace, user?.id]);
 
   const calendarNow = useWorkspaceClock();
   const calendarWeek = workspaceWeekBounds(calendarNow, state.workspaceTimezone).startDate;
@@ -515,7 +545,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
   const value = useMemo<AppStore>(() => ({
     state,
     mode,
-    loading: mode === "supabase" ? remoteQuery.isPending : !localHydrated,
+    loading: mode === "supabase" ? (needsBootstrap ? captureQuery.isPending : remoteQuery.isPending) : !localHydrated,
     syncState,
     dataFreshness,
     aiGoalReview,
@@ -1113,33 +1143,46 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         }
       });
     },
-    async linkKnowledge(knowledgeItemId, target, meaning = "reference") {
+    async linkKnowledge(knowledgeItemId, target, meaning = "reference", requireOpenAction = false) {
       const existing = stateRef.current.knowledgeLinks.find((link) => link.knowledgeItemId === knowledgeItemId && link.meaning === meaning && Object.entries(target).every(([key, value]) => link[key as keyof typeof link] === value));
       if (existing) return existing.id;
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = await ensureWorkspaceState();
       if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
+      const loaded = target.actionId ? (await resolveActionForMutation(target.actionId)).loadedAction : undefined;
+      let persistedId = id;
       const referencedIds = [knowledgeItemId, ...(target.targetKnowledgeItemId ? [target.targetKnowledgeItemId] : [])];
       const missingIds = referencedIds.filter((itemId) => !current.knowledge.some((item) => item.id === itemId));
       const hydrated = mode === "demo" || !missingIds.length ? [] : await (await import("../data/supabaseWorkspaceRepository")).createSupabaseWorkspaceRepository().loadKnowledgeItems(missingIds);
-      const withHydrated = (base: AppState) => ({ ...base, knowledge: [...base.knowledge, ...hydrated.filter((item) => !base.knowledge.some((existing) => existing.id === item.id))] });
+      const withHydrated = (base: AppState) => ({
+        ...base,
+        actions: loaded && !base.actions.some(action => action.id === loaded.id) ? [...base.actions, loaded] : base.actions,
+        knowledge: [...base.knowledge, ...hydrated.filter(item => !base.knowledge.some(existing => existing.id === item.id))]
+      });
       await mutationCoordinator.run({
         key: `knowledge-link:${id}`,
         apply: () => {
           const previous = stateRef.current;
-          const nextState = executeDomainCommand(withHydrated(previous), { type: "link_knowledge", id, knowledgeItemId, ...target, meaning, createdAt });
+          const nextState = executeDomainCommand(withHydrated(previous), { type: "link_knowledge", id, knowledgeItemId, ...target, meaning, createdAt, requireOpenAction });
           return {
             nextState,
             rollback: (state: AppState) => restoreMutationScopes(state, previous, [{ collection: "knowledgeLinks", ids: [id] }]),
-            reapply: (state: AppState) => executeDomainCommand(withHydrated(state), { type: "link_knowledge", id, knowledgeItemId, ...target, meaning, createdAt })
+            reapply: (state: AppState) => executeDomainCommand(withHydrated(state), { type: "link_knowledge", id, knowledgeItemId, ...target, meaning, createdAt, requireOpenAction })
           };
         },
         persist: async () => {
-        if (mode !== "demo") await runRemote(async () => (await loadRepository()).linkKnowledgeRemote(stateRef.current.workspaceId!, id, knowledgeItemId, target, meaning), `knowledge-link:${id}`);
+          if (mode === "demo") return;
+          await runRemote(async () => {
+            const repository = await loadRepository();
+            if (requireOpenAction && target.actionId) {
+              persistedId = await repository.linkOpenActionRemote(current.workspaceId!, id, knowledgeItemId, target.actionId, meaning);
+            } else await repository.linkKnowledgeRemote(current.workspaceId!, id, knowledgeItemId, target, meaning);
+          }, `knowledge-link:${id}`);
         }
       });
-      return id;
+      if (persistedId !== id) await refreshWorkspace(true);
+      return persistedId;
     },
     async triageExistingKnowledge(inboxId, knowledgeId, goalId, projectId) {
       await hydrateKnowledge([knowledgeId]);
@@ -1579,17 +1622,19 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       void localRepository.clear();
       setState(cloneDemoState());
     }
-  }), [aiGoalReview, aiGoalReviewCheckedAt, aiGoalReviewError, aiGoalReviewFreshness, aiGoalReviewReadError, aiGoalReviewReadStatus, aiGoalReviewStatus, applyRemoteSnapshot, dataFreshness, ensureWorkspaceState, hydrateKnowledge, identityKey, invalidateActiveWorkspaceQueries, localHydrated, localRepository, mode, mutationCoordinator, queryClient, refreshLatestGoalReview, refreshWorkspace, releaseDueInbox, remoteQuery, resolveActionForMutation, runRemote, state, syncState, user]);
+  }), [needsBootstrap, captureQuery.isPending, aiGoalReview, aiGoalReviewCheckedAt, aiGoalReviewError, aiGoalReviewFreshness, aiGoalReviewReadError, aiGoalReviewReadStatus, aiGoalReviewStatus, applyRemoteSnapshot, dataFreshness, ensureWorkspaceState, hydrateKnowledge, identityKey, invalidateActiveWorkspaceQueries, localHydrated, localRepository, mode, mutationCoordinator, queryClient, refreshLatestGoalReview, refreshWorkspace, releaseDueInbox, remoteQuery, resolveActionForMutation, runRemote, state, syncState, user]);
 
-  if (mode === "supabase" && remoteQuery.isPending) {
+  const initialQuery = needsBootstrap ? captureQuery : remoteQuery;
+  const ready = fullReady || (needsBootstrap && loaded?.identity === identityKey);
+  if (mode === "supabase" && !ready && !(initialQuery.isError && !initialQuery.data)) {
     return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{t("Ładowanie przestrzeni pracy…")}</span></div>;
   }
   if (mode === "demo" && !localHydrated) {
     return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{t("Ładowanie przestrzeni pracy…")}</span></div>;
   }
-  if (mode === "supabase" && remoteQuery.isError && !remoteQuery.data) {
-    const message = remoteQuery.error instanceof Error ? remoteQuery.error.message : t("Nie udało się załadować przestrzeni pracy.");
-    return <div className="workspace-error" role="alert"><span className="loading-mark">!</span><h1>{t("Nie udało się otworzyć przestrzeni pracy")}</h1><p>{message}</p><button className="button button-primary" onClick={() => void refreshWorkspace(true).catch(() => undefined)}>{t("Spróbuj ponownie")}</button></div>;
+  if (mode === "supabase" && !ready && initialQuery.isError) {
+    const message = initialQuery.error instanceof Error ? initialQuery.error.message : t("Nie udało się załadować przestrzeni pracy.");
+    return <div className="workspace-error" role="alert"><span className="loading-mark">!</span><h1>{t("Nie udało się otworzyć przestrzeni pracy")}</h1><p>{message}</p><button className="button button-primary" onClick={() => void initialQuery.refetch()}>{t("Spróbuj ponownie")}</button></div>;
   }
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

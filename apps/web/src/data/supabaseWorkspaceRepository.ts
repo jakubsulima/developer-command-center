@@ -387,3 +387,23 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
     }
   };
 }
+
+export async function loadKnowledgeActions(workspaceId: string, ids: string[]) {
+  const actions: Pick<GoalAction, "id" | "title" | "areaId" | "goalId">[] = [];
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const { data, error } = await getSupabase().from("actions").select("id,title,area_id,goal_id")
+      .eq("workspace_id", workspaceId).in("id", ids.slice(offset, offset + 100));
+    if (error) throw error;
+    for (const row of data) actions.push({ id: row.id, title: row.title, areaId: row.area_id ?? undefined, goalId: row.goal_id ?? undefined });
+  }
+  return actions;
+}
+
+export async function loadRecentKnowledge(workspaceId: string, ids: string[]) {
+  const valid = ids.filter(id => id && isUuid(id));
+  if (!valid.length) return [];
+  const { data, error } = await getSupabase().from("entities").select("id,title,knowledge_items!inner(entity_id)")
+    .eq("workspace_id", workspaceId).is("archived_at", null).is("trashed_at", null).in("id", valid);
+  if (error) throw error;
+  return data;
+}

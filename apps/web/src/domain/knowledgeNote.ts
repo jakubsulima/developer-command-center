@@ -21,3 +21,13 @@ export function prepareKnowledgeNote(content: string, optionalTitle = ""): Prepa
   if (!title) throw new Error("knowledge_note_content_required");
   return { title, detail };
 }
+
+export function knowledgeDisplayDetail({ title, detail }: PreparedKnowledgeNote) {
+  const normalize = (text: string) => text.trim().replace(/\s+/g, " ");
+  const heading = normalize(title);
+  const body = detail.trimStart();
+  if (normalize(body) === heading) return "";
+  const split = body.indexOf("\n");
+  return split >= 0 && normalize(body.slice(0, split)) === heading
+    ? body.slice(split + 1).trimStart() : detail;
+}

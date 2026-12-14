@@ -224,3 +224,29 @@
   .weekly-overview-metric { padding: var(--space-4); }
   .weekly-metric-chevron { inset-block-start: var(--space-4); inset-inline-end: var(--space-4); }
 }
+
+.weekly-groups .button.weekly-overview-row {
+  display: grid;
+  width: 100%;
+  height: auto;
+  padding: 8px 0;
+  white-space: normal;
+  text-align: left;
+}
+.weekly-groups ul { list-style: none; margin: 0; padding: 0; }
+.weekly-group-link { grid-template-columns: minmax(0, 1fr) auto; }
+.weekly-groups li { border-top: 1px solid var(--border); }
+
+.weekly-knowledge-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.weekly-knowledge-row > a {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

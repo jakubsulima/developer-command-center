@@ -1,3 +1,5 @@
+import { knowledgeMatch } from "./KnowledgeMatch";
+import { useKnowledgeContexts } from "../hooks/useKnowledgeContexts";
 import { t } from "../i18n/language";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Archive, Flag, FolderKanban, Inbox, ListChecks, Search, X } from "lucide-react";
@@ -19,7 +21,7 @@ const searchGroups = {
   inbox: { label: t("Skrzynka"), icon: Inbox },
 };
 
-interface SearchSuggestion { id: string; title: string; group: string; detail?: string; icon: typeof Flag }
+interface SearchSuggestion { match?: ReactNode; id: string; title: string; group: string; detail?: string; icon: typeof Flag }
 interface SearchResult extends SearchSuggestion { to: string }
 type SearchStatus = "empty" | "short" | "loading" | "error" | "success";
 const searchDelayMs = 200;
@@ -62,16 +64,20 @@ function PageSearch({ scope, id = "global-search", onNavigate, visible = true, d
     ...knowledgeFilters, searchText: debouncedQuery.toLowerCase()
   }, readyToSearch);
   const status: SearchStatus = normalized.length < 2 ? "short" : !readyToSearch || page.isPending || (page.isFetching && !page.data) ? "loading" : page.isError ? "error" : "success";
-  const results: SearchSuggestion[] = status === "success" ? (page.data?.items ?? []).slice(0, suggestionLimit).map((item) => ({
-    id: item.id, title: item.title, group: knowledgeKindLabels[item.type], icon: Archive
-  })) : [];
+  const { state } = useStore();
+  const suggestions = status === "success" ? (page.data?.items ?? []).slice(0, suggestionLimit) : [];
+  const contextFor = useKnowledgeContexts(state, suggestions);
+  const results: SearchSuggestion[] = suggestions.map((item) => ({
+    match: knowledgeMatch(item, contextFor(item.id).projects.map(area => area.name), normalized),
+    id: item.id, title: item.title, group: item.resourceFormat === "book" ? t("Książka") : knowledgeKindLabels[item.type], icon: Archive
+  }));
   const resultsId = `${id}-results`;
   const selected = active === undefined ? undefined : results[active];
   const choose = (result: SearchSuggestion) => {
     setOpen(false);
     setActive(undefined);
     setDraft(undefined);
-    onSelect(result.id);
+    onSelect(result.id, normalized);
     onNavigate?.();
   };
 
@@ -110,7 +116,7 @@ function PageSearch({ scope, id = "global-search", onNavigate, visible = true, d
         }} />
       <button className="page-search-submit" type="submit" aria-label={t("Szukaj")} disabled={disabled}><Search aria-hidden="true" /></button>
     </form>
-    {expanded ? <SearchResults id={id} status={status} results={results} active={active} onSelect={choose} onHighlight={setActive} onRetry={() => {
+    {expanded ? <SearchResults total={page.data?.totalCount} id={id} status={status} results={results} active={active} onSelect={choose} onHighlight={setActive} onRetry={() => {
       void page.refetch();
       document.getElementById(id)?.focus();
     }} /> : null}
@@ -195,18 +201,18 @@ function searchResultDetail(title: string, detail = "") {
   return description.startsWith(`${heading} `) ? description.slice(heading.length + 1) : description;
 }
 
-function SearchResults<T extends SearchSuggestion>({ id, results, active, status, onSelect, onHighlight, onRetry }: {
-  id: string; results: T[]; active?: number; status: SearchStatus;
+function SearchResults<T extends SearchSuggestion>({ id, total, results, active, status, onSelect, onHighlight, onRetry }: {
+  id: string; total?: number; results: T[]; active?: number; status: SearchStatus;
   onSelect: (result: T) => void; onHighlight: (index: number) => void; onRetry: () => void;
 }) {
   return <div className="search-results">
     {results.length ? <>
-      <div className="search-results-summary" role="status"><span>{t("Wyniki")}</span><strong>{results.length}</strong></div>
+      <div className="search-results-summary" role="status"><span>{t("Wyniki")}</span><strong>{total ?? results.length}</strong></div>
       <div id={`${id}-results`} className="search-result-list" role="listbox" aria-label={t("Wyniki wyszukiwania")}>
         {results.map((result, index) => {
           const { icon: Icon, group, title } = result;
           const detail = searchResultDetail(title, result.detail);
-          return <button type="button" tabIndex={-1} id={`${id}-${result.id}`} key={result.id} role="option" aria-label={`${title} — ${group}`} aria-selected={index === active} onMouseEnter={() => onHighlight(index)} onClick={() => onSelect(result)}><span className="search-result-icon"><Icon aria-hidden="true" /></span><span className="search-result-copy"><strong>{title}</strong><small>{group}{detail ? ` · ${detail}` : ""}</small></span></button>;
+          return <button type="button" tabIndex={-1} id={`${id}-${result.id}`} key={result.id} role="option" aria-label={`${title} — ${group}`} aria-describedby={result.match ? id + "-match-" + index : undefined} aria-selected={index === active} onMouseEnter={() => onHighlight(index)} onClick={() => onSelect(result)}><span className="search-result-icon"><Icon aria-hidden="true" /></span><span className="search-result-copy"><strong>{title}</strong><small>{group}{detail ? ` · ${detail}` : ""}</small>{result.match && <small className="search-match" id={id + "-match-" + index}>{result.match}</small>}</span></button>;
         })}
       </div>
     </> : <div className="search-empty">

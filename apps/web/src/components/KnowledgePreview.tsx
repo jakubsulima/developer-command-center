@@ -1,3 +1,4 @@
+import { knowledgeDisplayDetail } from "../domain/knowledgeNote";
 import { t } from "../i18n/language";
 import { useSyncExternalStore } from "react";
 import { ExternalLink } from "lucide-react";
@@ -39,11 +40,12 @@ export function KnowledgePreview({ item, outsideList, sourceBook, returnTo, onCl
   const goals = state.goals.filter((goal) => goalIds.has(goal.id));
   const sourceHref = safeHttpUrl(item.sourceUrl);
 
+  const body = knowledgeDisplayDetail(item);
   const content = <>
     <div className="knowledge-preview-meta">{item.resourceFormat === "book" ? <Badge>{t("Książka")}</Badge> : <KnowledgeKindBadge kind={item.type} />}{item.trashedAt ? <span>{t("W Koszu")}</span> : item.archivedAt ? <span>{t("W Archiwum")}</span> : null}</div>
     {outsideList ? <p className="muted-copy">{t("Tego wpisu obecnie nie widać na liście.")}</p> : null}
     {item.resourceFormat === "book" ? <p className="knowledge-preview-book">{[item.resourceAuthor, item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined, readingPositionLabel(item)].filter(Boolean).join(" · ")}</p> : null}
-    <section className="knowledge-preview-content" aria-label={t("Treść Wiedzy")}><h3>{t("Treść")}</h3><div className="knowledge-preview-body">{item.detail || t("Brak treści. Szczegóły możesz dodać w pełnym widoku.")}</div></section>
+    {body || !item.detail ? <section className="knowledge-preview-content" aria-label={t("Treść Wiedzy")}><h3>{t("Treść")}</h3><div className="knowledge-preview-body">{body || t("Brak treści. Szczegóły możesz dodać w pełnym widoku.")}</div></section> : null}
     {sourceBook ? <NavigationLink className="knowledge-preview-source" to={`/knowledge/${encodeURIComponent(sourceBook.id)}`} {...navigation}>{t("Źródło:")}{" "}{sourceBook.title}</NavigationLink> : null}
     {sourceHref ? <a className="knowledge-preview-source" href={sourceHref} target="_blank" rel="noopener noreferrer">{t("Otwórz źródło")}<ExternalLink aria-hidden="true" /></a> : null}
     {projects.length || goals.length ? <section className="knowledge-preview-context"><h3>{t("Powiązania")}</h3>{projects.map((project) => <NavigationLink key={project.id} to={`/projects/${encodeURIComponent(project.id)}`} {...navigation}><span>{t("Projekt")}</span>{project.name}</NavigationLink>)}{goals.map((goal) => <NavigationLink key={goal.id} to={`/goals/${encodeURIComponent(goal.id)}`} {...navigation}><span>{t("Grupa działań")}</span>{goal.title}</NavigationLink>)}</section> : null}

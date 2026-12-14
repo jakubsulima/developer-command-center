@@ -1,6 +1,6 @@
 import { t } from "../i18n/language";
 import { selectWeeklyMetrics } from "./weeklyMetrics";
-import { blockerTiming, compareRecommendedActions } from "./actionRecommendation";
+import { blockerTiming, prioritizeWithinSlots, sortRecommendedActions } from "./actionRecommendation";
 import { compareActionPriority } from "./actionPriority";
 import type { AppState, Goal, GoalAction, InboxItem } from "./types";
 import { isActionInTodayProjection, isVisibleWorkspaceAction, localDateForTimeZone } from "./activity";
@@ -66,21 +66,6 @@ function sortByAge(items: GoalAction[]) {
   });
 }
 
-function sortStartActions(actions: GoalAction[], priorityGoalIds: readonly string[]) {
-  const ordered = actions.sort((a, b) => compareRecommendedActions(a, b, priorityGoalIds));
-  const groupKey = (action: GoalAction) => `${action.pinnedToToday}:${action.scheduledFor ?? ""}`;
-  const buckets = new Map<string, GoalAction[]>();
-  for (const action of ordered) {
-    const key = groupKey(action);
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(action);
-    else buckets.set(key, [action]);
-  }
-  // Keep the existing positions for each date and pin state, including the weekly plan's ordering.
-  for (const bucket of buckets.values()) bucket.sort(compareActionPriority).reverse();
-  return ordered.map((action) => buckets.get(groupKey(action))!.pop()!);
-}
-
 function actionRoute(action: GoalAction) {
   return routeForEntity({ type: "action", id: action.id });
 }
@@ -119,17 +104,17 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
   const today = localDateForTimeZone(now, state.workspaceTimezone);
   const { activity, available: metricsAvailable } = selectWeeklyMetrics(state, now, source);
   const allBlocked = sortByAge(blockedActions(state));
-  const blocked = allBlocked.filter((action) => blockerTiming(action, today) === "due").sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!) || a.id.localeCompare(b.id));
-  const undatedBlocked = allBlocked.filter((action) => blockerTiming(action, today) === "undated");
+  const blocked = allBlocked.filter((action) => blockerTiming(action, today) === "due").sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!) || compareActionPriority(a, b) || a.id.localeCompare(b.id));
+  const undatedBlocked = prioritizeWithinSlots(allBlocked.filter(action => blockerTiming(action, today) === "undated"), action => action.scheduledFor ?? "");
   const overdue = sortByAge(
     overdueActions(state, today).filter((action) => action.status !== "blocked"),
   );
   const goalsWithoutNextAction = [...activeGoalsWithoutNextAction(state)].filter((goal) => !state.actions.some((action) => action.goalId === goal.id && isVisibleWorkspaceAction(state, action) && ((action.status === "blocked" && blockerTiming(action, today) === "future") || (action.isNext && action.scheduledFor && action.scheduledFor > today)))).sort((a, b) => (a.createdAt ?? "9999").localeCompare(b.createdAt ?? "9999") || a.id.localeCompare(b.id));
   const activeGoalIds = new Set(state.goals.filter((goal) => goal.status === "active" && goal.visibility === "active").map((goal) => goal.id));
-  const nextActions = sortStartActions(state.actions
+  const nextActions = sortRecommendedActions(state.actions
     .filter((action) => isOpenAction(action) && isVisibleWorkspaceAction(state, action) && ["ready", "in_progress", "testing"].includes(action.status) && (!action.scheduledFor || action.scheduledFor <= today) && action.isNext && Boolean(action.goalId && activeGoalIds.has(action.goalId))), priorityGoalIds);
   const queue = [...knowledgeQueue(state)].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const todayActions = sortStartActions(state.actions
+  const todayActions = sortRecommendedActions(state.actions
     .filter((action) => isOpenAction(action) && action.status !== "blocked" && isVisibleWorkspaceAction(state, action) && isActionInTodayProjection(action, today)), priorityGoalIds);
   const upcomingActions = state.actions
     .filter((action) => isOpenAction(action) && isVisibleWorkspaceAction(state, action) && Boolean(action.scheduledFor && action.scheduledFor > today && action.scheduledFor <= shiftDate(today, 7)))

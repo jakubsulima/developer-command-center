@@ -13,10 +13,10 @@ import { draftStorageKey } from "../hooks/usePersistentDraft";
 import { emptyDraft } from "../components/creationDraft";
 import type { PageSearchScope } from "../components/page-search-context";
 
-const mocks = vi.hoisted(() => ({ store: vi.fn(), page: vi.fn(), loadPage: vi.fn(), releaseDueInbox: vi.fn(), notifyUndo: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), store: vi.fn(), page: vi.fn(), loadPage: vi.fn(), loadActions: vi.fn(), loadRecent: vi.fn(), releaseDueInbox: vi.fn(), notifyUndo: vi.fn() }));
 vi.mock("../app/useStore", () => ({ useStore: mocks.store }));
 vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode }) }));
-vi.mock("../data/supabaseWorkspaceRepository", () => ({ createSupabaseWorkspaceRepository: () => ({ loadPage: mocks.loadPage }) }));
+vi.mock("../data/supabaseWorkspaceRepository", () => ({ loadKnowledgeActions: mocks.loadActions, loadRecentKnowledge: mocks.loadRecent, createSupabaseWorkspaceRepository: () => ({ loadPage: mocks.loadPage }) }));
 vi.mock(import("../hooks/useWorkspaceInfinitePage"), async (original) => ({ ...await original(), useWorkspaceInfinitePage: mocks.page }));
 vi.mock("../components/AppShell", async () => {
   const { CreationTestShell } = await import("../test/CreationTestShell");
@@ -44,7 +44,10 @@ beforeEach(() => {
   pageItems = [];
   createdInputs = [];
   mocks.loadPage.mockReset();
+  mocks.loadActions.mockReset().mockResolvedValue([]);
+  mocks.loadRecent.mockReset().mockResolvedValue([]);
   mocks.notifyUndo.mockReset();
+  mocks.update.mockReset();
   mocks.page.mockImplementation(() => ({ data: { items: pageItems, totalCount: pageItems.length }, isPending: false, isError: false, hasNextPage: true }));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -53,7 +56,10 @@ function Harness() {
   const [current, setCurrent] = useState(state);
   const location = useLocation();
   const navigate = useNavigate();
-  mocks.store.mockReturnValue({ state: current, loading: false, releaseDueInbox: mocks.releaseDueInbox, createKnowledge: async (input: CreateKnowledgeInput) => {
+  mocks.store.mockReturnValue({ state: current, loading: false, updateKnowledge: async (id: string, changes: { revisitOn: string | null }, version: number) => {
+    await mocks.update(id, changes, version);
+    setCurrent(previous => ({ ...previous, knowledge: previous.knowledge.map(item => item.id === id ? { ...item, revisitOn: changes.revisitOn ?? undefined, version: version + 1 } : item) }));
+  }, releaseDueInbox: mocks.releaseDueInbox, createKnowledge: async (input: CreateKnowledgeInput) => {
     createdInputs.push(input);
     const item: KnowledgeItem = { id: "new-note", type: "note", title: input.title, detail: input.detail, createdAt: "2026-09-27", version: 1 };
     setCurrent((previous) => ({ ...previous, knowledge: [...previous.knowledge, item] }));
@@ -476,13 +482,166 @@ it("pokazuje nową notatkę poza pierwszą stroną, deduplikuje ją i respektuje
 it("wybiera źródłową książkę spoza początkowo załadowanej Wiedzy", async () => {
   const user = userEvent.setup();
   const book: KnowledgeItem = { id: "off-page-book", type: "resource", resourceFormat: "book", title: "Książka z osobnej strony", detail: "" };
-  mocks.page.mockImplementation((_collection, _size, options) => ({ data: { items: options?.resourceFormat === "book" ? [book] : [], totalCount: 1 }, isPending: false, isError: false, hasNextPage: false }));
+  mocks.page.mockImplementation((_collection, _size, options) => ({ data: { items: options?.knowledgeKind === "resource" ? [book] : [], totalCount: 1 }, isPending: false, isError: false, hasNextPage: false }));
   start("/knowledge");
   await user.click(screen.getByText("Dodaj test"));
   await user.type(await screen.findByLabelText("Treść notatki"), "Notatka do źródła");
   await user.click(screen.getByText("Szczegóły", { exact: true }));
-  await user.selectOptions(screen.getByLabelText(/Źródłowa książka/), "off-page-book");
+  await user.selectOptions(screen.getByLabelText(/Materiał źródłowy/), "off-page-book");
   await user.click(screen.getByRole("button", { name: "Zapisz notatkę" }));
   await waitFor(() => expect(createdInputs).toHaveLength(1));
   expect(createdInputs[0].relations).toContainEqual({ meaning: "source", target: { targetKnowledgeItemId: "off-page-book" } });
+});
+
+it("wyjaśnia rodzaje bez tworzenia pustego szkicu", async () => {
+  const user = userEvent.setup();
+  start("/knowledge");
+  await user.click(screen.getByText("Dodaj test"));
+  const kind = await screen.findByLabelText("Rodzaj wpisu");
+  for (const value of ["resource", "decision", "note"]) {
+    await user.selectOptions(kind, value);
+    expect(screen.queryByText("Odrzuć szkic")).toBeNull();
+    expect(kind).toHaveAccessibleDescription(/źródło|wybieram|wniosek/);
+  }
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByText("Dodaj test"));
+  expect(screen.queryByText(/^Wznów szkic/)).toBeNull();
+});
+
+it("zapisuje link bez opisu i bez wyłączonych danych książki", async () => {
+  const user = userEvent.setup();
+  start("/knowledge?kind=resource");
+  await user.click(screen.getByText("Dodaj test"));
+  await user.type(await screen.findByLabelText("Nazwa materiału"), "Źródło");
+  await user.type(screen.getByLabelText(/^Link/), "https://example.org/");
+  const book = screen.getByLabelText("To książka");
+  expect(book.closest("details")).toBeNull();
+  await user.click(book);
+  await user.type(screen.getByLabelText(/^Autor/), "Autor");
+  await user.click(book);
+  await user.click(screen.getByRole("button", { name: "Zapisz materiał" }));
+  await waitFor(() => expect(createdInputs).toHaveLength(1));
+  expect(createdInputs[0]).toMatchObject({ detail: "", sourceUrl: "https://example.org/", resourceAuthor: undefined, readingStatus: undefined, resourceFormat: undefined });
+});
+
+it("pokazuje dwa Projekty przed Skrzynką bez powtarzania treści", () => {
+  pageItems = [{ id: "n", type: "note", title: "Mój tekst", detail: "Mój  tekst", sourceInboxItemId: "i" }];
+  state.areas = ["Alfa", "Beta"].map(name => ({ name, id: name, visibility: "active", createdAt: "", updatedAt: "" }));
+  state.knowledgeLinks = state.areas.map(({id}) => ({ id, areaId: id, knowledgeItemId: "n", meaning: "reference", createdAt: "" }));
+  start("/knowledge");
+  expect(screen.getByText("Alfa +1")).toBeVisible();
+  expect(screen.getAllByText("Mój tekst")).toHaveLength(1);
+});
+
+it("wyróżnia końcówkę tytułu, treść, autora i Projekt w sugestiach", async () => {
+  const user = userEvent.setup();
+  state.areas = [{ id: "p", name: "Przeglądy", visibility: "active", createdAt: "", updatedAt: "" }];
+  state.knowledgeLinks = [{ id: "l", knowledgeItemId: "n", areaId: "p", meaning: "reference", createdAt: "" }];
+  state.knowledge = [{ id: "n", title: "Długi ".repeat(30) + "Książka", type: "resource", resourceFormat: "book", resourceAuthor: "Łucja", detail: "Do analizy zapytań" }];
+  readLocalPages();
+  start("/knowledge?kind=resource");
+  const input = screen.getByLabelText("Szukaj w Bibliotece");
+  for (const [needle, expected] of [["ksiazka", "Książka"], ["analizy", "analizy"], ["lucja", "Łucja"], ["przeglady", "Przeglądy"]] as const) {
+    await user.clear(input);
+    await user.type(input, needle);
+    expect((await screen.findByRole("option")).querySelector("mark")).toHaveTextContent(expected);
+  }
+  await user.keyboard("{ArrowDown}{Enter}");
+  await user.click(screen.getByText("Wstecz test"));
+  expect(screen.getByTestId("url")).toHaveTextContent("?kind=resource&q=przeglady");
+});
+
+it("liczy powroty przed paginacją i pamięta płaski układ", async () => {
+  const user = userEvent.setup();
+  state.knowledge = Array.from({ length: 60 }, (_, i) => ({ id: String(i), type: "note", title: "Test " + i, detail: "", revisitOn: "2020-01-01" }));
+  readLocalPages();
+  start("/knowledge");
+  await user.click(screen.getByRole("button", { name: "Projekt" }));
+  await waitFor(() => expect(screen.getByLabelText("Filtr Projektu")).toHaveFocus());
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "Wszystkie" }));
+  expect(screen.getByTestId("url")).toHaveTextContent("layout=list");
+  expect(screen.getAllByRole("listitem")).toHaveLength(50);
+  await user.click(screen.getByRole("button", { name: "Do powrotu · 60" }));
+  expect(screen.getByTestId("url")).toHaveTextContent("revisit=due");
+  await user.click(screen.getByText("Wstecz test"));
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?layout=list$/);
+  await user.click(screen.getByRole("button", { name: "Według rodzaju" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
+});
+
+it("pokazuje A, B, A tylko raz, pomija niedostępne i czyści samą historię", async () => {
+  const { recentKnowledgeKey, rememberKnowledge } = await import("../domain/recentKnowledge");
+  const key = recentKnowledgeKey("demo", "user", "workspace")!;
+  for (const id of ["C", "D", "A", "B", "A"]) rememberKnowledge(key, id);
+  state.knowledge = ["A","B","C"].map(id => ({ id, title: id, detail: "", type: "note", archivedAt: id === "C" ? "2026-01-01" : undefined }));
+  readLocalPages();
+  start("/knowledge");
+  const user = userEvent.setup();
+  const summary = screen.getByText(/Ostatnio otwierane/);
+  await user.click(summary);
+  const recent = within(summary.parentElement!);
+  expect(recent.getAllByRole("link").map(link => link.textContent)).toEqual(["A","B"]);
+  await user.click(recent.getByText("Wyczyść historię"));
+  expect(localStorage.getItem(key)).toBeNull();
+  expect(screen.getByRole("link", { name: "A" })).toBeVisible();
+});
+
+it("uzupełnia Projekt po brakującym Działaniu jednym odczytem dla całej strony", async () => {
+  mode = "supabase";
+  state.areas = [{ id: "p", name: "Starszy projekt", visibility: "active", createdAt: "", updatedAt: "" }];
+  pageItems = ["a","b"].map(id => ({ id, title: id, detail: "", type: "note", sourceInboxItemId: id }));
+  state.knowledgeLinks = pageItems.map(({id}) => ({ id, knowledgeItemId: id, actionId: "completed", meaning: "reference", createdAt: "" }));
+  mocks.loadActions.mockResolvedValue([{ id: "completed", areaId: "p", title: "Dawne działanie" }]);
+  start("/knowledge?layout=list");
+  expect(await screen.findAllByText("Starszy projekt")).toHaveLength(2);
+  expect(mocks.loadActions).toHaveBeenCalledTimes(1);
+  expect(mocks.loadActions).toHaveBeenCalledWith("workspace", ["completed"]);
+});
+
+it("historia z serwera pomija cofnięty dostęp mimo starej kopii w stanie", async () => {
+  mode = "supabase";
+  const { recentKnowledgeKey } = await import("../domain/recentKnowledge");
+  localStorage.setItem(recentKnowledgeKey(mode, "user", "workspace")!, JSON.stringify(["revoked","extra"]));
+  state.knowledge = [{ id: "revoked", type: "note", title: "Stara kopia", detail: "" }];
+  mocks.loadRecent.mockResolvedValue([{ id: "extra", title: "Dalsza strona" }]);
+  start("/knowledge");
+  const user = userEvent.setup();
+  await user.click(await screen.findByText(/Ostatnio otwierane/));
+  expect(screen.getByText("Dalsza strona")).toBeVisible();
+  expect(screen.queryByText("Stara kopia")).toBeNull();
+  expect(mocks.loadRecent).toHaveBeenCalledWith("workspace", ["revoked","extra"]);
+});
+
+it("ponawia przejrzenie ostatniej Notatki, przywraca fokus i cofa z kontrolą wersji", async () => {
+  const user = userEvent.setup();
+  state.knowledge = [{ id: "n", type: "note", title: "Test powrotu", detail: "", version: 4, revisitOn: "2020-01-01" }];
+  readLocalPages();
+  mocks.update.mockRejectedValueOnce(new Error("Konflikt wersji"));
+  start("/knowledge?revisit=due");
+  await user.click(screen.getByLabelText("Więcej opcji: Test powrotu"));
+  await user.click(screen.getByText("Przejrzane"));
+  expect(await screen.findAllByText(/Konflikt wersji/)).not.toHaveLength(0);
+  await user.click(screen.getByText("Przejrzane"));
+  expect(mocks.update).toHaveBeenLastCalledWith("n", { revisitOn: null }, 4);
+  await waitFor(() => expect(screen.queryByLabelText("Więcej opcji: Test powrotu")).toBeNull());
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Filtry Biblioteki/ })).toHaveFocus());
+  await act(() => mocks.notifyUndo.mock.calls[0][0].undo());
+  expect(mocks.update).toHaveBeenLastCalledWith("n", { revisitOn: "2020-01-01" }, 5);
+  expect(screen.getByLabelText("Więcej opcji: Test powrotu")).toBeVisible();
+});
+
+it("przekłada termin w Projekcie i pozostawia wpis w Bibliotece", async () => {
+  const user = userEvent.setup();
+  state.areas = [{ id: "p", name: "Projekt", visibility: "active", createdAt: "now", updatedAt: "now" }];
+  state.knowledge = [{ id: "r", type: "resource", title: "Artykuł", detail: "", revisitOn: "2020-01-01" }];
+  state.knowledgeLinks = [{ id: "l", knowledgeItemId: "r", areaId: "p", meaning: "reference", createdAt: "now" }];
+  readLocalPages();
+  start("/knowledge?area=p&revisit=due");
+  await user.click(screen.getByLabelText("Więcej opcji: Artykuł"));
+  await user.click(screen.getByText("Przełóż"));
+  await user.click(screen.getByText("Za tydzień"));
+  await waitFor(() => expect(screen.queryByLabelText("Więcej opcji: Artykuł")).toBeNull());
+  expect(mocks.store().state.knowledge[0]).toMatchObject({ title: "Artykuł", revisitOn: expect.any(String) });
+  expect(screen.getByTestId("url")).toHaveTextContent("area=p");
 });

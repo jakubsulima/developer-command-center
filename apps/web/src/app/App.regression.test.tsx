@@ -387,6 +387,10 @@ describe("regresje nowego modelu grup działań", () => {
     expect(await screen.findByText("Dokumentacja PostgreSQL ERD")).toBeInTheDocument();
     expect(screen.getByText(/Źródło: Skrzynka/)).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Dokumentacja PostgreSQL ERD" }));
+    expect(await screen.findByRole("link", { name: "Otwórz źródło" })).toBeVisible();
+    const details = screen.getByText("Szczegóły", { selector: "summary" });
+    expect(details.parentElement).not.toHaveAttribute("open");
+    await user.click(details);
     expect(await screen.findByRole("heading", { name: "Pochodzenie" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /https:\/\/www\.postgresql\.org\/docs\/current\/erd\.html.*Otwórz przechwycenie/ })).toBeInTheDocument();
   });
@@ -400,19 +404,23 @@ describe("regresje nowego modelu grup działań", () => {
 
   it("na telefonie wyszukuje przez nagłówek w bieżącym Archiwum i zachowuje rodzaj", async () => {
     const user = userEvent.setup();
-    renderApp("/knowledge?visibility=archived&kind=note");
-    const trigger = await screen.findByRole("button", { name: "Otwórz wyszukiwanie" });
-    await user.click(trigger);
-    const panel = screen.getByRole("search", { name: "Szukaj w Archiwum" });
-    const search = within(panel).getByRole("combobox");
-    expect(search).toHaveFocus();
-    await user.type(search, "archiwalna fraza{Enter}");
-    expect(panel).not.toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Usuń frazę: archiwalna fraza" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Usuń filtr: Archiwum" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Usuń filtr: Notatka" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Szukaj w Archiwum" })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Otwórz wyszukiwanie" })).toHaveFocus());
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 767px)", media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      renderApp("/knowledge?visibility=archived&kind=note");
+      const panel = await screen.findByRole("search", { name: "Szukaj w Archiwum" });
+      const search = within(panel).getByRole("combobox");
+      expect(screen.getAllByRole("combobox")).toHaveLength(1);
+      expect(search).not.toHaveFocus();
+      await user.keyboard("{Control>}k{/Control}");
+      expect(search).toHaveFocus();
+      await user.type(search, "archiwalna fraza{Enter}");
+      expect(search).not.toHaveFocus();
+      expect(await screen.findByRole("button", { name: "Usuń frazę: archiwalna fraza" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Usuń filtr: Archiwum" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Usuń filtr: Notatka" })).toBeVisible();
+      expect(screen.queryByRole("link", { name: "Szukaj w Archiwum" })).not.toBeInTheDocument();
+      expect(search).toHaveValue("archiwalna fraza");
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("otwiera mobilny arkusz filtrów grup działań i ujawnia ich stan programowo", async () => {
@@ -474,7 +482,9 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(goals);
     await user.click(within(screen.getByRole("listbox", { name: "Powiązane Grupy działań" })).getByRole("option", { name: "FinTrack API" }));
     await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-    const relations = screen.getByRole("heading", { name: "Powiązania" }).closest("section") as HTMLElement;
+    const summary = screen.getByText(/^Powiązania/, { selector: "summary" });
+    await user.click(summary);
+    const relations = summary.parentElement!;
     expect(await within(relations).findByRole("link", { name: "FinTrack API" })).toBeInTheDocument();
     expect(within(relations).queryByRole("link", { name: "Zbudować spokojny budżet domowy" })).not.toBeInTheDocument();
   });
@@ -493,7 +503,10 @@ describe("regresje nowego modelu grup działań", () => {
     const user = userEvent.setup();
     renderApp("/knowledge/know-3");
     await screen.findByRole("heading", { name: "PostgreSQL: constraints and normalization" });
-    const panel = screen.getByRole("region", { name: "Powiązania" });
+    const summary = screen.getByText(/^Powiązania/, { selector: "summary" });
+    const panel = summary.parentElement!;
+    expect(panel).not.toHaveAttribute("open");
+    await user.click(summary);
     expect(within(panel).getByRole("link", { name: /Finanse/ })).toBeInTheDocument();
     await user.click(within(panel).getByText("Połącz wiedzę", { selector: "summary" }));
     await user.selectOptions(within(panel).getByLabelText("Połącz z kolejnym Projektem"), "portfolio-v2");
@@ -941,4 +954,24 @@ describe("regresje nowego modelu grup działań", () => {
     await user.keyboard("{Enter}");
     expect(within(actionKnowledge).queryByText("PostgreSQL: constraints and normalization")).not.toBeInTheDocument();
   });
+});
+
+it("nie pobiera bieżącej kolejki powrotów w Historii", async () => {
+  const page = vi.spyOn(localWorkspace, "pageLocalKnowledge");
+  try {
+    renderApp("/review?tab=history");
+    await screen.findByText(/Pierwsze zapisane podsumowanie/);
+    expect(page).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Wiedza do powrotu/)).toBeNull();
+  } finally { page.mockRestore(); }
+});
+
+it("pozwala zapisać tydzień mimo błędu kolejki powrotów", async () => {
+  const page = vi.spyOn(localWorkspace, "pageLocalKnowledge").mockImplementation(() => { throw new Error("offline"); });
+  try {
+    renderApp("/review");
+    await screen.findByText(/Nie udało się wczytać Wiedzy/);
+    await userEvent.click(screen.getByRole("button", { name: "Zapisz podsumowanie" }));
+    expect(await screen.findByText("Zapisano · rew. 1")).toBeVisible();
+  } finally { page.mockRestore(); }
 });
