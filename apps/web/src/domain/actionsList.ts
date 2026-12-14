@@ -8,6 +8,7 @@ export const actionListViews = ["open", "ready", "in_progress", "testing", "bloc
 export type ActionListView = typeof actionListViews[number];
 
 export interface ActionListFilter {
+  priority?: "high";
   view: ActionListView;
   schedule?: "today" | "overdue" | "unscheduled";
   projectId?: string;
@@ -55,6 +56,7 @@ export function actionBelongsToProject(state: AppState, action: GoalAction, proj
 
 export function matchesActionListFilter(state: AppState, action: GoalAction, filter: ActionListFilter) {
   if (!isActionVisibleInList(state, action)) return false;
+  if (filter.priority && action.priority !== filter.priority) return false;
   if (filter.goalId && action.goalId !== filter.goalId) return false;
   if (filter.projectId && !actionBelongsToProject(state, action, filter.projectId)) return false;
   const today = filter.today ?? localDateForTimeZone(new Date(), state.workspaceTimezone);

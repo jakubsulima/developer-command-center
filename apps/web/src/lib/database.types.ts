@@ -2958,6 +2958,20 @@ export type Database = {
         }
         Returns: Json
       }
+      get_high_priority_actions_page: {
+        Args: {
+          cursor_id?: string
+          cursor_sort_value?: string
+          page_size?: number
+          target_goal_id?: string
+          target_project_id?: string
+          target_schedule?: string
+          target_today?: string
+          target_view?: string
+          target_workspace_id: string
+        }
+        Returns: Json
+      }
       link_open_action: {
         Args: { target_workspace_id: string; target_knowledge_id: string; target_action_id: string; target_link_id: string; target_meaning: string }
         Returns: string
@@ -3620,6 +3634,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      choose_weekly_action: {
+        Args: { target_goal_id: string; target_action_id: string; action_title?: string; action_detail?: string; action_scheduled_for?: string; action_pinned_to_today?: boolean }
+        Returns: string
       }
       set_next_action_checked: {
         Args: {

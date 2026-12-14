@@ -13,6 +13,9 @@ export function ActionGroupTypePicker({ value, onChange, disabled, conversionBlo
     <select id={id} value={value} disabled={disabled} aria-describedby={`${id}-help`} onChange={(event) => onChange(event.target.value as ActionGroupType)}>
       {Object.entries(actionGroupTypeLabels).map(([type, label]) => <option key={type} value={type} disabled={type === "category" && Boolean(conversionBlocker)}>{label}</option>)}
     </select>
-    <p className="muted-copy" id={`${id}-help`}>{conversionBlocker ?? (value === "category" ? t("Stały temat, np. UI/UX lub Wydajność. Możesz stale dodawać nowe Działania.") : t("Praca z Działaniami pod sobą. Całość zamykasz osobno po jej wykonaniu."))}</p>
+    <p className="muted-copy" id={`${id}-help`}>{conversionBlocker ?? <>
+      {t("Kategoria — stały temat, np. wydajność.")}<br />
+      {t("Zadanie nadrzędne — wynik do osiągnięcia, np. przyspieszyć wyszukiwanie.")}
+    </>}</p>
   </div>;
 }

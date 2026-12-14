@@ -68,7 +68,7 @@ export function ActionCreationFields({ draft, saving, currentDate, tomorrowDate,
           {goalId && !groups.some((goal) => goal.id === goalId) && <option value={goalId}>{t("Grupa niedostępna")}</option>}
           {groups.map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
         </select>
-        <p className="muted-copy">{t("Wybierz Projekt, aby zobaczyć jego grupy. Przypisanie do grupy zachowuje jej Projekt.")}</p>
+        <p className="muted-copy">{t("Możesz zapisać Działanie bez grupy, również w Projekcie.")}</p>
         <label className="switch-card quick-add-today">
           <input type="checkbox" disabled={saving} checked={draft.value.pinnedToToday} onChange={(event) => draft.setValue((current) => ({ ...current, pinnedToToday: event.target.checked }))} />
           <span><strong>{t("Przypnij do Startu")}</strong><small>{t("Pokaż na Starcie niezależnie od terminu.")}</small></span>

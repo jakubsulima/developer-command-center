@@ -28,6 +28,7 @@ export interface NewGoalInput {
 }
 
 export interface NewActionInput {
+  weeklyNext?: boolean;
   title: string;
   detail?: string;
   goalId?: string;
@@ -88,7 +89,7 @@ export interface AppStore {
   setActionVisibility: (input: SetActionVisibilityInput) => Promise<GoalAction>;
   setActionStatus: (actionId: string, status: ActionStatus, blocker?: string, expectedVersion?: number, reviewOn?: string | null) => Promise<void>;
   undoActionCompletion: (input: { actionId: string; goalId?: string; expectedVersion: number; restoreStatus: ActionStatus; restoreBlocker?: string; restoreReviewOn?: string | null; restoreIsNext: boolean; commandId: string }) => Promise<void>;
-  setNextAction: (goalId: string, actionId: string) => Promise<void>;
+  setNextAction: (goalId: string, actionId: string, onlyIfEmpty?: boolean) => Promise<void>;
   addProgress: (goalId: string, kind: "note" | "decision" | "result" | "evidence" | "blocker", content: string, actionId?: string, knowledgeItemId?: string, idempotencyKey?: string) => Promise<void>;
   saveProjectCategory: (id: string | undefined, name: string, color: string, defaultPreset?: ProjectPreset) => Promise<string>;
   deleteProjectCategory: (id: string) => Promise<void>;

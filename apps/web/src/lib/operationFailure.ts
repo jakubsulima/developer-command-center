@@ -13,7 +13,7 @@ export function isRejectionCode(code?: string): boolean {
 }
 
 const localRejections = new Set([
-  "goal_not_found", "area_not_found", "action_not_found", "source_book_not_found",
+  "next_action_changed", "goal_not_found", "area_not_found", "action_not_found", "source_book_not_found",
   "knowledge_not_found", "knowledge_item_not_found", "knowledge_link_target_required",
   "knowledge_result_requires_artifact", "knowledge_decision_requires_decision",
   "knowledge_source_requires_note_and_material"

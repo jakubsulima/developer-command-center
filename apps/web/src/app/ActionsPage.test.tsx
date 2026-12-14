@@ -48,6 +48,29 @@ function enableDesktopPreview() {
 }
 
 describe("lista wszystkich Działań", () => {
+  it("filtruje przed limitem i przenosi fokus po obniżeniu priorytetu", async () => {
+    const user = userEvent.setup();
+    const state = structuredClone(demoState);
+    const areaId = state.areas[0]!.id;
+    state.actions = Array.from({ length: 41 }, (_, i) => ({
+      id: String(i), title: "Test " + i, status: "ready", version: 1, position: i, areaId,
+      detail: "", isNext: false, pinnedToToday: false, checklist: [],
+      priority: i === 40 ? "high" : "normal", scheduledFor: i < 35 ? "2025-01-01" : undefined
+    }));
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const app = renderApp("/actions?priority=high&schedule=unscheduled&project=" + areaId);
+    await user.click(await screen.findByRole("button", { name: "Opcje działania: Test 40" }));
+    expect(screen.queryByText("Test 39")).toBeNull();
+    await user.click(screen.getByRole("menuitemradio", { name: "Priorytet: Normalny" }));
+    await waitFor(() => expect(document.querySelector("[data-actions-empty]")).toHaveFocus());
+    expect(app.store().state.actions.find(a => a.id === "40")).toMatchObject({ priority: "normal", status: "ready" });
+    await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 3" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByText("Wyczyść filtry"));
+    await user.click(dialog.getByText("Gotowe"));
+    expect(screen.getByTestId("location-address")).toHaveTextContent(/^\/actions$/);
+  });
+
   it("archiwizuje z klawiatury, stronicuje po odświeżeniu i przywraca ze szczegółów", async () => {
     vi.stubGlobal("innerWidth", 390);
     const user = userEvent.setup();
@@ -273,12 +296,13 @@ describe("lista wszystkich Działań", () => {
     await waitFor(() => expect(save).toHaveFocus());
 
     await user.selectOptions(within(screen.getByRole("dialog", dialogName)).getByRole("combobox", { name: "Status Działań" }), "ready");
+    await user.click(screen.getByRole("button", { name: "Tylko wysoki priorytet" }));
     await user.click(save);
     await user.type(within(editor()).getByLabelText("Nazwa widoku"), "Drugi widok");
     await user.click(within(editor()).getByRole("button", { name: "Zapisz" }));
     await waitFor(() => expect(save).toHaveFocus());
     expect(app.store().state.savedActionViews).toContainEqual(expect.objectContaining({
-      name: "Drugi widok", filters: expect.objectContaining({ view: "ready", schedule: "overdue" })
+      name: "Drugi widok", filters: expect.objectContaining({ priority: "high", view: "ready", schedule: "overdue" })
     }));
 
     await user.click(within(savedViews()).getByRole("button", { name: "Drugi widok" }));

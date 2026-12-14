@@ -3,10 +3,10 @@ import { actionGroupAssignment, actionProjectId } from "../domain/actionGroups";
 import { AIContextExport } from "../components/AIContextExport";
 import { KnowledgeSuggestions } from "../components/KnowledgeSuggestions";
 import "./focus-detail.css";
-import { Archive, CalendarDays, Flag, FolderKanban, Pin, PinOff, LockKeyhole, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
+import { Focus, Minimize2, Archive, CalendarDays, Flag, FolderKanban, Pin, PinOff, LockKeyhole, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { DetailSurface } from "../components/DetailSurface";
@@ -36,6 +36,8 @@ import { actionArchivePath } from "../domain/routes";
 export function ActionDetailPage() {
   const { actionId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const focused = new URLSearchParams(location.search).get("focus") === "1";
   const { state, mode, loading, updateAction, setActionStatus, undoActionCompletion } = useStore();
   const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const mutation = useKeyedMutation();
@@ -95,7 +97,21 @@ export function ActionDetailPage() {
     ? [{ label: t("Grupy działań"), to: "/goals" }, ...(projectName ? [{ label: projectName, to: returnProjectPath }] : []), { label: t("Grupa: {0}", context.name), to: context.to }]
     : context.kind === "project" && projectName ? [{ label: t("Projekty"), to: "/projects" }, { label: projectName, to: context.to }]
       : [{ label: t("Start"), to: "/" }];
-  const actionRoute = `/actions/${encodeURIComponent(action.id)}`;
+  const actionRoute = focused ? locationAddress(location) : `/actions/${encodeURIComponent(action.id)}`;
+  const toggleFocus = () => {
+    const params = new URLSearchParams(location.search);
+    if (focused) params.delete("focus");
+    else params.set("focus", "1");
+    navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, {
+      replace: true, state: location.state
+    });
+    requestAnimationFrame(() => {
+      const toggle = toolbarRef.current?.querySelector<HTMLButtonElement>("[data-focus-toggle]");
+      const menu = toggle?.closest("details");
+      if (menu) menu.open = true;
+      toggle?.focus({ preventScroll: true });
+    });
+  };
   const currentBreadcrumb = { label: t("Działanie: {0}", action.title), to: actionRoute };
   const breadcrumbs = breadcrumbsForPage(location.state, fallbackBreadcrumbs, currentBreadcrumb);
   const parentLabel = context.kind === "goal" ? t("Grupa działań") : context.kind === "project" ? t("Projekt") : undefined;
@@ -120,12 +136,21 @@ export function ActionDetailPage() {
     <PageHeading className="detail-surface-toolbar"
       context={<ContextNavigation current={{ label: action.title, to: actionRoute }} fallbackBreadcrumbs={archived ? [{ label: t("Archiwum"), to: actionArchivePath }] : fallbackBreadcrumbs} fallbackReturnTo={archived ? actionArchivePath : context.to} fallbackReturnLabel={archived ? t("Archiwum") : parentLabel && context.name ? context.name : t("Start")} showBack="outside-trail" includeCurrent />}
       action={<div ref={toolbarRef} className="detail-surface-tools action-heading-tools">
-        {archived ? <Button variant="ghost" loading={visibilityBusy} onClick={() => void finishVisibilityChange(visibility.change(action, "active"))}><RotateCcw aria-hidden="true" />{t("Przywróć")}</Button> : null}
-        {!readOnly ? <>
+        {focused ? <Button variant="ghost" data-focus-toggle aria-label={t("Wyjdź ze skupienia")} onClick={toggleFocus}>
+          <Minimize2 aria-hidden="true" /><span>{t("Wyjdź ze skupienia")}</span>
+        </Button> : null}
+        {!focused && archived ? <Button variant="ghost" loading={visibilityBusy} onClick={() => void finishVisibilityChange(visibility.change(action, "active"))}><RotateCcw aria-hidden="true" />{t("Przywróć")}</Button> : null}
+        {!focused && !readOnly ? <>
           <Button variant="ghost" aria-label={t("Edytuj")} disabled={visibilityBusy} onClick={openEditor}><Pencil aria-hidden="true" /><span>{t("Edytuj")}</span></Button>
-          <details className="detail-tools-menu">
+          <details className="detail-tools-menu" onKeyDown={event => {
+            if (event.key === "Escape") {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}>
             <summary aria-label={t("Więcej opcji Działania")}><MoreHorizontal aria-hidden="true" /></summary>
             <div>
+              <Button variant="ghost" data-focus-toggle onClick={toggleFocus}><Focus aria-hidden="true" />{t("Skupienie")}</Button>
               {state.actions.some((candidate) => candidate.id === action.id) ? <Button variant="ghost" disabled={mutation.isBusy(pinKey)} onClick={(event) => {
                 const menu = event.currentTarget.closest("details");
                 if (menu) {
@@ -162,7 +187,12 @@ export function ActionDetailPage() {
         </div>}
     />
     <DetailSurface title={action.title}
-      metadata={<div className="action-detail-metadata">
+      metadata={focused ? <div className="action-detail-metadata">
+        <Badge>{readOnly ? t("W Archiwum") : actionStatusLabels[action.status]}</Badge>
+        {!readOnly && ["ready", "in_progress", "testing", "blocked"].includes(action.status) &&
+          <Button variant="primary" loading={mutation.isBusy(statusKey)} onClick={() => void changeStatus("completed")}>{t("Ukończ")}</Button>}
+        {mutation.error(statusKey) && <p role="alert">{mutation.error(statusKey)}</p>}
+      </div> : <div className="action-detail-metadata">
         <ActionSignals action={action} timeZone={state.workspaceTimezone} today={today} routineTitle={resolveRoutineTitle(action, state.recurringActionTemplates)} density="detail" showPriority disabled={visibilityBusy || mutation.isBusy(statusKey)} onOpenStatus={readOnly ? undefined : () => setStatusView("statuses")} />
         {archived ? <Badge>{t("W Archiwum")}</Badge> : null}
         {parentLabel && context.name && !parentInBreadcrumbs ? <NavigationLink aria-label={`${parentLabel}: ${context.name}`} className="action-parent-link" data-hide-mobile={returningToParent || undefined} to={context.to} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={currentBreadcrumb.label}>
@@ -172,8 +202,8 @@ export function ActionDetailPage() {
         {contextVisibility === "archived" ? <p className="muted-copy action-missing-parent" role="status">{t("Projekt lub grupa tego Działania są w Archiwum.")}</p> : context.kind === "missing-project" ? <p className="muted-copy action-missing-parent" role="status">{t("Projekt tego Działania jest niedostępny.")}</p> : null}
       </div>}
       aside={<div className="action-detail-related">
-        <ActionKnowledgeRelations action={actionForDisplay} variant="detail" onAddResult={readOnly ? undefined : () => setResultOpen(true)} navigation={{ breadcrumbs, returnTo: locationAddress(location), returnLabel: currentBreadcrumb.label }} />
-        {!readOnly ? <KnowledgeSuggestions projectId={projectId} target={{ actionId: action.id }} /> : null}
+        <ActionKnowledgeRelations action={actionForDisplay} variant={focused ? "focus" : "detail"} onAddResult={readOnly ? undefined : () => setResultOpen(true)} navigation={{ breadcrumbs, returnTo: locationAddress(location), returnLabel: currentBreadcrumb.label }} />
+        {!focused && !readOnly ? <KnowledgeSuggestions projectId={projectId} target={{ actionId: action.id }} /> : null}
       </div>}
     >
       {blocked ? <section className="action-blocker-card" aria-labelledby="action-blocker-title">
@@ -187,11 +217,11 @@ export function ActionDetailPage() {
       {mutation.error(pinKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(pinKey)} <button type="button" onClick={() => void mutation.retry(pinKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
       {mutation.error(priorityKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(priorityKey)} <button type="button" onClick={() => void mutation.retry(priorityKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
       {visibility.error(action.id) ? <p className="inline-mutation-error" role="alert">{visibility.error(action.id)} <button type="button" onClick={() => void finishVisibilityChange(visibility.retry(action))}>{t("Spróbuj ponownie")}</button></p> : null}
-      {action.previousScheduledFor ? <p className="muted-copy">{t("Termin przed przywróceniem: {0}", formatActionDate(action.previousScheduledFor, "UTC", { style: "detail" }))}</p> : null}
-      <section className="action-description-block" aria-labelledby="action-description-title">
+      {!focused && action.previousScheduledFor ? <p className="muted-copy">{t("Termin przed przywróceniem: {0}", formatActionDate(action.previousScheduledFor, "UTC", { style: "detail" }))}</p> : null}
+      {(!focused || action.detail) && <section className="action-description-block" aria-labelledby="action-description-title">
         <h2 id="action-description-title">{t("Opis")}</h2>
         {action.detail ? <p>{action.detail}</p> : !readOnly ? <Button variant="ghost" onClick={openEditor}>{t("Dodaj opis")}</Button> : null}
-      </section>
+      </section>}
       {action.checklist.length ? <section className="action-checklist-block" aria-labelledby="action-checklist-title">
         <h2 id="action-checklist-title">{t("Lista kroków")}</h2>
         <ActionChecklist key={action.id} action={actionForDisplay} busy={visibilityBusy || mutation.isBusy(statusKey) || mutation.isBusy(editKey)} />

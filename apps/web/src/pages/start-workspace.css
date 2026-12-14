@@ -94,3 +94,16 @@
 @media (max-width: 1199px) {
   .main-content > .start-workspace { display: grid; gap: var(--space-5); }
 }
+
+.start-plan-label, .start-routines summary { font-size: 14px; font-weight: 600; margin: 0; padding: 8px 0; }
+.start-routines summary { cursor: pointer; min-height: 44px; }
+.start-layout > .start-today-actions { margin: 8px 0; gap: 8px; align-items: center; }
+.start-today-actions small { color: var(--muted-foreground); }
+
+.start-reason { margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.start-reason strong { display: block; color: var(--ring); }
+.start-layout li:has(.start-reason) { background: var(--surface-selected); padding: 8px; border-radius: var(--radius-control); }
+
+.start-source { display: grid; gap: 8px; padding: 8px 0; overflow-wrap: anywhere; }
+.start-source small { color: var(--muted-foreground); }
+.start-source strong { font-size: 14px; text-decoration: underline; }

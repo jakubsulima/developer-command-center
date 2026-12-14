@@ -234,7 +234,7 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
         target_goal_id: query.knowledgeGoalId ?? null
       }) : undefined;
       const sectionResult = sections?.error?.code === "PGRST202" ? undefined : sections;
-      const { data, error } = sectionResult ?? await getSupabase().rpc(query.collection === "inbox" && query.inboxStatus ? "get_inbox_filtered_page" : query.collection === "actions" && query.actionFilter?.schedule ? "get_actions_filtered_page" : query.collection === "actions" && query.actionFilter?.view === "waiting" ? "get_waiting_actions_page" : pageRpc[query.collection], {
+      const { data, error } = sectionResult ?? await getSupabase().rpc(query.collection === "inbox" && query.inboxStatus ? "get_inbox_filtered_page" : query.collection === "actions" && query.actionFilter?.priority ? "get_high_priority_actions_page" : query.collection === "actions" && query.actionFilter?.schedule ? "get_actions_filtered_page" : query.collection === "actions" && query.actionFilter?.view === "waiting" ? "get_waiting_actions_page" : pageRpc[query.collection], {
         target_workspace_id: query.workspaceId,
         ...(query.collection === "inbox" && query.inboxStatus ? { target_status: query.inboxStatus } : {}),
         ...(query.collection === "actions" && query.actionFilter?.schedule ? { target_schedule: query.actionFilter.schedule } : {}),
