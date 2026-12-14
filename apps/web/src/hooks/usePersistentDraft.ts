@@ -241,10 +241,11 @@ export function usePersistentDraft<T>(kind: string, initialValue: T, delay = 450
     };
   }, [persistNow, ready]);
 
-  const setValue = (next: SetStateAction<T>) => {
+  const setValue = (next: SetStateAction<T>, transient = false) => {
     const resolved = typeof next === "function" ? (next as (value: T) => T)(valueRef.current) : next;
     valueRef.current = resolved;
     setValueState(resolved);
+    if (transient && !dirtyRef.current) return;
     setDirty(true);
     dirtyRef.current = true;
     setRestored(false);

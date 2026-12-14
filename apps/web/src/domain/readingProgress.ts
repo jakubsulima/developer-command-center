@@ -1,9 +1,13 @@
 import { t } from "../i18n/language";
 import type { KnowledgeItem } from "./types";
+export function canRevisit(item: KnowledgeItem) {
+  return (item.type === "note" || item.type === "resource") && !item.archivedAt && !item.trashedAt;
+}
+
 export interface ReadingChanges { revisitOn?: string | null; currentPage?: number | null; totalPages?: number | null; readingLocation?: string | null }
 export function applyReadingChanges(item: KnowledgeItem, changes: ReadingChanges): KnowledgeItem {
   const next = { ...item };
-  if (changes.revisitOn && (item.type !== "resource" && item.type !== "note" || item.archivedAt || item.trashedAt)) throw new Error(t("Termin powrotu wymaga aktywnego Materiału lub Notatki."));
+  if (changes.revisitOn && !canRevisit(item)) throw new Error(t("Termin powrotu wymaga aktywnego Materiału lub Notatki."));
   for (const key of ["revisitOn", "currentPage", "totalPages", "readingLocation"] as const) {
     if (changes[key] !== undefined) Object.assign(next, { [key]: changes[key] === null ? undefined : changes[key] });
   }

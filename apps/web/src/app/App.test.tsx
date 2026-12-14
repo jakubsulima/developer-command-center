@@ -90,7 +90,7 @@ describe("goal-centric workspace", () => {
       expect(saved.knowledgeLinks).toEqual(expect.arrayContaining([expect.objectContaining({ actionId: "related-action", meaning: "reference" })]));
     });
   });
-  it("na telefonie dodaje książkę przez szczegóły materiału w Bibliotece", async () => {
+  it("na telefonie dodaje książkę bez rozwijania szczegółów materiału w Bibliotece", async () => {
     vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     localStorage.setItem("command-center-state-v1", JSON.stringify(emptyState));
     const user = userEvent.setup();
@@ -103,10 +103,9 @@ describe("goal-centric workspace", () => {
     await user.type(within(dialog).getByLabelText("Nazwa materiału"), "Książka mobilna");
     const details = within(dialog).getByText("Szczegóły", { exact: true });
     expect(details.closest("details")).not.toHaveAttribute("open");
-    await user.click(details);
     await user.click(within(dialog).getByLabelText("To książka"));
-    await user.type(within(dialog).getByRole("textbox", { name: "Dlaczego warto zachować?" }), "Opis zapisany ze szczegółów.");
-    await user.click(details);
+    await user.type(within(dialog).getByRole("textbox", { name: /Do czego mi się przyda/ }), "Opis zapisany ze szczegółów.");
+    expect(details.closest("details")).not.toHaveAttribute("open");
     await user.click(within(dialog).getByRole("button", { name: "Dodaj książkę" }));
     expect(await screen.findByText("Książka mobilna")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

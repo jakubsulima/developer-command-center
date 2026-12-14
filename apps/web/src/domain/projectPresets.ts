@@ -15,7 +15,7 @@ export const projectPresets: Record<ProjectPreset, ProjectPresetDefinition> = {
   standard: {
     id: "standard",
     label: t("Standardowy"),
-    description: t("Grupy działań, Działania i Wiedza we wspólnym kontekście."),
+    description: t("Działania projektowe, np. przygotowanie wydania."),
     defaultView: "overview",
     sectionOrder: ["overview", "goals", "actions", "knowledge"],
     mainActionLabel: t("Dodaj w Projekcie"),
@@ -27,7 +27,7 @@ export const projectPresets: Record<ProjectPreset, ProjectPresetDefinition> = {
   reading: {
     id: "reading",
     label: t("Czytelnia"),
-    description: t("Biblioteka Materiałów z własnym kontekstem czytania."),
+    description: t("Lektury ze statusem czytania, np. książki techniczne."),
     defaultView: "knowledge",
     sectionOrder: ["knowledge", "overview", "goals", "actions"],
     mainActionLabel: t("Dodaj książkę"),
@@ -39,7 +39,7 @@ export const projectPresets: Record<ProjectPreset, ProjectPresetDefinition> = {
   study: {
     id: "study",
     label: t("Nauka"),
-    description: t("Zacznij od materiałów i notatek. Grupy działań porządkują tematy do opanowania."),
+    description: t("Kursy i notatki, np. nauka języka."),
     defaultView: "knowledge",
     sectionOrder: ["knowledge", "goals", "actions", "overview"],
     mainActionLabel: t("Dodaj w Projekcie"),

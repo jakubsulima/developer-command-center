@@ -25,6 +25,41 @@ function seedNavigationState() {
 }
 
 describe("spójna nawigacja kontekstowa", () => {
+  it("rozwija wszystkie grupy w Podsumowaniu i przywraca fokus na siódmej", async () => {
+    const user = userEvent.setup();
+    const state = structuredClone(emptyState);
+    state.goals = Array.from({ length: 9 }, (_, i) => ({
+      id: String(i + 1), title: `Temat ${i + 1}`, status: "active", visibility: "active", priority: "normal", kind: "custom", outcome: ""
+    }));
+    state.actions = [{ id: "step", goalId: "7", title: "Test", status: "ready", isNext: false, pinnedToToday: false, position: 0, version: 1, checklist: [], detail: "" }];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    renderApp("/review");
+    const toggle = await screen.findByRole("button", { name: /9 grup działań/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard(" ");
+    const links = within(screen.getByRole("region", { name: "Wymaga decyzji" })).getAllByRole("link");
+    expect(links.map(link => link.getAttribute("href"))).toEqual(state.goals.map(goal => "/goals/" + goal.id));
+    expect(links[6]).toHaveAccessibleName(/Temat 7.*Wybierz następne/);
+    await user.click(links[6]!);
+    await screen.findByRole("heading", { name: "Temat 7" });
+    await user.click(screen.getByRole("button", { name: "Podsumowanie tygodnia" }));
+    const restored = await screen.findByRole("link", { name: /Temat 7.*Wybierz następne/ });
+    await waitFor(() => expect(restored).toHaveFocus());
+  });
+
+  it("prowadzi wprost do jedynej pustej grupy z Podsumowania", async () => {
+    const state = structuredClone(emptyState);
+    state.goals = [{ id: "one", title: "Jedyna", status: "active", visibility: "active", priority: "normal", kind: "custom", outcome: "" }];
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    renderApp("/review");
+    expect(await screen.findByRole("link", { name: /Jedyna.*Dodaj pierwszy krok/ })).toHaveAttribute("href", "/goals/one");
+  });
+
   it.each(["status", "dodawanie"])("ukrywa górny pasek przy przewijaniu i utrzymuje dolną nawigację: %s", async (flow) => {
     seedNavigationState();
     const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query === "(max-width: 767px)", media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList));
@@ -293,4 +328,113 @@ describe("spójna nawigacja kontekstowa", () => {
     expect(scrollTo).toHaveBeenCalled();
     scrollTo.mockRestore();
   });
+
+  it("rozwija powiązania Wiedzy po powrocie z połączonego Działania", async () => {
+    seedNavigationState();
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    try {
+      const user = userEvent.setup();
+      renderApp("/knowledge/nav-knowledge");
+      await screen.findByRole("heading", { name: "Wiedza Nawigacji", level: 1 });
+      await user.click(screen.getByText(/^Powiązania/, { selector: "summary" }));
+      await user.click(screen.getByRole("link", { name: "Wykonać krok" }));
+      await screen.findByRole("heading", { name: "Wykonać krok", level: 1 });
+      await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Wiedza: Wiedza Nawigacji" }));
+
+      const link = await screen.findByRole("link", { name: "Wykonać krok" });
+      expect(link).toBeVisible();
+      await waitFor(() => expect(link.closest('[data-navigation-card-id="action-nav-action"]')).toHaveFocus());
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+});
+
+it("zmienia układ z Wiedzy bez zmiany wpisów i łączy książkę raz", async () => {
+  const user = userEvent.setup();
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.knowledge.push({ id: "book", title: "Lektura", detail: "", type: "resource", resourceFormat: "book", readingStatus: "reading" });
+  state.projectCategories = [{ id: "cat", name: "Kursy", color: "blue", defaultPreset: "study" }];
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  renderApp("/projects/nav-project?view=knowledge");
+  const open = async () => {
+    await user.click(await screen.findByLabelText(/Opcje Projektu: Projekt Nawigacji/));
+    await user.click(screen.getByRole("menuitem", { name: "Zmień szablon Projektu" }));
+    const picker = screen.getByLabelText("Szablon Projektu");
+    await waitFor(() => expect(picker).toHaveFocus());
+    return picker;
+  };
+  const picker = await open();
+  await user.click(screen.getByLabelText("Kursy"));
+  expect(picker).toHaveValue("standard");
+  await user.selectOptions(picker, "study");
+  expect(picker).toHaveAccessibleDescription(/Najpierw otworzy się Wiedza/);
+  await user.click(screen.getByRole("button", { name: "Anuluj" }));
+  expect(screen.queryByText("Połącz książkę")).toBeNull();
+  const save = async (value: string) => {
+    await user.selectOptions(await open(), value);
+    await user.click(screen.getByText("Zapisz Projekt"));
+    await waitFor(() => expect(screen.queryByText("Zapisz Projekt")).toBeNull());
+  };
+  await save("reading");
+  expect(await screen.findByText("Dodaj książkę")).toBeVisible();
+  await user.click(screen.getByText("Połącz książkę"));
+  await user.click(screen.getByRole("button", { name: "Połącz" }));
+  await screen.findByRole("link", { name: "Otwórz Wiedzę: Lektura" });
+  await save("study");
+  expect(screen.getByRole("tab", { name: "Wiedza" })).toHaveAttribute("aria-selected", "true");
+  await save("standard");
+  expect(screen.getByRole("tab", { name: "Przegląd" })).toHaveAttribute("aria-selected", "true");
+  const saved: AppState = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;
+  expect(saved.knowledge).toHaveLength(2);
+  expect(saved.knowledge.find(item => item.id === "book")?.readingStatus).toBe("reading");
+  expect(saved.knowledgeLinks.filter(link => link.knowledgeItemId === "book")).toHaveLength(1);
+  expect(saved.knowledgeLinks.some(link => link.id === "nav-link")).toBe(true);
+  expect(saved.actions.map(action => action.id)).toEqual(["nav-action"]);
+});
+
+it("otwiera pustą Czytelnię z opcjami dodania i połączenia", async () => {
+  const state = structuredClone(emptyState);
+  state.areas = [{ id: "empty", name: "Lektury", preset: "reading", visibility: "active", createdAt: "", updatedAt: "" }];
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  renderApp("/projects/empty");
+  expect(await screen.findByText("Dodaj książkę")).toBeVisible();
+  expect(screen.getByText("Połącz książkę")).toBeVisible();
+});
+
+it.each([0, 2, 6])("Podsumowanie ogranicza kolejkę do trzech najstarszych z %i powrotów", async count => {
+  const state = structuredClone(emptyState);
+  state.knowledge = Array.from({ length: count }, (_, i) => ({
+    id: String(i), type: "note", title: "Notatka " + i, detail: "Zastosowanie", revisitOn: "2020-01-0" + (count - i)
+  }));
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderApp("/review");
+  const decision = await screen.findByLabelText(/Najważniejsza decyzja/);
+  if (!count) {
+    expect(screen.queryByText(/Wiedza do powrotu/)).toBeNull();
+    return;
+  }
+  await user.click(await screen.findByText("Wiedza do powrotu · " + count));
+  const rows = () => screen.getAllByRole("link", { name: /^Notatka / });
+  expect(rows().map(row => row.getAttribute("href"))).toEqual(state.knowledge.slice().reverse().slice(0, 3).map(item => "/knowledge/" + item.id));
+  if (count === 2) {
+    await user.type(decision, "Szkic decyzji");
+    await user.click(rows()[0]);
+    await user.click(await screen.findByRole("button", { name: "Podsumowanie tygodnia" }));
+    expect(await screen.findByLabelText(/Najważniejsza decyzja/)).toHaveValue("Szkic decyzji");
+    await waitFor(() => expect(rows()[0]).toHaveFocus());
+    expect(rows()).toHaveLength(2);
+  } else {
+    await user.click(screen.getByLabelText("Więcej opcji: Notatka 5"));
+    await user.click(screen.getByText("Przejrzane"));
+    await screen.findByText("Wiedza do powrotu · 5");
+    expect(rows()[2]).toHaveAttribute("href", "/knowledge/2");
+    await user.click(screen.getByLabelText("Więcej opcji: Notatka 4"));
+    await user.click(screen.getByText("Archiwizuj"));
+    await user.click(screen.getByText("Archiwizuj"));
+    await screen.findByText("Wiedza do powrotu · 4");
+    expect(rows()[2]).toHaveAttribute("href", "/knowledge/1");
+  }
 });

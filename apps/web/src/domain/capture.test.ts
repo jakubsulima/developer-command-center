@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeCapture } from "./capture";
+import { normalizeCapture, suggestCaptureKind } from "./capture";
 
 describe("normalizeCapture", () => {
   it("preserves raw text and automatically recognizes safe web URLs", () => {
@@ -23,3 +23,11 @@ describe("normalizeCapture", () => {
     expect(() => normalizeCapture(content, "link")).toThrow("invalid_capture_url");
   });
 });
+
+it.each([
+  ["https://example.org/?q=a", "resource"], ["Sprawdzić logi", "action"], ["Test backup", "action"],
+  ["Obserwacja: działa.\nDruga linia", "note"], ["I noticed a delay", "note"],
+  ["Check this?", undefined], ["Zrobić test https://example.org", undefined],
+  ["https://a.org https://b.org", undefined], ["Decyzja", undefined], ["abc", undefined],
+  ["Obserwacja: trwa długo\nSprawdzić logi", undefined]
+])("lokalna sugestia dla %s", (text, expected) => expect(suggestCaptureKind(text!)).toBe(expected));

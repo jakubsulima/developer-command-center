@@ -5,3 +5,10 @@ export function requestAppQuickAdd(request?: AppQuickAddRequest) {
   // after the current effects so the shell has installed its listener.
   queueMicrotask(() => window.dispatchEvent(new CustomEvent("app-shell:quick-add", { detail: request })));
 }
+
+export function requestKnowledgeWork(id: string, projectId?: string, mode: "action" | "goal" = "action") {
+  requestAppQuickAdd({
+    mode, areaId: projectId || undefined, materialKnowledgeIds: [id], pinnedToToday: false,
+    draftKey: `book-${id}-${mode}-${projectId || "global"}`
+  });
+}

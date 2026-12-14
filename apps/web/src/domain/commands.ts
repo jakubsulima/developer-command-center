@@ -1,3 +1,4 @@
+import { matchesActionListFilter } from "./actionsList";
 import { t } from "../i18n/language";
 import { actionGroupType, categoryConversionBlocker } from "./actionGroups";
 import { applyReadingChanges } from "./readingProgress";
@@ -178,6 +179,7 @@ export type DomainCommand =
   changedAt: string;
 } | {
   type: "link_knowledge";
+  requireOpenAction?: boolean;
   id: string;
   knowledgeItemId: string;
   targetKnowledgeItemId?: string;
@@ -487,9 +489,9 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     if (command.intent.kind === "knowledge" && command.intent.sourceBookId) {
       const sourceBookId = command.intent.sourceBookId;
       if (command.intent.knowledgeKind !== "note") throw new Error("knowledge_source_requires_note_and_material");
-      const book = state.knowledge.find((item) => item.id === sourceBookId && item.resourceFormat === "book" && !item.trashedAt);
-      if (!book) throw new Error("source_book_not_found");
-      next = executeDomainCommand(next, { type: "link_knowledge", id: command.intent.sourceLinkId ?? `${command.intent.knowledgeId}-source`, knowledgeItemId: command.intent.knowledgeId, targetKnowledgeItemId: book.id, meaning: "source", createdAt: command.decidedAt });
+      const material = state.knowledge.find((item) => item.id === sourceBookId && item.type === "resource" && !item.trashedAt);
+      if (!material) throw new Error("knowledge_target_not_found");
+      next = executeDomainCommand(next, { type: "link_knowledge", id: command.intent.sourceLinkId ?? `${command.intent.knowledgeId}-source`, knowledgeItemId: command.intent.knowledgeId, targetKnowledgeItemId: material.id, meaning: "source", createdAt: command.decidedAt });
     }
     return { ...next, inbox: next.inbox.map((item) => item.id === source.id ? { ...item, status: "resolved", resolvedToIds: [...(item.resolvedToIds ?? []), targetId], snoozedUntil: undefined } : item) };
   }
@@ -518,6 +520,12 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
   if (command.type === "link_knowledge") {
     const source = state.knowledge.find((item) => item.id === command.knowledgeItemId);
     if (!source) throw new Error("knowledge_item_not_found");
+    if (command.requireOpenAction) {
+      const action = state.actions.find(candidate => candidate.id === command.actionId);
+      if (!action || !matchesActionListFilter(state, action, { view: "open" })) throw new Error("action_not_found");
+      if (source.archivedAt || source.trashedAt) throw new Error("knowledge_item_not_found");
+      if (command.meaning === "result" && state.knowledgeLinks.some(link => link.actionId === action.id && link.meaning === "result" && link.knowledgeItemId !== source.id)) throw new Error("action_result_exists");
+    }
     validateKnowledgeRelation(source.type, command.meaning, command);
     const target = command.targetKnowledgeItemId ? { kind: "knowledge" as const, id: command.targetKnowledgeItemId }
       : command.areaId ? { kind: "project" as const, id: command.areaId }

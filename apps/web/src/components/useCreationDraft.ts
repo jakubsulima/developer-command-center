@@ -10,7 +10,7 @@ import { creatableKnowledgeKinds, type CreatableKnowledgeKind } from "../domain/
 
 export function creationScope(request?: QuickAddRequest) {
   const mode = normalizeQuickAddMode(request?.mode ?? "action");
-  const context = request?.actionId ? `action-${request.actionId}` : request?.sourceBookId ? `book-${request.sourceBookId}` : request?.materialKnowledgeIds?.length ? `materials-${[...request.materialKnowledgeIds].sort().join(",")}-${request.areaId ?? "global"}` : request?.goalId ? `goal-${request.goalId}` : request?.areaId ? `project-${request.areaId}` : request?.draftKey === "start" ? "start" : "global";
+  const context = request?.actionId ? `action-${request.actionId}` : request?.sourceMaterialId ? `book-${request.sourceMaterialId}` : request?.materialKnowledgeIds?.length ? `materials-${[...request.materialKnowledgeIds].sort().join(",")}-${request.areaId ?? "global"}` : request?.goalId ? `goal-${request.goalId}` : request?.areaId ? `project-${request.areaId}` : request?.draftKey === "start" ? "start" : "global";
   return `creation:${context}:${mode}`;
 }
 
@@ -21,7 +21,7 @@ function creationDraftSources(request: QuickAddRequest, mode: QuickAddDraft["mod
     ...(request.goalId && mode === "action" ? [{ kind: "goal-action", targetId: request.goalId }, { kind: `quick-add:goal-${request.goalId}`, targetId: "new" }] : []),
     ...(request.draftKey === "start" ? [{ kind: "start-action", targetId: "new" }] : []),
     ...(mode === "routine" ? [{ kind: "routine-new", targetId: "new" }] : []),
-    ...(mode === "library" ? request.sourceBookId ? [{ kind: "book-knowledge-note", targetId: request.sourceBookId }] : request.areaId ? [{ kind: "project-knowledge-note", targetId: request.areaId }] : [{ kind: "knowledge-create", targetId: "global" }] : [])
+    ...(mode === "library" ? request.sourceMaterialId ? [{ kind: "book-knowledge-note", targetId: request.sourceMaterialId }] : request.areaId ? [{ kind: "project-knowledge-note", targetId: request.areaId }] : [{ kind: "knowledge-create", targetId: "global" }] : [])
   ];
 }
 
@@ -85,8 +85,8 @@ export function useCreationDraft(request?: QuickAddRequest, librarySession?: { i
       libraryKind: input.libraryKind ?? "note",
       isBook: input.isBook ?? false,
       readingStatus: input.readingStatus ?? "to_read",
-      sourceBookId: input.sourceBookId,
-      sourceBookTitle: input.sourceBookTitle,
+      sourceMaterialId: input.sourceMaterialId,
+      sourceMaterialTitle: input.sourceMaterialTitle,
       actionId: input.actionId,
       actionMeaning: input.actionId ? "material" : undefined,
       materialKnowledgeIds: input.materialKnowledgeIds,

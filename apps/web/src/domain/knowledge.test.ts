@@ -29,3 +29,18 @@ describe("Knowledge Module", () => {
     expect(resolveKnowledgeProjectContexts(state, "note")).toEqual([{ projectId: "project", source: "goal", sourceId: "goal" }]);
   });
 });
+
+it("przyjmuje zwykły Materiał, odrzuca Notatkę, Kosz i drugie źródło", () => {
+  const state = structuredClone(emptyState);
+  state.knowledge = [
+    { id: "n", type: "note", title: "Notatka", detail: "" },
+    { id: "a", type: "resource", title: "Artykuł", detail: "" },
+    { id: "b", type: "resource", title: "Film", detail: "", trashedAt: "now" }
+  ];
+  const validate = (id: string) => validateKnowledgeTarget(state, "note", "note", { kind: "knowledge", id }, "source");
+  expect(validate("a")).toBe(true);
+  expect(() => validate("n")).toThrow("knowledge_source_requires_note_and_material");
+  expect(() => validate("b")).toThrow("knowledge_target_trashed");
+  state.knowledgeLinks.push({ id: "link", knowledgeItemId: "note", meaning: "source", targetKnowledgeItemId: "b", createdAt: "now" });
+  expect(() => validate("a")).toThrow("knowledge_source_already_linked");
+});

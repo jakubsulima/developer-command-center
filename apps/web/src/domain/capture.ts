@@ -36,3 +36,16 @@ export function normalizeCapture(raw: string, requestedKind?: InboxKind): Normal
     ? { content, kind: "link", previewDomain: parsed!.hostname.replace(/^www\./, "") }
     : { content, kind: "text" };
 }
+
+// A standalone URL wins even if its query contains a question mark.
+export function suggestCaptureKind(raw: string) {
+  const text = raw.trim();
+  if (!text) return;
+  if ((text.match(/https?:\/\//gi)?.length ?? 0) > 1) return;
+  if (normalizeCapture(text).kind === "link") return "resource";
+  if (/https?:\/\/|www\.|\?/i.test(text)) return;
+  const step = /^(sprawdzić|zrobić|przetestować|check|do|test)\s+\S/iu;
+  if (step.test(text) && !/[\n;]|[.!]\s/.test(text)) return "action";
+  if (text.split(/[\n;]|[.!]\s/).some((part) => step.test(part.trim()))) return;
+  if (/^(zauważył[ae]m|obserwacja|i noticed|observation)[:,]?\s+\S/iu.test(text)) return "note";
+}

@@ -1,3 +1,5 @@
+import { demoState } from "../data/demo";
+import { executeDomainCommand } from "./commands";
 import { describe, expect, it } from "vitest";
 import { emptyState } from "../data/empty";
 import { projectKnowledgeIds, projectProjection, projectProjections, projectSignal } from "./projectModule";
@@ -24,6 +26,41 @@ function action(overrides: Partial<GoalAction> = {}): GoalAction {
 }
 
 describe("Project Module", () => {
+  it.each([undefined, "2026-09-23", "2026-09-24", "2026-09-25"])("rozstrzyga remis według priorytetu wystąpienia (%s)", (scheduledFor) => {
+    const state = signalState();
+    state.recurringActionTemplates = structuredClone(demoState.recurringActionTemplates);
+    const recurringTemplateId = state.recurringActionTemplates[0]!.id;
+    state.actions = [
+      action({ id: "legacy", scheduledFor, recurringTemplateId }),
+      action({ id: "second", position: 1, scheduledFor, recurringTemplateId })
+    ];
+    const command = { type: "update_action", actionId: "second", changedAt: signalNow.toISOString() } as const;
+    const promoted = executeDomainCommand(state, { ...command, expectedVersion: 1, priority: "high" });
+    expect(projectSignal(structuredClone(promoted), "project", signalNow)?.actionId).toBe("second");
+    expect(promoted.recurringActionTemplates).toEqual(demoState.recurringActionTemplates);
+    expect(promoted.actions[0]?.priority).not.toBe("high");
+    const restored = executeDomainCommand(promoted, { ...command, expectedVersion: 2, priority: "normal" });
+    expect(projectSignal(restored, "project", signalNow)?.actionId).toBe("legacy");
+  });
+
+  it("zachowuje wskazany krok, plan i pierwszeństwo blokady przed zaległością", () => {
+    const state = signalState();
+    state.goals = [goal(), goal({ id: "other" })];
+    state.actions = [
+      action({ id: "manual", goalId: "goal", isNext: true, createdAt: "2026-09-01" }),
+      action({ id: "high", goalId: "other", priority: "high", createdAt: "2026-09-02" })
+    ];
+    const chosen = (plan: string[] = []) => projectSignal(state, "project", signalNow, plan)?.actionId;
+    expect(chosen()).toBe("manual");
+    state.actions[1]!.isNext = true;
+    expect(chosen(["goal"])).toBe("manual");
+    expect(chosen()).toBe("high");
+    state.actions.push(action({ id: "late", scheduledFor: "2026-09-22" }));
+    expect(chosen()).toBe("late");
+    state.actions.push(action({ id: "blocked", status: "blocked", reviewOn: "2026-09-24" }));
+    expect(chosen()).toBe("blocked");
+  });
+
   it("uses current areas as Project truth and excludes historical Project records", () => {
     const state = {
       ...structuredClone(emptyState),
@@ -116,7 +153,7 @@ describe("Project Module", () => {
       action({ id: "next", title: "Wybrany krok", goalId: "goal", areaId: undefined, isNext: true, status: "in_progress", position: 1 })
     ];
 
-    expect(projectSignal(state, "project", signalNow)).toMatchObject({ kind: "next", actionId: "next", label: "Następny krok", description: "W toku. Grupa: Bieżąca grupa." });
+    expect(projectSignal(state, "project", signalNow)).toMatchObject({ kind: "next", actionId: "next", label: "Następny krok", description: "W toku." });
   });
 
   it("keeps future work dated and labels testing actions as Do sprawdzenia", () => {

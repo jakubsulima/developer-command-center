@@ -1,3 +1,4 @@
+import { useMobileLayout } from "../hooks/useDesktopLayout";
 import { locale, t } from "../i18n/language";
 import { CreationDialog } from "./CreationForm";
 import { AddMenu, type AddMenuItem } from "./AddMenu";
@@ -84,6 +85,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
   const captureCloseGuard = useRef<(() => boolean) | null>(null);
   const [quickAddRequest, setQuickAddRequest] = useState<AppShellQuickAddRequest | undefined>();
   const quickAddReturnFocus = useRef<HTMLElement | null>(null);
+  const mobileLayout = useMobileLayout();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [profileCenterOpen, setProfileCenterOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -285,7 +287,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
       </aside>
 
       <header className="topbar">
-        <div className="desktop-global-search"><GlobalSearch disabled={loadingView} /></div>
+        {!mobileLayout && <div className="desktop-global-search"><GlobalSearch disabled={loadingView} /></div>}
         <div className="top-actions">
           <Button className="desktop-capture-button" disabled={loadingView} onClick={() => setCaptureOpen(true)}><Plus />{t("Szybki zapis")}<kbd>{isAppleKeyboard ? "⌘J" : "Ctrl+J"}</kbd></Button>
         </div>
@@ -319,7 +321,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
       </nav>
       <CreationDialog open={captureOpen} closeDisabled={captureSaving} title={t("Szybki zapis")} className="quick-capture-modal" onClose={() => { if (!captureCloseGuard.current || captureCloseGuard.current()) setCaptureOpen(false); }}><QuickCapture onSavingChange={setCaptureSaving} closeGuard={captureCloseGuard} onClose={() => setCaptureOpen(false)} /></CreationDialog>
       {quickAddSession ? <Suspense fallback={<CreationDialog open={quickAddOpen} title={t("Dodaj")} initialFocus="none" onClose={closeQuickAdd}><p role="status">{t("Otwieranie formularza…")}</p></CreationDialog>}><QuickAdd key={quickAddSession} open={quickAddOpen} request={quickAddRequest} onClose={closeQuickAdd} /></Suspense> : null}
-      <Modal open={mobileSearchOpen} title={searchScope?.label ?? t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></Modal>
+      <Modal open={mobileSearchOpen} title={t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><PageSearchContext.Provider value={undefined}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></PageSearchContext.Provider></Modal>
       <Sheet open={profileCenterOpen} title={t("Więcej")} onOpenChange={setProfileCenterOpen} className="mobile-more-sheet">
         <div className="mobile-more-content">
           <div className="mobile-more-tools" role="group" aria-label={t("Szybkie narzędzia")}>
@@ -406,6 +408,7 @@ export function PageActions({ children }: { children?: ReactNode }) {
 
 export function PageHeading({ title, eyebrow, context, action, className = "" }: { title?: string; eyebrow?: string; context?: ReactNode; action?: ReactNode; className?: string }) {
   const searchScope = useContext(PageSearchContext);
+  const persistent = useMobileLayout() && Boolean(searchScope);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchPanelRef = useRef<HTMLDivElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
@@ -433,13 +436,18 @@ export function PageHeading({ title, eyebrow, context, action, className = "" }:
   };
 
   return (
-    <div className={`page-heading ${className}${context ? " page-heading-with-context" : ""}${searchOpen ? " is-search-open" : ""}`.trim()}>
+    <div className={`page-heading ${className}${context ? " page-heading-with-context" : ""}${searchOpen || persistent ? " is-search-open" : ""}`.trim()}>
       <div className="page-heading-copy">
         {title && <h1>{title}</h1>}
-        <div className="mobile-brand"><CommandBrand compact={searchOpen} /></div>
+        <div className="mobile-brand"><CommandBrand compact={searchOpen || persistent} /></div>
         {eyebrow && !searchOpen && <span className="eyebrow">{eyebrow}</span>}
       </div>
-      {searchOpen ? <div ref={searchPanelRef} id="page-inline-search-panel" className="page-inline-search" role="search" aria-label={searchScope?.label ?? t("Wyszukiwanie globalne")} onBlur={(event) => {
+      {persistent ? <>
+        <div className="page-inline-search" role="search" aria-label={searchScope?.label}>
+          <GlobalSearch id="page-inline-search" onNavigate={() => document.getElementById("page-inline-search")?.blur()} />
+        </div>
+        <PageActions />
+      </> : searchOpen ? <div ref={searchPanelRef} id="page-inline-search-panel" className="page-inline-search" role="search" aria-label={searchScope?.label ?? t("Wyszukiwanie globalne")} onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false);
       }} onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;

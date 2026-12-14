@@ -9,7 +9,7 @@ export function knowledgeSectionHref(section: "library" | "inbox", search: strin
   const current = new URLSearchParams(search);
   const params = new URLSearchParams();
   if (section === "inbox") params.set("section", "inbox");
-  for (const key of [...libraryFilterKeys, "q"]) {
+  for (const key of [...libraryFilterKeys, "q", "layout"]) {
     const value = current.get(key);
     if (value) params.set(key, value);
   }

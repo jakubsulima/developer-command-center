@@ -542,3 +542,10 @@ describe("Dodaj — formularze i kontekst", () => {
   });
 
 });
+
+it("zachowuje źródło i klucz próby ze szkicu książki v3", async () => {
+  const { migrateQuickAddDraft, isQuickAddDraft } = await import("./creationDraft");
+  const old = { ...emptyDraft, mode: "library", sourceBookId: "old", sourceBookTitle: "Książka", attempted: true, knowledgeIdempotencyKey: "key" };
+  expect(isQuickAddDraft(old)).toBe(false);
+  expect(migrateQuickAddDraft(old, emptyDraft)).toMatchObject({ sourceMaterialId: "old", sourceMaterialTitle: "Książka", knowledgeIdempotencyKey: "key" });
+});

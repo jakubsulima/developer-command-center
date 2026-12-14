@@ -114,7 +114,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
   const resourceEntry = draft.value.mode === "library" && draft.value.libraryKind === "resource";
   const detailRequired = draft.value.mode === "library" && Boolean(libraryGuidance?.detailRequired);
   const [contextExpanded, setContextExpanded] = useState(false);
-  const [libraryDetailsOpen, setLibraryDetailsOpen] = useState(Boolean(draft.value.isBook));
+  const [libraryDetailsOpen, setLibraryDetailsOpen] = useState(false);
   const detailRef = useRef<HTMLTextAreaElement>(null);
   const shortNote = draft.value.mode === "library" && draft.value.libraryKind === "note";
   const compactLibrary = Boolean(librarySession);
@@ -209,7 +209,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
       title: compactLibrary && libraryKind !== "note" && !current.title.trim() && current.detail.trim() ? prepareKnowledgeNote(current.detail).title : current.title,
       detail: compactLibrary && libraryKind === "note" && !current.detail.trim() ? current.title : current.detail,
       actionMeaning: current.actionId ? knowledgeDefaultRelationMeaning(libraryKind) as QuickAddDraft["actionMeaning"] : undefined
-    }));
+    }), true);
   };
   const showFieldError = (message: string, id: string) => {
     setError(message);
@@ -251,7 +251,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
       showFieldError(({ action: t("Podaj nazwę Działania."), goal: t("Podaj nazwę grupy."), project: t("Podaj nazwę Projektu."), routine: t("Podaj nazwę Rutyny."), library: t("Podaj nazwę wpisu."), inbox: t("Wpisz treść."), knowledge: t("Wpisz treść.") } as const)[mode], "quick-add-title"); return;
     }
     if (mode === "library" && draft.value.actionId && !state.actions.some((item) => item.id === draft.value.actionId)) { setError(t("Działanie jest niedostępne.")); return; }
-    if (mode === "library" && draft.value.libraryKind === "note" && draft.value.sourceBookId && state.knowledge.some((item) => item.id === draft.value.sourceBookId && (item.resourceFormat !== "book" || item.trashedAt))) { setError(t("Źródłowa książka jest niedostępna. Zmień źródło.")); return; }
+    if (mode === "library" && draft.value.libraryKind === "note" && draft.value.sourceMaterialId && state.knowledge.some((item) => item.id === draft.value.sourceMaterialId && (item.type !== "resource" || item.trashedAt))) { setError(t("Źródło jest niedostępne. Zmień źródło.")); return; }
     if (normalizedContext.unavailable) { setError(t("Wybrane powiązanie jest niedostępne: {0}. Zmień je albo odłącz przed zapisem.", normalizedContext.unavailable.label)); return; }
     if (mode === "routine") {
       const interval = Number(draft.value.routineInterval);
@@ -302,7 +302,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
             ...(formData.areaId ? [{ meaning: knowledgeDefaultRelationMeaning(kind), target: { areaId: formData.areaId } }] : []),
             ...normalizedContext.goalIds.map((goalId) => ({ meaning: knowledgeDefaultRelationMeaning(kind), target: { goalId } })),
             ...(snapshot.actionId ? [{ meaning: snapshot.actionMeaning ?? knowledgeDefaultRelationMeaning(kind), target: { actionId: snapshot.actionId } }] : []),
-            ...(kind === "note" && snapshot.sourceBookId ? [{ meaning: "source" as const, target: { targetKnowledgeItemId: snapshot.sourceBookId } }] : [])
+            ...(kind === "note" && snapshot.sourceMaterialId ? [{ meaning: "source" as const, target: { targetKnowledgeItemId: snapshot.sourceMaterialId } }] : [])
           ];
           id = await createKnowledge({ kind, title, detail, sourceUrl: kind === "resource" ? normalizeHttpUrl(snapshot.sourceUrl) : undefined, relations, resourceFormat: kind === "resource" && snapshot.isBook ? "book" : undefined, resourceAuthor: kind === "resource" && snapshot.isBook ? snapshot.resourceAuthor : undefined, readingStatus: kind === "resource" && snapshot.isBook ? snapshot.readingStatus ?? "to_read" : undefined, ...(kind === "note" ? { idempotencyKey: snapshot.knowledgeIdempotencyKey } : {}) });
           url = `/knowledge/${id}`; message = t("{0} zapisano w Bibliotece.", knowledgeKindGuidance[kind].label);
@@ -339,10 +339,10 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
     </div> : null}
   </> : null;
 
-  const detailField = <label className="quick-add-field" htmlFor="quick-add-detail"><span className="field-label">{draft.value.mode === "goal" ? (actionGroupType(draft.value) === "category" ? t("Opis") : t("Rezultat")) : libraryGuidance?.detailLabel ?? t("Opis")}</span><textarea ref={detailRef} id="quick-add-detail" rows={3} required={detailRequired} aria-describedby={error ? "quick-add-error" : undefined} aria-invalid={Boolean(error) && detailRequired && !draft.value.detail.trim() || undefined} placeholder={libraryGuidance?.detailPlaceholder ?? t("Dodaj szczegóły, jeśli są potrzebne")} value={draft.value.detail} disabled={saving || Boolean(receipt) || draft.value.attempted} onChange={(event) => updateStructuredField("detail", event.target.value)} /></label>;
+  const detailField = <label className="quick-add-field" htmlFor="quick-add-detail"><span className="field-label">{draft.value.mode === "goal" ? (actionGroupType(draft.value) === "category" ? t("Opis") : t("Rezultat")) : libraryGuidance?.detailLabel ?? t("Opis")}{resourceEntry ? <small className="optional-label"> {t("opcjonalnie")}</small> : null}</span><textarea ref={detailRef} id="quick-add-detail" rows={3} required={detailRequired} aria-describedby={error ? "quick-add-error" : undefined} aria-invalid={Boolean(error) && detailRequired && !draft.value.detail.trim() || undefined} placeholder={libraryGuidance?.detailPlaceholder ?? t("Dodaj szczegóły, jeśli są potrzebne")} value={draft.value.detail} disabled={saving || Boolean(receipt) || draft.value.attempted} onChange={(event) => updateStructuredField("detail", event.target.value)} /></label>;
 
   const typeControl = <button ref={typeSummaryRef} type="button" className="quick-add-change-type" disabled={saving || Boolean(receipt) || draft.value.attempted || captureConfirmed} aria-label={t("Zmień typ wpisu")} aria-expanded={typePickerOpen} aria-controls="quick-add-type-choices" onClick={() => setTypePickerOpen((current) => !current)}>{t("Zmień")}<ChevronDown /></button>;
-  const kindControl = compactLibrary ? <select className="quick-add-library-kind" aria-label={t("Rodzaj wpisu")} value={draft.value.libraryKind} disabled={saving || Boolean(receipt) || draft.value.attempted} onChange={(event) => changeLibraryKind(event.target.value as CreatableKnowledgeKind)}>
+  const kindControl = compactLibrary ? <select className="quick-add-library-kind" aria-describedby="quick-kind-help" aria-label={t("Rodzaj wpisu")} value={draft.value.libraryKind} disabled={saving || Boolean(receipt) || draft.value.attempted} onChange={(event) => changeLibraryKind(event.target.value as CreatableKnowledgeKind)}>
     {creatableKnowledgeKinds.map((kind) => <option key={kind} value={kind}>{knowledgeKindGuidance[kind].label}</option>)}
   </select> : typeControl;
   const bookFields = resourceEntry ? <BookCreationFields value={draft.value} onChange={(changes) => draft.setValue((current) => ({ ...current, ...changes }))} /> : null;
@@ -356,20 +356,25 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
     <form className="quick-add" noValidate onSubmit={(event) => void submit(event)}>
       <div className="quick-add-body" data-modal-scroll-body>
         {draft.value.actionId ? <p>{t("Działanie:")}{" "}{state.actions.find((item) => item.id === draft.value.actionId)?.title ?? t("Niedostępne Działanie")}</p> : null}
-        {shortNote && draft.value.sourceBookId ? <p>{t("Źródło:")}{" "}{state.knowledge.find((item) => item.id === draft.value.sourceBookId)?.title ?? draft.value.sourceBookTitle ?? draft.value.sourceBookId}</p> : null}
+        {shortNote && draft.value.sourceMaterialId ? <p>{t("Źródło:")}{" "}{state.knowledge.find((item) => item.id === draft.value.sourceMaterialId)?.title ?? draft.value.sourceMaterialTitle ?? draft.value.sourceMaterialId}</p> : null}
         {draft.value.mode === "action" || draft.value.mode === "goal" ? <CreationMaterialsContext ids={requestMaterialKnowledgeIds} disabled={saving || Boolean(receipt) || draft.value.attempted} onRemove={(id) => draft.setValue((current) => ({ ...current, materialKnowledgeIds: current.materialKnowledgeIds?.filter((candidate) => candidate !== id) }))} /> : null}
         {typeChoices}
         <fieldset className="creation-fields" disabled={saving || Boolean(receipt) || draft.value.attempted}><div className="quick-add-mode-panel">
           {!libraryGuidance ? <div className="quick-add-mode-heading"><span>{modeCopy.label}</span><small>{modeCopy.detail}</small></div> : null}
           {draft.value.mode === "library" && !compactLibrary ? <KnowledgeKindPicker value={draft.value.libraryKind} disabled={saving || Boolean(receipt) || draft.value.attempted} name="quick-add-library-kind" onChange={changeLibraryKind} /> : null}
+          {compactLibrary && libraryGuidance ? <details className="knowledge-note-more">
+            <summary><span id="quick-kind-help" aria-live="polite">{libraryGuidance.example}</span> <small>{t("Jak wybrać rodzaj?")}</small></summary>
+            {creatableKnowledgeKinds.filter(kind => kind !== draft.value.libraryKind).map((kind) => <p key={kind}>{knowledgeKindGuidance[kind].example}</p>)}
+            <p>{t("Masz wątpliwości? Zapisz w Skrzynce. Rezultat powstaje przy ukończeniu. Poszukiwanie to dawny rodzaj wpisu.")}</p>
+          </details> : null}
           <FormTransition stateKey={`${draft.value.mode}:${draft.value.libraryKind}`} className="quick-add-form-fields">
-          {shortNote ? <KnowledgeNoteFields idPrefix="quick-add" content={draft.value.detail} onContentChange={(value) => updateStructuredField("detail", value)} title={draft.value.title} onTitleChange={(value) => updateStructuredField("title", value)} context={libraryContext} contextInDetails={compactLibrary} detailsLabel={t("Szczegóły")} disabled={saving || Boolean(receipt) || draft.value.attempted}>
+          {shortNote ? <KnowledgeNoteFields idPrefix="quick-add" describedBy={compactLibrary ? "quick-kind-help" : undefined} content={draft.value.detail} onContentChange={(value) => updateStructuredField("detail", value)} title={draft.value.title} onTitleChange={(value) => updateStructuredField("title", value)} context={libraryContext} contextInDetails={compactLibrary} detailsLabel={t("Szczegóły")} disabled={saving || Boolean(receipt) || draft.value.attempted}>
             {libraryRelations}
-            <KnowledgeSourceField id="quick-add-source-book" value={draft.value.sourceBookId} label={draft.value.sourceBookTitle} onChange={(sourceBookId) => draft.setValue((current) => ({ ...current, sourceBookId, sourceBookTitle: undefined }))} />
+            <KnowledgeSourceField id="quick-add-source-book" value={draft.value.sourceMaterialId} label={draft.value.sourceMaterialTitle} onChange={(sourceMaterialId) => draft.setValue((current) => ({ ...current, sourceMaterialId, sourceMaterialTitle: undefined }))} />
           </KnowledgeNoteFields> : <div className="quick-add-structured-fields">
-            <label className="quick-add-field" htmlFor="quick-add-title"><span className="field-label">{libraryGuidance?.titleLabel ?? modeCopy.label}</span><input ref={titleRef} id="quick-add-title" required aria-label={libraryGuidance?.titleLabel ?? modeCopy.label} aria-describedby={error ? "quick-add-error" : undefined} aria-invalid={Boolean(error) && !draft.value.title.trim() || undefined} placeholder={resourceEntry ? t("Np. Dokumentacja PostgreSQL") : libraryGuidance?.titlePlaceholder ?? modeCopy.placeholder.split("\n")[0]} value={draft.value.title} disabled={saving || Boolean(receipt) || draft.value.attempted} onChange={(event) => updateTitleField(event.target.value)} /></label>
+            <label className="quick-add-field" htmlFor="quick-add-title"><span className="field-label">{libraryGuidance?.titleLabel ?? modeCopy.label}</span><input ref={titleRef} id="quick-add-title" required aria-label={libraryGuidance?.titleLabel ?? modeCopy.label} aria-describedby={error ? "quick-add-error" : compactLibrary ? "quick-kind-help" : undefined} aria-invalid={Boolean(error) && !draft.value.title.trim() || undefined} placeholder={resourceEntry ? t("Np. Dokumentacja PostgreSQL") : libraryGuidance?.titlePlaceholder ?? modeCopy.placeholder.split("\n")[0]} value={draft.value.title} disabled={saving || Boolean(receipt) || draft.value.attempted} onChange={(event) => updateTitleField(event.target.value)} /></label>
             {resourceEntry ? <label className="quick-add-field" htmlFor="quick-add-library-url"><span className="field-label">Link <span className="optional-label">{t("opcjonalnie")}</span></span><input id="quick-add-library-url" type="url" placeholder="https://…" value={draft.value.sourceUrl} onChange={(event) => draft.setValue((current) => ({ ...current, sourceUrl: event.target.value }))} /></label> : null}
-            {draft.value.mode !== "library" || detailRequired ? detailField : null}
+            {detailField}
           </div>}
           {resourceEntry ? <KnowledgeSuggestions url={draft.value.sourceUrl} target={knowledgeTarget} onUse={knowledgeTarget ? async (item) => {
             if (savingRef.current || receipt || !draft.flush()) return;
@@ -379,7 +384,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
             finally { savingRef.current = false; setSaving(false); }
           } : undefined} /> : null}
           {draft.value.mode === "goal" ? <><ActionGroupTypePicker value={actionGroupType(draft.value)} disabled={saving || Boolean(receipt)} onChange={(groupType) => draft.setValue((current) => ({ ...current, groupType }))} /><GoalCreationOptions value={draft.value} onChange={draft.setValue} /></> : null}
-          {!compactLibrary ? bookFields : null}
+          {bookFields}
           {draft.value.mode === "project" ? <><ProjectPresetPicker value={draft.value.projectPreset ?? "standard"} categories={state.projectCategories ?? []} categoryIds={draft.value.projectCategoryIds ?? []} onChange={(projectPreset) => draft.setValue((current) => ({ ...current, projectPreset, projectPresetManuallyChosen: true }))} disabled={saving || Boolean(receipt) || draft.value.attempted} /><ProjectCategoryPicker value={draft.value.projectCategoryIds ?? []} onChange={(projectCategoryIds) => draft.setValue((current) => ({ ...current, projectCategoryIds, projectPreset: current.projectPresetManuallyChosen ? current.projectPreset : categoryPresetSuggestion(state.projectCategories ?? [], projectCategoryIds).preset }))} /></> : null}
           {libraryGuidance ? !compactLibrary && !shortNote && libraryContext ? <p className="knowledge-note-context">{libraryContext}</p> : null
             : (draft.value.mode !== "action" || draft.value.context || normalizedContext.unavailable) ? <p className={`quick-add-context-summary${normalizedContext.unavailable ? " is-invalid" : ""}`}><strong>{t("Miejsce zapisu:")}</strong> {normalizedContext.unavailable ? t("{0} — wybierz inne lub odłącz", normalizedContext.unavailable.label) : contextSummary}</p> : null}
@@ -392,8 +397,6 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
           {libraryGuidance && !shortNote ? <details className="quick-add-library-details" open={compactLibrary ? libraryDetailsOpen : undefined} onToggle={compactLibrary ? (event) => setLibraryDetailsOpen(event.currentTarget.open) : undefined}>
             <summary><span>{t("Szczegóły")}{compactLibrary && libraryContext ? <small className="knowledge-note-context">{libraryContext}</small> : null}</span></summary>
             <div className="quick-add-library-fields">
-              {compactLibrary ? bookFields : null}
-              {!detailRequired ? detailField : null}
               {libraryRelations}
             </div>
           </details> : null}

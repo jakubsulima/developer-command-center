@@ -1,5 +1,6 @@
 import { locale, t } from "../i18n/language";
 import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
+import { WeeklyKnowledge } from "../components/WeeklyKnowledge";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
@@ -7,6 +8,9 @@ import { WeeklyMetricsNotice } from "../components/WeeklyMetricsNotice";
 import { ArrowDown, BookMarked, CalendarCheck, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Lightbulb, ListChecks, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { NavigationLink } from "../components/ContextNavigation";
+import { locationAddress, navigationCardId, readNavigationRestore, type NavigationRestoreState } from "../domain/navigation";
+import { useNavigationRestoration } from "../hooks/useNavigationRestoration";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { DraftStatus } from "../components/DraftStatus";
@@ -41,7 +45,6 @@ const activityMetrics = {
 const activityKinds = Object.keys(activityMetrics) as WeeklyActivityKind[];
 const suggestionCategories: Partial<Record<string, string>> = {
   blocked: t("Blokady"),
-  "next-actions": t("Grupy bez następnego kroku"),
   overdue: t("Zaległe działania"),
   inbox: t("Skrzynka")
 };
@@ -150,9 +153,27 @@ export function ReviewPage() {
   const weekLabel = formatWorkspaceDateRange(weekly.startDate, weekly.endDate);
   const nextWeekLabel = formatWorkspaceDateRange(nextWeek.startDate, nextWeek.endDateExclusive);
   const activityCounts = { actions: weekly.completedActions, knowledge: weekly.knowledgeAdded, progress: weekly.progressUpdates };
-  const [primarySuggestion, ...otherSuggestions] = weekly.suggestions.filter((suggestion) => suggestion.id !== "continue");
+  const [primarySuggestion, ...remaining] = weekly.suggestions.filter(suggestion => suggestion.id !== "continue");
+  const groups = weekly.suggestions.find(suggestion => suggestion.id === "next-actions");
+  const otherSuggestions = remaining.filter(suggestion => suggestion !== groups);
   const primaryAction = primarySuggestion?.primaryAction;
-  const otherPrimaryItems = primarySuggestion?.items?.slice(1) ?? [];
+  const returnTo = locationAddress(location);
+  const returnLabel = t("Podsumowanie tygodnia");
+  const [restoreId] = useState(() => readNavigationRestore(returnTo)?.sourceCardId
+    ?? (location.state as Partial<NavigationRestoreState> | null)?.navigationRestore?.sourceCardId);
+  const [expanded, setExpanded] = useState(Boolean(restoreId?.startsWith("goal-")));
+  const restoreKnowledge = Boolean(restoreId?.startsWith("knowledge-"));
+  useNavigationRestoration(activeTab === "summary" && !restoreKnowledge);
+  const items = groups?.items ?? [];
+  const groupLinks = items.map(item => {
+    const cardId = navigationCardId("goal", item.id);
+    return <NavigationLink key={item.id} className="weekly-overview-row weekly-group-link" to={item.to}
+      returnTo={returnTo} returnLabel={returnLabel} breadcrumbs={[{ label: returnLabel, to: returnTo }]}
+      sourceCardId={cardId} data-navigation-card-id={cardId}>
+      <span><strong>{item.title}</strong><small>{item.label}</small></span>
+      <ChevronRight aria-hidden="true" />
+    </NavigationLink>;
+  });
   const hasPendingPlanChanges = Object.keys(planDraft.value.changes).length > 0;
   const selectedGoals = planDraft.value.selectedGoalIds
     .filter((id) => state.goals.some((goal) => goal.id === id && goal.status === "active" && goal.visibility === "active"))
@@ -257,7 +278,7 @@ export function ReviewPage() {
   };
 
   return (
-    <AppShell addAction={{ label: t("Dodaj"), ariaLabel: t("Dodaj") }}>
+    <AppShell navigationReady={!restoreKnowledge} addAction={{ label: t("Dodaj"), ariaLabel: t("Dodaj") }}>
       <PageHeading title={t("Podsumowanie tygodnia")} />
       <div className="weekly-review-workspace">
         {!desktop ? <div className="weekly-review-tablist" role="tablist" aria-label={t("Widoki podsumowania tygodnia")}>
@@ -355,30 +376,42 @@ export function ReviewPage() {
                   </section> : null}
                 </div>
                 <section className="weekly-overview-section" aria-labelledby="weekly-attention-title">
-                  <h3 id="weekly-attention-title">{t("Wymaga decyzji")}</h3>
-                  {primarySuggestion ? <Link className="weekly-overview-row weekly-overview-primary" to={primaryAction?.to ?? primarySuggestion.to}>
+                  <h3 id="weekly-attention-title" tabIndex={-1}
+                    data-navigation-card-id={restoreKnowledge || items.some(item => navigationCardId("goal", item.id) === restoreId) ? undefined : restoreId}>{t("Wymaga decyzji")}</h3>
+                  {primarySuggestion && primarySuggestion !== groups && <Link className="weekly-overview-row weekly-overview-primary" to={primaryAction?.to ?? primarySuggestion.to}>
                     <Lightbulb aria-hidden="true" />
                     <span><strong>{primaryAction?.title ?? primarySuggestion.title}</strong><small>{primaryAction?.reason?.trim() || primarySuggestion.detail}</small></span>
                     <ChevronRight aria-hidden="true" />
-                  </Link> : <p className="muted-copy">{t("Brak spraw wymagających decyzji.")}</p>}
-                  {(otherSuggestions.length > 0 || otherPrimaryItems.length > 0) && <details className="weekly-overview-details">
+                  </Link>}
+                  {!primarySuggestion && <p className="muted-copy">{t("Brak spraw wymagających decyzji.")}</p>}
+                  {items.length === 1 && groupLinks[0]}
+                  {items.length > 1 && <div className="weekly-groups" onKeyDown={event => {
+                    if (event.key === "Escape" && expanded) {
+                      setExpanded(false);
+                      event.currentTarget.querySelector("button")?.focus();
+                    }
+                  }}>
+                    <Button type="button" variant="ghost" className="weekly-overview-row weekly-overview-primary"
+                      aria-expanded={expanded} aria-controls="weekly-groups" onClick={() => setExpanded(!expanded)}>
+                      <Lightbulb aria-hidden="true" /><strong>{groups?.title}</strong>
+                      {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                    </Button>
+                    <ul id="weekly-groups" hidden={!expanded}>{groupLinks.map(link => <li key={link.key}>{link}</li>)}</ul>
+                  </div>}
+                  {otherSuggestions.length > 0 && <details className="weekly-overview-details">
                     <summary>{t("Pozostałe sprawy")}<ChevronDown aria-hidden="true" /></summary>
                     <div className="weekly-overview-categories">
-                      {otherPrimaryItems.length > 0 && primarySuggestion && <div className="weekly-overview-category">
-                        <strong>{suggestionCategories[primarySuggestion.id] ?? primarySuggestion.title}</strong>
-                        <ul>{otherPrimaryItems.map((item) => <li key={item.id}><Link to={item.to}>{item.title}</Link></li>)}</ul>
-                      </div>}
                       {otherSuggestions.map((suggestion) => <div className="weekly-overview-category" key={suggestion.id}>
                         <Link className="weekly-overview-row" to={suggestion.to}>
                           <span><strong>{suggestionCategories[suggestion.id] ?? suggestion.title}</strong><small>{suggestion.detail}</small></span>
                           {suggestion.count !== undefined && <span className="weekly-overview-category-count">{suggestion.count}</span>}
                           <ChevronRight aria-hidden="true" />
                         </Link>
-                        {suggestion.items?.length ? <ul>{suggestion.items.map((item) => <li key={item.id}><Link to={item.to}>{item.title}</Link></li>)}</ul> : null}
                       </div>)}
                     </div>
                   </details>}
                 </section>
+                {activeTab === "summary" && <WeeklyKnowledge today={today} returnTo={returnTo} restore={restoreKnowledge} />}
                 <section className="weekly-overview-section" aria-labelledby="weekly-execution-title">
                   <h3 id="weekly-execution-title">{t("Realizacja planu")}</h3>
                   <CurrentWeekPlanNotice read={planRead} />

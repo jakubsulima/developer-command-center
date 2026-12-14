@@ -289,3 +289,25 @@ describe("ustawienia Przeglądu AI w Supabase", () => {
     expect(invoke).toHaveBeenCalledWith("ai-goal-review", { body: { workspaceId: "workspace-1", operation: "latest" } });
   });
 });
+
+it("pobiera brakujące konteksty Działań zbiorczo w granicach Workspace", async () => {
+  const { loadKnowledgeActions } = await import("./supabaseWorkspaceRepository");
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockResolvedValue({ data: [{ id: "a", title: "Test", area_id: "p", goal_id: null }] }) };
+  getClient.mockReturnValue({ from: () => query });
+  for (const workspace of ["one", "two"]) {
+    expect(await loadKnowledgeActions(workspace, ["a", "b"])).toEqual([{ id: "a", title: "Test", areaId: "p", goalId: undefined }]);
+    expect(query.eq).toHaveBeenLastCalledWith("workspace_id", workspace);
+  }
+  expect(query.in).toHaveBeenCalledTimes(2);
+});
+
+it("ogranicza historię do aktywnych wpisów dostępnych w bieżącym Workspace", async () => {
+  const { loadRecentKnowledge } = await import("./supabaseWorkspaceRepository");
+  const id = "10000000-0000-4000-8000-000000000010";
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(), in: vi.fn().mockResolvedValue({ data: [] }) };
+  getClient.mockReturnValue({ from: () => query });
+  expect(await loadRecentKnowledge("w", [id, "corrupt"])).toEqual([]);
+  expect(query.eq).toHaveBeenCalledWith("workspace_id", "w");
+  expect(query.is.mock.calls).toEqual([["archived_at", null], ["trashed_at", null]]);
+  expect(query.in).toHaveBeenCalledWith("id", [id]);
+});

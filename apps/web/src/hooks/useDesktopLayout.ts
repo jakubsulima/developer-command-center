@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-function layoutQuery(minWidth: number) {
-  const query = `(min-width: ${minWidth}px)`;
+function layoutQuery(query: string) {
   return {
     snapshot: () => window.matchMedia(query).matches,
     subscribe(listener: () => void) {
@@ -12,8 +11,12 @@ function layoutQuery(minWidth: number) {
   };
 }
 
-const desktop = layoutQuery(1200);
-const laptop = layoutQuery(1024);
+const desktop = layoutQuery("(min-width: 1200px)");
+const laptop = layoutQuery("(min-width: 1024px)");
+const mobile = layoutQuery("(max-width: 767px)");
+export function useMobileLayout() {
+  return useSyncExternalStore(mobile.subscribe, mobile.snapshot, serverSnapshot);
+}
 const serverSnapshot = () => false;
 
 export function useDesktopLayout() {

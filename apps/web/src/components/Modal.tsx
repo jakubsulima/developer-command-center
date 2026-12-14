@@ -156,7 +156,7 @@ export function Modal({ open, title, ariaLabel, onClose, children, role = "dialo
         if (event.defaultPrevented) return;
         event.preventDefault();
         if (closeDisabledRef.current || onEscapeRef.current?.()) return;
-        const targetDetails = event.target instanceof Element ? event.target.closest<HTMLDetailsElement>("details[open]") : null;
+        const targetDetails = event.target instanceof Element && dialogRef.current?.contains(event.target) ? event.target.closest<HTMLDetailsElement>("details[open]") : null;
         const openDetails = targetDetails ?? dialogRef.current?.querySelector<HTMLDetailsElement>(".quick-add-type-picker[open]");
         if (openDetails) {
           openDetails.removeAttribute("open");

@@ -12,7 +12,7 @@ export interface WeeklyReviewSuggestion {
   to: string;
   primaryAction?: { title: string; to: string; reason?: string };
   count?: number;
-  items?: Array<{ id: string; title: string; to: string }>;
+  items?: Array<{ id: string; title: string; to: string; label: string }>;
 }
 
 export interface WeeklyReviewSummary {
@@ -87,9 +87,14 @@ export function deriveWeeklyReview(state: AppState, now = new Date(), source: "d
     id: "next-actions",
     title: t("Ustal następny krok dla {0}", goalsWithoutNextAction.length === 1 ? t("jednej grupy") : formatCount(goalsWithoutNextAction.length, "grupy", t("grup działań"), t("grup działań"))),
     detail: t("Wybierz zadanie nadrzędne z pełnej listy i dodaj do niego konkretny następny krok."),
-    to: `/goals/${goalsWithoutNextAction[0]!.id}`,
+    to: goalsWithoutNextAction.length === 1 ? `/goals/${encodeURIComponent(goalsWithoutNextAction[0]!.id)}` : "/review#weekly-groups",
     count: goalsWithoutNextAction.length,
-    items: goalsWithoutNextAction.map((goal) => ({ id: goal.id, title: goal.title, to: `/goals/${goal.id}` }))
+    items: goalsWithoutNextAction.map((goal) => {
+      const open = state.actions.filter(action => action.goalId === goal.id && isOpenAction(action) && isVisibleWorkspaceAction(state, action));
+      const label = open.some(action => ["ready", "in_progress"].includes(action.status))
+        ? t("Wybierz następne") : open.length ? t("Sprawdź stan") : t("Dodaj pierwszy krok");
+      return { id: goal.id, title: goal.title, to: `/goals/${encodeURIComponent(goal.id)}`, label };
+    })
   });
   if (overdue.length) suggestions.push({
     id: "overdue",

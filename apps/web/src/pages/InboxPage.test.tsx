@@ -40,3 +40,17 @@ it.each([false, true])("chroni istniejący szkic przed nadpisaniem (zamiana: %s)
   await user.click(within(alert).getByRole("button", { name: replace ? "Zastąp szkic propozycją AI" : "Otwórz zapisany szkic" }));
   expect(screen.getByLabelText("Treść notatki")).toHaveValue(replace ? "Treść AI" : "Moja treść");
 });
+
+it("podpowiada krok, pozwala anulować ręcznie wybraną notatkę bez AI i zapisu", async () => {
+  const user = userEvent.setup();
+  mocks.store().state.inbox[0].content = "Sprawdzić raport";
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  await user.click(screen.getByRole("link", { name: "Sprawdzić raport" }));
+  expect(screen.getByRole("button", { name: /^Dodaj Działanie/ })).toHaveAccessibleDescription(/konkretny krok/);
+  await user.click(screen.getByText("Zapisz notatkę"));
+  expect(screen.getByLabelText("Treść notatki")).toHaveValue("Sprawdzić raport");
+  await user.click(screen.getByText("Anuluj"));
+  expect(screen.getByRole("link", { name: "Sprawdzić raport" })).toBeVisible();
+  expect(mocks.triage).not.toHaveBeenCalled();
+  expect(mocks.proposal).not.toHaveBeenCalled();
+});
