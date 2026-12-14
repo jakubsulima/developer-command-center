@@ -4,9 +4,9 @@
 
 [Run the demo locally](#demo-no-account-required) · [Explore features](#what-you-can-do) · [See the tech stack](#tech-stack)
 
-![Project view in demo mode, showing the action list alongside active groups and recent resources from the library.](docs/audits/2026-11-26-ui-ux/screenshots/06-projekt-szczegoly-desktop.jpg)
+![FinTrack API project with the next action highlighted, two follow-up tasks, and the linked action group.](docs/screenshots/project.png)
 
-[Home on desktop](docs/audits/2026-11-26-ui-ux/screenshots/01-start-desktop.jpg) · [Book and notes on mobile](docs/audits/2026-11-26-ui-ux/screenshots/40-ksiazka-mobile.jpg)
+[Home on desktop](docs/screenshots/home.png) · [Home on mobile](docs/screenshots/home-mobile.png) · [Actions on mobile](docs/screenshots/actions-mobile.png)
 
 ## What you can do
 
@@ -19,7 +19,7 @@
 | **Routines** | Schedule recurring work. Each occurrence becomes its own action, so you can complete or reschedule it independently of the series. |
 | **Weekly Review and Planning** | Review results, blockers, and progress. Plan upcoming actions, save a weekly review, and revisit past weeks. Export a saved review to Markdown. |
 
-The app has a Polish interface on desktop and mobile. You can install it as a progressive web app (PWA), search across projects, actions, and resources, restore items from Archive or Trash, and export your workspace data as JSON. With Web Push configured, you can opt in to reminders to return to your work.
+The interface is available in English and Polish on desktop and mobile. You can install it as a progressive web app (PWA), search across projects, actions, and resources, restore items from Archive or Trash, and export your workspace data as JSON. With Web Push configured, you can opt in to reminders to return to your work.
 
 ### Optional AI assistance
 
@@ -54,9 +54,11 @@ Open [localhost:5173](http://localhost:5173). The demo starts with sample projec
 
 #### Try the demo workflow
 
-Use **Quick Capture** to save “Check slow queries on `/transactions`.” Open the entry in the **Inbox** and select **Add Action**. Choose **FinTrack API** as the project and save the action as “Inspect the `/transactions` query plan.” Mark it complete when you’re done, then record what you found and plan a follow-up in **Weekly Review**.
+1. Open **Inbox** and select the sample entry “Check query performance in the `/transactions` endpoint”.
+2. Choose **Add action**, select **FinTrack API**, and save the action as “Inspect the `/transactions` query plan”.
+3. Open **Projects** → **FinTrack API** to find your new action alongside the existing tasks.
 
-![Demo Inbox showing the sample entry about /transactions query performance and the Add Action option.](docs/audits/2026-11-26-ui-ux/screenshots/20-skrzynka-porzadkowanie-desktop.jpg)
+![Inbox with the query performance entry selected and Add action suggested.](docs/screenshots/inbox.png)
 
 ### Supabase mode
 
