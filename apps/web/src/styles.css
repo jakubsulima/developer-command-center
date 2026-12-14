@@ -4524,3 +4524,17 @@ body { font-size: 15px; line-height: 1.5; }
 .knowledge-sheet .knowledge-reading-progress { margin: 0; padding: 8px 16px; }
 .knowledge-revisit-fields { display: grid; gap: 8px; min-width: 0; }
 .knowledge-revisit-fields input { min-width: 0; }
+
+.project-summary, .knowledge-suggestions, .ai-context-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-summary {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.project-summary :is(h3, p) { margin: 0; }
+.project-summary section, .knowledge-suggestions > div + div { margin-top: 8px; }

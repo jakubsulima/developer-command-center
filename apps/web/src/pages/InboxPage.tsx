@@ -30,6 +30,7 @@ import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { mergePagedItems, useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { recordFirstFlowStage } from "../lib/firstFlow";
 import { AIInboxTriagePreview } from "../components/AIInboxTriagePreview";
+import { inboxChoice } from "../domain/aiInboxTriage";
 import type { AIInboxTriageProposal } from "../domain/aiInboxTriage";
 import { KnowledgeKindPicker } from "../components/KnowledgeKindPicker";
 import { knowledgeKindGuidance, type CreatableKnowledgeKind } from "../domain/knowledge-kinds";
@@ -272,7 +273,7 @@ export function KnowledgeInbox() {
   };
   const applyAIProposal = (replaceDraft = false) => {
     if (!aiProposal) return;
-    const suggestion = aiProposal.proposal;
+    const { suggestion } = inboxChoice(aiProposal.proposal, state);
     if (suggestion.decision === "keep_inbox") { close(); return; }
     const goalId = suggestion.linkedType === "goal" ? suggestion.linkedId ?? "" : "";
     const projectId = suggestion.linkedType === "project" ? suggestion.linkedId ?? "" : "";
@@ -291,8 +292,9 @@ export function KnowledgeInbox() {
   };
   const approveAIProposal = async () => {
     if (!item || !aiProposal || saving) return;
-    const suggestion = aiProposal.proposal;
+    const { suggestion, manual } = inboxChoice(aiProposal.proposal, state);
     if (suggestion.decision === "keep_inbox") { close(); return; }
+    if (manual) return;
     const goalId = suggestion.linkedType === "goal" ? suggestion.linkedId ?? undefined : undefined;
     const projectId = suggestion.linkedType === "project" ? suggestion.linkedId ?? undefined : undefined;
     if (busyRef.current || !formDraft.flush()) return;

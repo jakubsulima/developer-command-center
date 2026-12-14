@@ -15,7 +15,7 @@ import type { PageSearchScope } from "../components/page-search-context";
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), store: vi.fn(), page: vi.fn(), loadPage: vi.fn(), loadActions: vi.fn(), loadRecent: vi.fn(), releaseDueInbox: vi.fn(), notifyUndo: vi.fn() }));
 vi.mock("../app/useStore", () => ({ useStore: mocks.store }));
-vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode }) }));
+vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: account }, mode }) }));
 vi.mock("../data/supabaseWorkspaceRepository", () => ({ loadKnowledgeActions: mocks.loadActions, loadRecentKnowledge: mocks.loadRecent, createSupabaseWorkspaceRepository: () => ({ loadPage: mocks.loadPage }) }));
 vi.mock(import("../hooks/useWorkspaceInfinitePage"), async (original) => ({ ...await original(), useWorkspaceInfinitePage: mocks.page }));
 vi.mock("../components/AppShell", async () => {
@@ -34,6 +34,7 @@ vi.mock("../components/AppShell", async () => {
 });
 vi.mock("../components/action-feedback-context", async (original) => ({ ...await original<typeof import("../components/action-feedback-context")>(), useActionFeedback: () => ({ notifyUndo: mocks.notifyUndo, notifySuccess: vi.fn() }) }));
 
+let account = "user";
 let state: AppState;
 let mode: "demo" | "supabase";
 let pageItems: KnowledgeItem[];
@@ -644,4 +645,30 @@ it("przekłada termin w Projekcie i pozostawia wpis w Bibliotece", async () => {
   await waitFor(() => expect(screen.queryByLabelText("Więcej opcji: Artykuł")).toBeNull());
   expect(mocks.store().state.knowledge[0]).toMatchObject({ title: "Artykuł", revisitOn: expect.any(String) });
   expect(screen.getByTestId("url")).toHaveTextContent("area=p");
+});
+
+it("pilotaż nie jest dostępny dla drugiego konta nawet przy włączonej fladze",()=>{
+  vi.stubEnv("VITE_DEMO_TOPIC_SEARCH","true");
+  try {
+    start("/knowledge?q=backup");
+    expect(screen.queryByText("Szukaj po znaczeniu")).toBeNull();
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it("włącza sugestie w demo tylko na żądanie i usuwa je po wyłączeniu", async () => {
+  vi.stubEnv("VITE_DEMO_TOPIC_SEARCH","true");
+  account="demo-user";
+  try {
+    state.knowledge=[{id:"bk",type:"note",title:"Kopie zapasowe",detail:"Odtwarzanie bazy"}];
+    readLocalPages();
+    start("/knowledge?q=backup");
+    const user = userEvent.setup();
+    const button = screen.getByRole("button",{name:"Szukaj po znaczeniu"});
+    expect(screen.queryByText("Kopie zapasowe")).toBeNull();
+    await user.click(button);
+    expect(screen.getByText("Kopie zapasowe")).toBeVisible();
+    await user.click(button);
+    expect(screen.queryByText("Kopie zapasowe")).toBeNull();
+    expect(state.knowledge).toHaveLength(1);
+  } finally { account="user"; vi.unstubAllEnvs(); }
 });

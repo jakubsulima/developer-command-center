@@ -94,7 +94,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
   const draftRequest = { ...request, mode: activeMode };
   const draft = useCreationDraft(draftRequest, librarySession);
   const sessionDrafts = useRef(new Map<string, string>());
-  const initialDraft = draft.initial;
+  const initialDraft = { ...draft.initial, title: "", content: "" };
   const navigate = useNavigate();
   const completion = useCreationReceipt(draft.storageKey, { value: draft.value.receipt, save: (receipt) => { draft.setValue((current) => ({ ...current, receipt })); return draft.flush(); } });
   const receipt = completion.receipt;

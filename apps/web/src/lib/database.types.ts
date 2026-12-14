@@ -567,6 +567,7 @@ export type Database = {
           provider_request_id: string | null
           reserved_nano_usd: number
           schema_version: number
+          source_keys: string[] | null
           status: string
           user_id: string
           workspace_id: string
@@ -590,6 +591,7 @@ export type Database = {
           prompt_version: number
           provider: string
           provider_request_id?: string | null
+          source_keys?: string[] | null
           reserved_nano_usd?: number
           schema_version: number
           status: string
@@ -615,6 +617,7 @@ export type Database = {
           prompt_version?: number
           provider?: string
           provider_request_id?: string | null
+          source_keys?: string[] | null
           reserved_nano_usd?: number
           schema_version?: number
           status?: string
@@ -3092,6 +3095,14 @@ export type Database = {
           target_project_id?: string
           target_workspace_id: string
         }
+        Returns: Json
+      }
+      get_action_source: {
+        Args: { source_id: string; project_id?: string; target_workspace_id: string }
+        Returns: Json
+      }
+      get_related_knowledge: {
+        Args: { source_id: string; target_workspace_id: string }
         Returns: Json
       }
       get_knowledge_suggestions: {

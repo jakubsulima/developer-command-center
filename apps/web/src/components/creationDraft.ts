@@ -3,6 +3,7 @@ import type { ActionGroupType, GoalKind, ProjectPreset, ReadingStatus } from "..
 import { isProjectPreset } from "../domain/projectPresets";
 import type { CreatableKnowledgeKind } from "../domain/knowledge-kinds";
 export type QuickAddRequest = {
+  suggestedTitle?: string;
   mode?: QuickAddMode;
   goalId?: string;
   areaId?: string;

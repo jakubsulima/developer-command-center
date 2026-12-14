@@ -5,9 +5,10 @@ import { locationAddress } from "../domain/navigation";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { useAuth } from "../auth/useAuth";
 import { useStore } from "../app/useStore";
 import { useActionFeedback } from "./action-feedback-context";
-import { findKnowledgeSuggestions } from "../data/knowledgeDiscovery";
+import { findKnowledgeSuggestions, relatedKnowledge } from "../data/knowledgeDiscovery";
 import { knowledgeUrlKey } from "../domain/http-url";
 import type { KnowledgeItem, KnowledgeRelationTarget } from "../domain/types";
 import { Button } from "./ui";
@@ -41,6 +42,23 @@ export function KnowledgeSuggestions({ url, projectId, target, onUse }: { url?: 
   if (searchUrl !== url || !key && !projectId) return null;
   if (query.isError) return <p className="muted-copy">{t("Nie udało się sprawdzić podpowiedzi.")}{" "}<Button variant="ghost" onClick={() => void query.refetch()}>{t("Ponów")}</Button></p>;
   if (!candidates.length) return null;
-  const limit = key ? 5 : 3;
+  const limit = key ? 1 : 3;
   return <aside className="knowledge-suggestions"><strong>{key ? t("Ten materiał jest już w Bibliotece") : t("Wiedza z tego samego Projektu")}</strong>{candidates.slice(0, limit).map((item) => <div className="button-row" key={item.id}><NavigationLink to={`/knowledge/${encodeURIComponent(item.id)}`} breadcrumbs={[]} returnTo={locationAddress(location)} returnLabel={t("Wróć do kontekstu")}>{item.title}</NavigationLink>{onUse || target && !state.knowledgeLinks.some((link) => link.knowledgeItemId === item.id && Object.entries(target).every(([key,value]) => link[key as keyof typeof link] === value)) ? <Button type="button" loading={busy === item.id} disabled={Boolean(busy)} onClick={() => void use(item)}>{t("Powiąż istniejący")}</Button> : null}</div>)}{candidates.length > limit ? <Link to={projectId ? `/knowledge?area=${encodeURIComponent(projectId)}` : `/knowledge?q=${encodeURIComponent(url ?? "")}`}>{t("Zobacz więcej w Bibliotece")}</Link> : null}{key ? <p className="muted-copy">{t("Możesz również zapisać osobny wpis.")}</p> : null}{error ? <p role="alert">{error}</p> : null}</aside>;
+}
+
+export function RelatedKnowledge({ source }: { source: KnowledgeItem }) {
+  const { state, mode } = useStore();
+  const {user} = useAuth();
+  const location = useLocation();
+  const query = useQuery({
+    queryKey: ["knowledge-related", "suggestions", mode, user?.id, state.workspaceId, source.id, source.version],
+    queryFn: () => relatedKnowledge(state,mode,source), retry: false, gcTime: 0
+  });
+  if (query.isError) return <p>{t("Nie udało się sprawdzić podpowiedzi.")} <Button onClick={() => void query.refetch()}>{t("Ponów")}</Button></p>;
+  if (query.isFetching || !query.data?.length) return null;
+  const url = knowledgeUrlKey(source.sourceUrl);
+  return <aside className="knowledge-suggestions">{query.data.map(item => <div key={item.id}>
+    <small>{url && url === knowledgeUrlKey(item.sourceUrl) ? t("Ten sam adres") : t("Wspólny Projekt i podobny tytuł")}</small>
+    <div><NavigationLink to={`/knowledge/${encodeURIComponent(item.id)}`} breadcrumbs={[]} returnTo={locationAddress(location)} returnLabel={source.title}>{t("Otwórz")} · {item.title}</NavigationLink></div>
+  </div>)}</aside>;
 }

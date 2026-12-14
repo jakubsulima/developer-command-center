@@ -6,9 +6,9 @@ export function requestAppQuickAdd(request?: AppQuickAddRequest) {
   queueMicrotask(() => window.dispatchEvent(new CustomEvent("app-shell:quick-add", { detail: request })));
 }
 
-export function requestKnowledgeWork(id: string, projectId?: string, mode: "action" | "goal" = "action") {
+export function requestKnowledgeWork(id: string, projectId?: string, mode: "action" | "goal" = "action", suggestedTitle?: string) {
   requestAppQuickAdd({
-    mode, areaId: projectId || undefined, materialKnowledgeIds: [id], pinnedToToday: false,
+    mode, suggestedTitle, areaId: projectId || undefined, materialKnowledgeIds: [id], pinnedToToday: false,
     draftKey: `book-${id}-${mode}-${projectId || "global"}`
   });
 }

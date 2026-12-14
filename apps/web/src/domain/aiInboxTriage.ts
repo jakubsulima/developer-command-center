@@ -1,3 +1,4 @@
+import type { AppState } from "./types";
 import { t } from "../i18n/language";
 export const AI_INBOX_TRIAGE_SCHEMA_VERSION = 1 as const;
 
@@ -108,4 +109,12 @@ export function decodeAIInboxTriageProposal(payload: unknown): AIInboxTriageProp
   if (root.status !== "ready" || typeof root.cached !== "boolean") throw new AIInboxTriageError("INVALID_MODEL_OUTPUT", t("Nieprawidłowy status propozycji."));
   if (typeof root.proposalId !== "string" || typeof root.inboxItemId !== "string" || typeof root.generatedAt !== "string" || typeof root.provider !== "string" || typeof root.model !== "string") throw new AIInboxTriageError("INVALID_MODEL_OUTPUT", t("Nieprawidłowe metadane propozycji."));
   return { proposalId: root.proposalId, inboxItemId: root.inboxItemId, status: "ready", cached: root.cached, generatedAt: root.generatedAt, provider: root.provider, model: root.model, proposal: decodeAIInboxTriageProposalContent(root.proposal) };
+}
+
+export function inboxChoice(content: AIInboxTriageProposalContent, state: AppState) {
+  const linked = content.linkedType === "goal"
+    ? state.goals.find(g => g.id === content.linkedId && g.visibility === "active" && g.status === "active")?.title
+    : content.linkedType === "project" ? state.areas.find(p => p.id === content.linkedId && p.visibility === "active")?.name : undefined;
+  const manual = content.confidence === "low" || (content.linkedType !== "none" && !linked);
+  return { linked, manual, suggestion: { ...content, linkedId: manual ? null : content.linkedId, targetDate: null } };
 }
