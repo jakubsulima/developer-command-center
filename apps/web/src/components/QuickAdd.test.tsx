@@ -549,3 +549,18 @@ it("zachowuje źródło i klucz próby ze szkicu książki v3", async () => {
   expect(isQuickAddDraft(old)).toBe(false);
   expect(migrateQuickAddDraft(old, emptyDraft)).toMatchObject({ sourceMaterialId: "old", sourceMaterialTitle: "Książka", knowledgeIdempotencyKey: "key" });
 });
+
+it("po korekcie propozycji zapisuje jedno powiązane Działanie", async () => {
+  const user = userEvent.setup();
+  store.state.knowledge.push({id:"src",type:"note",title:"Wniosek",detail:"Treść"});
+  store.createAction.mockResolvedValueOnce("new");
+  try {
+    render(<QuickAdd open request={{ mode:"action", materialKnowledgeIds:["src"], suggestedTitle:"Krok" }} onClose={vi.fn()} />);
+    const input = screen.getByLabelText("Co chcesz zrobić?");
+    expect(input).toHaveValue("Krok");
+    await user.type(input," poprawiony");
+    await user.dblClick(screen.getByRole("button",{name:"Dodaj Działanie"}));
+    expect(store.createAction).toHaveBeenCalledOnce();
+    expect(store.createAction.mock.calls[0][0]).toMatchObject({title:"Krok poprawiony",materialKnowledgeIds:["src"]});
+  } finally { store.state.knowledge.length=0; }
+});

@@ -557,3 +557,36 @@ it.each([0, 2, 6])("Podsumowanie ogranicza kolejkę do trzech najstarszych z %i 
     expect(rows()[2]).toHaveAttribute("href", "/knowledge/1");
   }
 });
+
+it.each(["projects/nav-project","actions/nav-action","knowledge/nav-knowledge"])("zachowuje skrót %s, kontekst AI dopiero po wyborze",async path => {
+  seedNavigationState();
+  localStorage.setItem("command-recent:demo-user:demo-workspace",JSON.stringify({path:"/"+path,title:"old"}));
+  const user = userEvent.setup();
+  renderApp("/");
+  expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toHaveAttribute("href","/"+path);
+  await user.click(screen.getByText(/Przypomnij kontekst/));
+  expect(screen.getByText(/Otwarty krok/).querySelector("a")).toHaveAttribute("href","/actions/nav-action");
+  expect(screen.queryByText("Podsumuj")).toBeNull();
+  await user.click(screen.getByText("Przypomnij z AI"));
+  await user.click(await screen.findByText("Podsumuj"));
+  expect(await screen.findByText("Otwórz · Wykonać krok")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByText("Podsumuj")).toBeNull();
+  const online = vi.spyOn(navigator,"onLine","get").mockReturnValue(false);
+  try {
+    fireEvent(window,new Event("offline"));
+    expect(screen.queryByText(/Przypomnij kontekst/)).toBeNull();
+    expect(screen.getByRole("link",{name:/Wróć do pracy/})).toHaveAttribute("href","/"+path);
+  } finally { online.mockRestore(); fireEvent(window,new Event("online")); }
+});
+
+it("nie proponuje kroku dla niejednoznacznego wpisu",async () => {
+  seedNavigationState();
+  const state:AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.knowledgeLinks.push({id:"ambiguous",knowledgeItemId:"nav-knowledge",areaId:"other",meaning:"reference",createdAt:""});
+  localStorage.setItem("command-center-state-v1",JSON.stringify(state));
+  localStorage.setItem("command-recent:demo-user:demo-workspace",JSON.stringify({path:"/knowledge/nav-knowledge",title:"old"}));
+  renderApp("/");
+  expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toBeVisible();
+  expect(screen.queryByText(/Przypomnij kontekst/)).toBeNull();
+});

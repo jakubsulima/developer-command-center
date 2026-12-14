@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -53,4 +53,42 @@ it("podpowiada krok, pozwala anulować ręcznie wybraną notatkę bez AI i zapis
   expect(screen.getByRole("link", { name: "Sprawdzić raport" })).toBeVisible();
   expect(mocks.triage).not.toHaveBeenCalled();
   expect(mocks.proposal).not.toHaveBeenCalled();
+});
+
+it.each(["Limit AI", "AI wyłączone"])("pozostawia zapis ręczny po błędzie %s", async message => {
+  mocks.proposal.mockRejectedValueOnce(new Error(message));
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  await user.click(screen.getByRole("link", { name: "Surowa treść" }));
+  await user.click(screen.getByText("Więcej możliwości"));
+  await user.click(screen.getByRole("button", { name: "Zaproponuj przez AI" }));
+  expect(await screen.findByText(message)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /Zapisz notatkę/ }));
+  await user.click(screen.getByRole("button", { name: "Zapisz notatkę" }));
+  expect(mocks.triage).toHaveBeenCalledOnce();
+});
+
+it("zatwierdza raz po dwukliku i pokazuje Projekt", async () => {
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  await user.click(screen.getByRole("link", { name: "Surowa treść" }));
+  await user.click(screen.getByText("Więcej możliwości"));
+  await user.dblClick(screen.getByRole("button", { name: "Zaproponuj przez AI" }));
+  expect(mocks.proposal).toHaveBeenCalledOnce();
+  expect(await screen.findByText("Projekt: Projekt")).toBeVisible();
+  expect(mocks.triage).not.toHaveBeenCalled();
+  await user.dblClick(screen.getByRole("button", { name: "Zatwierdź" }));
+  expect(mocks.triage).toHaveBeenCalledOnce();
+});
+
+it("pozostawia niejasny pomysł w Skrzynce i zamyka podgląd",async () => {
+  mocks.proposal.mockResolvedValueOnce({proposal:{decision:"keep_inbox",confidence:"low",linkedType:"none",reason:"Za mało danych."}});
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  await user.click(screen.getByRole("link",{name:"Surowa treść"}));
+  await user.click(screen.getByText("Więcej możliwości"));
+  await user.click(screen.getByRole("button",{name:"Zaproponuj przez AI"}));
+  await user.click(await screen.findByRole("button",{name:"Pozostaw w Skrzynce"}));
+  await waitFor(() => expect(screen.queryByText("Za mało danych.")).toBeNull());
+  expect(mocks.triage).not.toHaveBeenCalled();
 });

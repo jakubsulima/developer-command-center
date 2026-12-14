@@ -1,3 +1,4 @@
+import { thematicMatches } from "../domain/topicSearch";
 import { knowledgeMatch } from "../components/KnowledgeMatch";
 import { language, locale, t } from "../i18n/language";
 import { formatActionDate } from "../domain/actionPresentation";
@@ -114,6 +115,8 @@ export function KnowledgePage() {
   const normalized = knowledgeSearchText(query.trim());
   const options = useMemo(() => libraryOptions(params, query, today), [params, query, today]);
   const { readingStatus, revisitOnOrBefore, knowledgeVisibility: view } = options;
+  const pilotAvailable = import.meta.env.DEV && import.meta.env.VITE_DEMO_TOPIC_SEARCH === "true" &&
+    mode === "demo" && user?.id === "demo-user" && normalized && view === "active" && state.knowledge.length <= 500;
   const canSwitchLayout = view === "active" && !normalized && !options.knowledgeKind && !revisitOnOrBefore;
   const flat = params.get("layout") === "list";
   const requestSections = canSwitchLayout && !flat;
@@ -564,7 +567,7 @@ export function KnowledgePage() {
           })}
         </div>
       ) : renderResults(results, t("Wyniki w Bibliotece")) : emptyResults ? <EmptyState icon={<BookMarked />}
-        title={hasSearchCriteria ? t("Brak pasujących wpisów") : view === "archived" ? t("Archiwum jest puste") : view === "trashed" ? t("Kosz jest pusty") : t("Biblioteka jest pusta")}
+        title={pilotAvailable ? t("Brak dosłownych dopasowań") : hasSearchCriteria ? t("Brak pasujących wpisów") : view === "archived" ? t("Archiwum jest puste") : view === "trashed" ? t("Kosz jest pusty") : t("Biblioteka jest pusta")}
         detail={hasSearchCriteria ? t("Zmień frazę lub filtry.") : view === "active" ? t("Dodaj notatkę, materiał lub decyzję.") : t("Wróć do aktywnych wpisów, aby zobaczyć Bibliotekę.")}
         action={hasSearchCriteria ? searchArchive ? <div className="knowledge-empty-actions">
           <LinkButton asChild variant="default"><Link to={archiveAddress} onClick={(event) => {
@@ -578,6 +581,8 @@ export function KnowledgePage() {
           ? hasPartialResults ? t("{0} z {1} wyników", results.length, totalCount) : t("Wyniki: {0}", grouped ? totalCount : results.length)
           : ""}
       </p>
+      {pilotAvailable && !loadingResults && !knowledgePage.isError &&
+        <TopicPilot key={JSON.stringify([user?.id,state.workspaceId,options])} state={state} options={options} renderResults={renderResults} />}
       {!grouped && results.length && knowledgePage.hasNextPage ? <div className="list-pagination"><Button loading={knowledgePage.isFetchingNextPage} onClick={() => void knowledgePage.fetchNextPage()}>{t("Wczytaj więcej")}</Button></div> : null}
       </div>
       {previewItem ? <KnowledgePreview item={previewItem} outsideList={!listedPreview && !previewMatch.isFetching} sourceBook={previewSourceId ? sourceBooksById.get(previewSourceId) : undefined} returnTo={address} onClose={closePreview} /> : previewId ? (
@@ -616,4 +621,21 @@ export function KnowledgePage() {
       </div>
     </AppShell>
   );
+}
+
+function TopicPilot({state,options,renderResults}:{state:AppState;options:ReturnType<typeof libraryOptions>;renderResults:(items:KnowledgeItem[],label:string)=>React.ReactNode}) {
+  const {user} = useAuth();
+  const [enabled,setEnabled] = useState(false);
+  const items = useMemo(() => {
+    if (!enabled || !user) return [];
+    try {
+      return thematicMatches(state,{user:user.id,workspace:state.workspaceId ?? "demo-workspace",consent:true},
+        {...options,goalId:options.knowledgeGoalId,visibility:options.knowledgeVisibility});
+    } catch { return []; }
+  },[enabled,user,state,options]);
+  return <section className="knowledge-suggestions">
+    <Button aria-pressed={enabled} onClick={()=>setEnabled(!enabled)}>{t("Szukaj po znaczeniu")}</Button>
+    <p>{t("Demo przeszuka lokalnie tytuły i treści aktywnych wpisów w bieżącym zakresie.")}</p>
+    {enabled && (items.length ? <><h2>{t("Sugestie tematyczne")}</h2>{renderResults(items,t("Sugestie tematyczne"))}</> : <p role="status">{t("Brak sugestii tematycznych.")}</p>)}
+  </section>;
 }

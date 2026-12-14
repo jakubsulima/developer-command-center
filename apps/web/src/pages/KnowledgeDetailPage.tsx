@@ -35,6 +35,8 @@ import { usePersistentDraft } from "../hooks/usePersistentDraft";
 import { DraftStatus } from "../components/DraftStatus";
 import { DraftConflictNotice } from "../components/DraftConflictNotice";
 import { isDraftVersionConflict } from "../components/draftConflict";
+import { ActionProposal } from "../components/ActionProposal";
+import { RelatedKnowledge } from "../components/KnowledgeSuggestions";
 import { requestAppQuickAdd, requestKnowledgeWork } from "../components/appQuickAddRequest";
 
 
@@ -249,10 +251,12 @@ function KnowledgeDetail({ knowledgeId }: { knowledgeId?: string }) {
         </select>
         <div className="button-row">
           <Button onClick={() => openWorkQuickAdd("action")}><ListTodo />{t("Nowe Działanie")}</Button>
+          {openedId && <ActionProposal item={item} projectId={workProjectId} />}
           {isBook ? <Button variant="secondary" onClick={() => openWorkQuickAdd("goal")}><Flag />{t("Nowa grupa działań")}</Button> : null}
         </div>
       </div>
     </details> : null}
+    {openedId && <RelatedKnowledge source={item} />}
     {updatedAt || item.sourceInboxItemId ? <details className="knowledge-detail-option">
       <summary>{t("Szczegóły")}</summary>
       <div className="knowledge-detail-option-content">

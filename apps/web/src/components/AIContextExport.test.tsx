@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { emptyState } from "../data/empty";
 import { selectLocalContextData } from "../domain/aiContext";
+import { MemoryRouter } from "react-router-dom";
 import { AIContextExport } from "./AIContextExport";
 
 const { loadContextData } = vi.hoisted(() => ({ loadContextData: vi.fn() }));
@@ -11,6 +12,7 @@ const state = structuredClone(emptyState);
 state.areas = [{ id: "project", name: "Project", description: "Current context", visibility: "active", createdAt: "2026-10-01", updatedAt: "2026-10-02" }];
 state.knowledge = [{ id: "source", type: "resource", title: "Reference", detail: "Source content" }];
 state.knowledgeLinks = [{ id: "link", knowledgeItemId: "source", areaId: "project", meaning: "reference", createdAt: "2026-10-01" }];
+vi.mock("../auth/useAuth", () => ({useAuth:()=>({user:{id:"u"}})}));
 vi.mock("../app/useStore", () => ({ useStore: () => ({ state, mode: "demo" }) }));
 vi.mock("../data/aiContextRepository", () => ({ loadContextData }));
 
@@ -19,7 +21,7 @@ beforeEach(() => {
 });
 function renderExport() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><AIContextExport target={{ type: "project", id: "project" }} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter><AIContextExport target={{ type: "project", id: "project" }} /></MemoryRouter></QueryClientProvider>);
 }
 it("copies the exact preview without changing its timestamp and allows excluding individual sources", async () => {
   const user = userEvent.setup();
@@ -51,4 +53,27 @@ it("offers retry for a failed fresh read and then builds the current package", a
   expect(screen.queryByRole("button", { name: "Kopiuj" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
   await waitFor(() => expect((screen.getByLabelText("Podgląd finalnej treści") as HTMLTextAreaElement).value).toContain("Current context"));
+});
+
+it("łączy ustalenie, rezultat i blokadę ze źródłami, czyści wynik po wykluczeniu", async () => {
+  const user = userEvent.setup();
+  const data = selectLocalContextData(state,{target:{type:"project",id:"project"},selection:{includeProject:true,includeGoal:true,includeKnowledge:true,includeProgress:true,extraKnowledgeIds:[],excludedSourceIds:[]}});
+  loadContextData.mockResolvedValue({
+    ...data,knowledge:[{id:"d",type:"decision",title:"Wybór",detail:"Wariant A"},{id:"r",type:"artifact",title:"Wynik",detail:"Raport"}],
+    actions:[{id:"a",title:"Publikacja",status:"blocked",detail:"",blocker:"Brak zgody",checklist:[]}]
+  });
+  renderExport();
+  await user.click(screen.getByText("Przekaż kontekst do AI"));
+  await user.click(await screen.findByText("Podsumuj"));
+  expect(await screen.findByText("Wybór · Wariant A")).toBeVisible();
+  expect(screen.getByText("Publikacja · Brak zgody")).toBeVisible();
+  for (const [label,path] of [["Wybór","knowledge/d"],["Wynik","knowledge/r"],["Publikacja","actions/a"]]) {
+    expect(screen.getByRole("link",{name:"Otwórz · "+label})).toHaveAttribute("href","/"+path);
+  }
+  await user.click(screen.getByText("Źródła pakietu (4)"));
+  await user.click(screen.getByRole("checkbox",{name:"Wybór"}));
+  expect(screen.queryByText("Publikacja · Brak zgody")).toBeNull();
+  await user.click(screen.getByText("Podsumuj"));
+  expect(await screen.findByText("Wynik · Raport")).toBeVisible();
+  expect(screen.queryByText("Wybór · Wariant A")).toBeNull();
 });

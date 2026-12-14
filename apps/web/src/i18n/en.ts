@@ -1,4 +1,38 @@
 export const english = {
+  "Brak dosłownych dopasowań": "No exact matches",
+
+  "Szukaj po znaczeniu": "Search by meaning",
+  "Demo przeszuka lokalnie tytuły i treści aktywnych wpisów w bieżącym zakresie.": "The demo searches titles and content of active entries in this scope locally.",
+  "Sugestie tematyczne": "Related topics",
+  "Brak sugestii tematycznych.": "No related topics.",
+
+  "Przypomnij z AI": "Recall with AI",
+  "Przypomnij kontekst": "Recall context",
+  "Ostatnie ustalenie": "Latest decision",
+  "Otwarty krok": "Open action",
+
+  "Podsumuj": "Summarize",
+  "Ustalenia": "Decisions",
+  "Otwarte sprawy": "Open issues",
+  "AI otrzyma wybrane źródła Projektu bez treści polecenia z eksportu.": "AI will receive selected project sources without the export prompt.",
+  "Podsumowanie obejmuje część danych.": "This summary covers part of the data.",
+  "Brak podstaw do podsumowania.": "Insufficient information for a summary.",
+  "Odśwież źródła przed kolejnym podsumowaniem.": "Refresh sources before summarizing again.",
+  "Odznacz dodatkowe źródła spoza Projektu, aby podsumować.": "Deselect additional library sources to summarize.",
+  "Zaproponuj Działanie": "Suggest an action",
+  "AI otrzyma tytuł i treść tego wpisu oraz nazwę wybranego Projektu. Nie otworzy linku.": "AI will receive this title and content and the selected project name. It will not open the link.",
+  "Wyślij do AI": "Send to AI",
+  "Otwórz szkic": "Open draft",
+  "Brak podstaw do propozycji.": "Insufficient information for a suggestion.",
+  "Odśwież źródła lub spróbuj ponownie. Nadal możesz pracować ręcznie.": "Refresh sources or try again. You can still continue manually.",
+  "Sprawdź w praktyce „{0}”": "Try out \u201c{0}\u201d",
+  "Ten krok pozwoli sprawdzić zastosowanie wpisu.": "This step lets you try applying the entry.",
+
+  "Ten sam adres": "Same URL",
+  "Wspólny Projekt i podobny tytuł": "Same project and similar title",
+
+  "Sprawdź rodzaj i wybierz powiązanie w edycji.": "Review the type and choose a link in the editor.",
+
   "Skupienie": "Focus",
   "Wyjdź ze skupienia": "Exit focus",
   "Grupa się zmieniła. Sprawdź aktualne Działania.": "The group changed. Check its current actions.",

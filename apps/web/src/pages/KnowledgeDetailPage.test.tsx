@@ -196,3 +196,22 @@ it("wyszukuje drugi krok z tym samym tytułem poza projektem i pierwszą stroną
   await user.click(screen.getByText("Połącz"));
   expect(mocks.linkKnowledge).toHaveBeenCalledWith("note", { actionId: "B" }, "material", true);
 });
+
+it("w demo wymaga zgody i otwiera dopiero szkic z propozycją", async () => {
+  const user = userEvent.setup();
+  const current = mocks.store();
+  current.mode = "demo";
+  current.state.knowledgeLinks = [];
+  const listener = vi.fn();
+  window.addEventListener("app-shell:quick-add",listener);
+  try {
+    renderKnowledge();
+    await user.click(await screen.findByText("Utwórz Działanie"));
+    await user.click(await screen.findByRole("button",{name:"Zaproponuj Działanie"}));
+    expect(listener).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button",{name:"Wyślij do AI"}));
+    await user.click(await screen.findByRole("button",{name:"Otwórz szkic"}));
+    expect(listener.mock.calls[0][0].detail).toMatchObject({mode:"action",materialKnowledgeIds:["note"],suggestedTitle:"Sprawdź w praktyce „Wniosek”"});
+    expect(mocks.updateKnowledge).not.toHaveBeenCalled();
+  } finally { window.removeEventListener("app-shell:quick-add",listener); }
+});

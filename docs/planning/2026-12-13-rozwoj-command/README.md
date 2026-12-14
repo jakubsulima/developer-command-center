@@ -123,13 +123,28 @@ Wykorzystać obecnego asystenta. Nowe usługi włączać dopiero po sprawdzeniu 
 
 | Odbiór | Karta | Wymaga | Rozmiar |
 | --- | --- | --- | --- |
-| [ ] | [A01 · Czytelna podpowiedź asystenta Skrzynki](A01.md) | — | M |
-| [ ] | [A02 · Znajdź powiązane wpisy i unikaj duplikatów](A02.md) | — | M |
-| [ ] | [A03 · Zaproponuj zastosowanie wybranego wpisu](A03.md) | [K01](K01.md) | L |
-| [ ] | [A04 · Podsumowanie Projektu z odnośnikami do źródeł](A04.md) | — | L |
-| [ ] | [A05 · Wznów pracę po przerwie z krótkim kontekstem](A05.md) | [A04](A04.md) | M |
-| [ ] | [A06 · Sprawdź sens wyszukiwania znaczeniowego](A06.md) | [W05](W05.md) | S |
-| [ ] | [A07 · Warunkowy pilotaż szukania po znaczeniu](A07.md) | [A06](A06.md) | L |
+| [x] | [A01 · Czytelna podpowiedź asystenta Skrzynki](A01.md) | — | M |
+| [x] | [A02 · Znajdź powiązane wpisy i unikaj duplikatów](A02.md) | — | M |
+| [x] | [A03 · Zaproponuj zastosowanie wybranego wpisu](A03.md) | [K01](K01.md) | L |
+| [x] | [A04 · Podsumowanie Projektu z odnośnikami do źródeł](A04.md) | — | L |
+| [x] | [A05 · Wznów pracę po przerwie z krótkim kontekstem](A05.md) | [A04](A04.md) | M |
+| [x] | [A06 · Sprawdź sens wyszukiwania znaczeniowego](A06.md) | [W05](W05.md) | S |
+| [x] | [A07 · Warunkowy pilotaż szukania po znaczeniu](A07.md) | [A06](A06.md) | L |
+
+**Odbiór etapu 5 · 14 grudnia 2026** — 7/7 kart i 21 punktów odbioru w kolejności A01 → A02 → A03 → A04 → A05 → A06 → A07. Końcowe `pnpm test` przeszło 922/922 w 94 plikach. Przeszły też `pnpm lint`, `pnpm typecheck`, `VITE_DATA_BACKEND=demo pnpm build` i `git diff --check`. Liczby w kartach dotyczą przebiegów cząstkowych. Późniejsze testy obejmują też zamknięcie niepewnej propozycji bez zapisu, koszt obu operacji i walidację skrótu odpowiedzi klienta.
+
+| Próba na danych fikcyjnych | Wynik |
+| --- | --- |
+| A01 · Skrzynka, link PostgreSQL | Wywołano propozycję i odrzucono ją. W testach sprawdzono również edycję i pozostawienie wpisu w Skrzynce. |
+| A02 · Replikacja a dostępność | Otwarto podobną Notatkę w Czytelni. Wstecz przywróciło wpis źródłowy. |
+| A03 · Materiał PostgreSQL | Po zgodzie otwarto szkic i zamknięto go przez Escape. W angielskim widoku sprawdzono też propozycję i dostęp do szkicu. |
+| A04 · Finanse | Opcje Projektu → Przekaż kontekst do AI → Podsumuj. Otwarto cytowane Działanie „Spisać stałe koszty” i wrócono do Projektu. |
+| A05 · Start | Rozwinięto przypomnienie, wybrano Przypomnij z AI i Podsumuj. Sprawdzono otwarte sprawy przy powiększeniu tekstu elementu głównego do 200% oraz Escape. |
+| A06–A07 · Biblioteka | [Raport](../../performance/2026-12-14-search.md) uzasadnia pilotaż. Po wpisaniu „replication” włączono i wyłączono sugestie. Opcja dostępna wyłącznie w lokalnym demo po ustawieniu flagi. |
+
+Chrome bez interfejsu w tymczasowych profilach, szerokości 330 × 844, 390 × 844 i 1366 × 850. Próba angielska na komputerze. Nie używano fizycznego telefonu ani klawiatury ekranowej. W DOM pozostaje ostrzeżenie o braku implementacji window.scrollTo. Demo używa lokalnych makiet. Kontrolowane odpowiedzi sprawdzają logikę serwera i klienta, a PGlite sprawdza SQL, uprawnienia, izolację i rezerwacje kosztu. Dodatkowo sprawdzono typy ai-assist z lokalnym SDK i zastępczymi deklaracjami Deno. Nie uruchamiano środowiska Edge, prawdziwego modelu, zdalnej bazy ani wdrożenia.
+
+**Kolejność dla Supabase i wycofanie**. Najpierw [powiązana Wiedza](../../../supabase/migrations/20261214170000_related_knowledge.sql), potem [budżet i odczyt źródła](../../../supabase/migrations/20261214171000_context_assist.sql). Starszy klient zachowuje poprzednie RPC. Następnie funkcje ai-inbox-triage z wersją promptu 2 i [ai-assist](../../../supabase/functions/ai-assist/index.ts). Wymagane są dotychczasowe ustawienia dostawcy i cen. A03 używa konfiguracji modelu Skrzynki, A04–A05 konfiguracji Przeglądu. Nie zmieniają preferencji okresu i pamięci podręcznej Przeglądu. Osobne flagi AI_KNOWLEDGE_ACTION_ENABLED i AI_PROJECT_SUMMARY_ENABLED oraz odpowiadające im VITE_AI_KNOWLEDGE_ACTION i VITE_AI_PROJECT_SUMMARY domyślnie pozostają wyłączone w Supabase. Przed włączeniem sprawdź integrację na danych testowych. Każda operacja wymaga zgody, ma jedną próbę do 20 s, maksymalnie 40 000 znaków wejścia i domyślnie 10 wywołań na użytkownika, przestrzeń i operację dziennie. Obowiązują wspólne limity wydatków. W ai_runs pozostają klucze źródeł i metadane bez treści, z porządkowaniem przy kolejnych żądaniach po domyślnie 30 dniach. Odpowiedzi nie są utrwalane jako Wiedza. Wyłącz najpierw obie flagi serwera, potem klienta. Zachowaj rozszerzony kontrakt budżetu dla historycznych uruchomień. Szczegóły wycofania w kartach.
 
 ### 6. Pomiary i wydajność
 

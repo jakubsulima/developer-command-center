@@ -69,3 +69,10 @@ describe("AIInboxTriagePreview", () => {
     expect(screen.getByText("Grupa działań: Budżet")).toBeInTheDocument();
   });
 });
+
+it("wymaga korekty niedostępnego powiązania", () => {
+  const stale = structuredClone(proposal);
+  stale.proposal = { ...stale.proposal, linkedType: "project", linkedId: "gone" };
+  render(<AIInboxTriagePreview proposal={stale} state={emptyState} onApprove={vi.fn()} onEdit={vi.fn()} onReject={vi.fn()} onFeedback={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "Zatwierdź" })).toBeNull();
+});

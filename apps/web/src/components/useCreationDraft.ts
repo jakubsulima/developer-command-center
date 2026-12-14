@@ -72,6 +72,8 @@ export function useCreationDraft(request?: QuickAddRequest, librarySession?: { i
     const areaContext = input.areaId ? `area:${input.areaId}` : "";
     return {
       ...emptyDraft,
+      title: input.suggestedTitle ?? "",
+      content: input.suggestedTitle ?? "",
       mode,
       context: input.goalId && !inheritedGoalId ? `goal:${input.goalId}` : areaContext,
       goalIds: inheritedGoalId ? [inheritedGoalId] : [],

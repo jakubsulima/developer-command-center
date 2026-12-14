@@ -105,6 +105,8 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261213091000_material_sources.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214091805_high_priority_actions.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214092507_weekly_next_action.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214170000_related_knowledge.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214171000_context_assist.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -644,6 +646,15 @@ describe("migracje Supabase", () => {
     await database.query("insert into public.knowledge_links(workspace_id,knowledge_entity_id,area_id,meaning) values ($1,$2,$3,'reference')",[workspace,note,project]);
     await database.query("insert into public.knowledge_links(workspace_id,knowledge_entity_id,target_knowledge_entity_id,meaning) values ($1,$2,$3,'source')",[workspace,note,source]);
     for (let retry=0;retry<2;retry++) await database.query("select public.triage_existing_knowledge($1,$2,null,$3)",[inbox,book,project]);
+    await database.query("update public.entities set title='Related source' where id=$1",[book]);
+    const related = () => scalar<{id:string}[]>("select public.get_related_knowledge($1,$2)",[workspace,note]);
+    expect((await related()).map(row=>row.id)).toEqual([book]);
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)",[other]);
+    expect(await related()).toEqual([]);
+    const actionSource = () => scalar("select public.get_action_source($1,$2,$3)", [workspace,note,project]);
+    expect(await actionSource()).toBeNull();
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
+    expect(await actionSource()).toMatchObject({ id: note, project: "Project" });
     expect(await scalar("select count(*)::int from public.knowledge_links where knowledge_entity_id=$1",[book])).toBe(1);
     expect((await database.query("select raw_content,status,resolved_to_ids from public.inbox_items where id=$1",[inbox])).rows[0]).toMatchObject({raw_content:"https://example.com/?x=1#A",status:"resolved",resolved_to_ids:[book]});
     expect((await scalar<{id:string}[]>("select public.get_knowledge_suggestions($1,null,$2,$3::uuid[])",[workspace,project,[book]])).map(item=>item.id)).toEqual([source]);
@@ -1111,6 +1122,14 @@ describe("migracje Supabase", () => {
     await expect(database.query("select public.finish_ai_run($1::uuid, 'succeeded', null, 0, 0, 0, false, 1, null, 1)", [first])).rejects.toThrow(/ai_run_not_running/);
     expect(await scalar<number>("select accounted_nano_usd::int from public.ai_runs where id = $1", [first])).toBe(150000);
     expect(await scalar<number>("select count(*)::int from public.ai_runs where id = $1 and status = 'running'", [second])).toBe(1);
+    for (const capability of ["knowledge_action", "project_summary"]) {
+      const scoped = reserve.replace("goal_portfolio_review",capability);
+      await expect(database.query(scoped,[workspace,user,2_000_000,3_000_000,10_000_000])).rejects.toThrow(/ai_budget_exceeded/);
+      const run = await scalar<string>(scoped,[workspace,user,1000,3_000_000,10_000_000]);
+      await database.query("update public.ai_runs set source_keys = array['knowledge:example'] where id=$1",[run]);
+      await database.query("select public.finish_ai_run($1::uuid, 'failed', 'PROVIDER_TIMEOUT', 0, 0, 1000, true, 1, null, 20000)", [run]);
+      expect(await scalar("select source_keys from public.ai_runs where id=$1",[run])).toEqual(["knowledge:example"]);
+    }
     await database.exec("reset role");
   });
 

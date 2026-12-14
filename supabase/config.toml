@@ -422,3 +422,6 @@ enabled = true
 # Authenticated with a dedicated high-entropy scheduler secret in the handler.
 [functions.send-return-reminders]
 verify_jwt = false
+
+[functions.ai-assist]
+verify_jwt = true

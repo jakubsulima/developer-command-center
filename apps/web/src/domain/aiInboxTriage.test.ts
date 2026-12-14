@@ -23,3 +23,13 @@ describe("AI Inbox Triage contract", () => {
     expect(() => decodeAIInboxTriageProposalContent(payload)).toThrow(AIInboxTriageError);
   });
 });
+
+import { createDemoAIInboxTriageProposal } from "./demoAIInboxTriage";
+import { emptyState } from "../data/empty";
+
+it.each([["https://example.org", "knowledge"], ["Sprawdź koszty serwera", "action"], ["Pomysł", "keep_inbox"]])("rozpoznaje %s bez zapisu", (content, decision) => {
+  const state = structuredClone(emptyState);
+  const result = createDemoAIInboxTriageProposal(state, { id: "in", content, kind: "text", status: "unprocessed", createdAt: "2026-12-14" });
+  expect(result.proposal).toMatchObject({ decision, targetDate: null });
+  expect(state).toEqual(emptyState);
+});

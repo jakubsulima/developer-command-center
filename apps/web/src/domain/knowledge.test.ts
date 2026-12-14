@@ -44,3 +44,15 @@ it("przyjmuje zwykły Materiał, odrzuca Notatkę, Kosz i drugie źródło", () 
   state.knowledgeLinks.push({ id: "link", knowledgeItemId: "note", meaning: "source", targetKnowledgeItemId: "b", createdAt: "now" });
   expect(() => validate("a")).toThrow("knowledge_source_already_linked");
 });
+
+import { relatedKnowledge } from "../data/knowledgeDiscovery";
+it("szuka w całym Projekcie po słowach i daje pierwszeństwo URL", async () => {
+  const state = structuredClone(emptyState);
+  state.areas.push({ id:"p", name:"P", visibility:"active", createdAt:"", updatedAt:"" });
+  for (let i=0;i<80;i++) {
+    state.knowledge.push({ id:String(i), type:"resource", title:i===79 ? "Inny" : "Łącza", detail:"", sourceUrl:i===79 ? "HTTPS://EXAMPLE.COM:443" : i===0 ? "https://example.com/" : undefined, archivedAt:i===1 ? "now" : undefined });
+    state.knowledgeLinks.push({id:String(i), knowledgeItemId:String(i), meaning:"reference", areaId:"p", createdAt:""});
+  }
+  state.knowledgeLinks.push({id:"link",knowledgeItemId:"0",targetKnowledgeItemId:"10",meaning:"reference",createdAt:""});
+  expect((await relatedKnowledge(state,"demo",state.knowledge[0])).map(k=>k.id)).toEqual(["79","11","12"]);
+});
