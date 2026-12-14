@@ -37,14 +37,20 @@
 .start-layout .start-section-heading { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; margin-bottom: var(--space-2); }
 .start-layout .start-section-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .start-today-count { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.start-today-empty {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2) 0 var(--space-4);
-  border-bottom: 1px solid var(--border);
+.start-plan-controls { display: grid; gap: 8px; padding: 8px 0 16px; }
+.start-plan-controls p { margin: 0; color: var(--muted-foreground); font-size: 14px; }
+.start-today-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.start-today-actions .button {
+  flex: 1 1 10.5rem;
+  min-width: 0;
+  height: auto;
+  padding: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.start-today-empty p { margin: 0; color: var(--muted-foreground); font-size: 14px; }
-.start-today-actions { flex-wrap: wrap; }
+@media (min-width: 768px) {
+  .start-today-actions .button { flex: 0 1 auto; padding-inline: 16px; }
+}
 .start-pick-action select { min-width: 0; width: 100%; min-height: 44px; }
 .start-layout .section-link { min-height: 44px; margin-top: var(--space-2); }
 .start-workspace .start-context { display: grid; align-content: start; gap: 0; }
@@ -97,8 +103,6 @@
 
 .start-plan-label, .start-routines summary { font-size: 14px; font-weight: 600; margin: 0; padding: 8px 0; }
 .start-routines summary { cursor: pointer; min-height: 44px; }
-.start-layout > .start-today-actions { margin: 8px 0; gap: 8px; align-items: center; }
-.start-today-actions small { color: var(--muted-foreground); }
 
 .start-reason { margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
 .start-reason strong { display: block; color: var(--ring); }

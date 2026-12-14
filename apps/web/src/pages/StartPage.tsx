@@ -9,7 +9,7 @@ import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, ChevronDown, Plus, ShieldAlert, Sparkles } from "lucide-react";
+import { CalendarClock, ChevronDown, Pin, Plus, ShieldAlert, Sparkles } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
@@ -155,16 +155,21 @@ export function StartPage() {
         </header>
         {choice && summary.recommendation.kind === "next_action" && <ul className="workspace-list" role="list">{renderAction(choice)}</ul>}
         <h3 className="start-plan-label">{t("Plan dnia")} · {summary.dayPlan.length}</h3>
-        {todayItems.length ? <><ActionStatusHoldHint /><ul className="workspace-list" role="list">{todayItems.map((action) => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul></> : <div className="start-today-empty">
-          <p>{summary.isPristineWorkspace ? t("Zacznij od jednego kroku") : summary.routines.length ? t("Wybierz jeden konkretny krok") : t("Brak Działań na dziś.")}</p>
-          <div className="button-row start-today-actions">
-            <Button variant="primary" onClick={() => requestAppQuickAdd({ mode: "action", scheduledFor: currentDate, draftKey: "start" })}><Plus aria-hidden="true" />{t("Dodaj Działanie")}</Button>
+        {todayItems.length > 0 && <>
+          <ActionStatusHoldHint />
+          <ul className="workspace-list" role="list">{todayItems.map((action) => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul>
+          {summary.dayPlan.length > 5 && (showAll("today") || todayItems.length < summary.dayPlan.length) ? <Link className="section-link" to={showAll("today") ? "/" : "/?show=today"}>{showAll("today") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}
+        </>}
+        {(!todayItems.length || candidates.length > 0) && <div className="start-plan-controls">
+          <p>{candidates.length ? t("Przypnij 1–3 najważniejsze kroki.") : summary.isPristineWorkspace ? t("Zacznij od jednego kroku") : t("Wybierz jeden konkretny krok")}</p>
+          <div className="start-today-actions">
+            {!todayItems.length && <Button variant="primary" onClick={() => requestAppQuickAdd({ mode: "action", scheduledFor: currentDate, draftKey: "start" })}>
+              <Plus aria-hidden="true" />{t("Dodaj Działanie")}
+            </Button>}
+            {candidates.length > 0 && <Button aria-haspopup="dialog" onClick={() => setPickId("")}>
+              <Pin aria-hidden="true" />{t("Przypnij istniejące")}
+            </Button>}
           </div>
-        </div>}
-        {summary.dayPlan.length > 5 && (showAll("today") || todayItems.length < summary.dayPlan.length) ? <Link className="section-link" to={showAll("today") ? "/" : "/?show=today"}>{showAll("today") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}
-        {candidates.length > 0 && <div className="button-row start-today-actions">
-          <Button aria-haspopup="dialog" onClick={() => setPickId("")}>{t("Przypnij istniejące")}</Button>
-          <small>{t("Przypnij 1–3 najważniejsze kroki.")}</small>
         </div>}
         {summary.routines.length > 0 && <details className="start-routines">
           <summary>{t("Rutyny")} · {summary.routines.length}</summary>
