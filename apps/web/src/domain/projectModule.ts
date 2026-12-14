@@ -1,7 +1,7 @@
 import { compareActionPriority } from "./actionPriority";
 import { locale, t } from "../i18n/language";
 import { sortRecommendedActions, blockerTiming } from "./actionRecommendation";
-import type { AppState, GoalAction, Project } from "./types";
+import type { AppState, GoalAction, KnowledgeItem, Project } from "./types";
 import { isActionInTodayProjection, isVisibleWorkspaceAction, localDateForTimeZone } from "./activity";
 import { isActiveAction } from "./activity";
 import { isOpenAction } from "./weeklyReview";
@@ -53,10 +53,13 @@ function statusDescription(action: GoalAction) {
  * The optional clock keeps selection deterministic in views and tests.
  */
 export function projectSignal(state: AppState, projectId: string, now = new Date(), priorityGoalIds: readonly string[] = []): ProjectSignal | undefined {
+  return signalForDay(state, projectId, localDateForTimeZone(now, state.workspaceTimezone), priorityGoalIds);
+}
+
+function signalForDay(state: AppState, projectId: string, today: string, priorityGoalIds: readonly string[] = []): ProjectSignal | undefined {
   const project = state.areas.find((area) => area.id === projectId && area.visibility === "active");
   if (!project) return undefined;
 
-  const today = localDateForTimeZone(now, state.workspaceTimezone);
   const currentGoals = state.goals.filter((goal) =>
     goal.areaId === projectId && goal.visibility === "active" && !["achieved", "abandoned"].includes(goal.status)
   );
@@ -164,7 +167,11 @@ function relatedKnowledge(state: AppState, projectId: string) {
   const knowledgeIds = projectKnowledgeIds(state, projectId);
   return state.knowledge
     .filter((item) => knowledgeIds.has(item.id))
-    .sort((left, right) => (right.updatedAt ?? right.createdAt ?? "").localeCompare(left.updatedAt ?? left.createdAt ?? "") || left.id.localeCompare(right.id));
+    .sort(compareKnowledge);
+}
+
+function compareKnowledge(left: KnowledgeItem, right: KnowledgeItem) {
+  return (right.updatedAt ?? right.createdAt ?? "").localeCompare(left.updatedAt ?? left.createdAt ?? "") || left.id.localeCompare(right.id);
 }
 
 /** Builds the active Project projection from the single current Project source: areas. */
@@ -185,11 +192,62 @@ export function projectProjection(state: AppState, projectId: string): Project |
 
 /** Returns current Project contexts in stable name/id order; historical records are excluded. */
 export function projectProjections(state: AppState, visibility?: Project["visibility"]) {
-  return state.areas
-    .filter((area) => visibility === undefined || area.visibility === visibility)
-    .map((area) => projectProjection(state, area.id))
-    .filter((project): project is Project => project !== undefined)
-    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+  const projects = new Map<string, Project>();
+  for (const area of state.areas) {
+    if (visibility === undefined || area.visibility === visibility) {
+      projects.set(area.id, { ...area, goals: [], actions: [], recurringActionTemplates: [], knowledge: [] });
+    }
+  }
+  if (!projects.size) return [];
+  const goalAreas = new Map(state.goals.map(goal => [goal.id, goal.areaId]));
+  for (const goal of state.goals) {
+    if (goal.areaId) projects.get(goal.areaId)?.goals.push(goal);
+  }
+  // An older record may point to a Project directly and also through a group.
+  function contexts(item: { areaId?: string; goalId?: string }) {
+    const indirect = item.goalId && goalAreas.get(item.goalId);
+    return new Set([item.areaId, indirect].filter((id): id is string => Boolean(id && projects.has(id))));
+  }
+  const actionAreas = new Map<string, Set<string>>();
+  for (const action of state.actions) {
+    const ids = contexts(action);
+    actionAreas.set(action.id, ids);
+    // Historical actions still carry Knowledge links.
+    if (isActiveAction(action)) for (const id of ids) projects.get(id)?.actions.push(action);
+  }
+  const recurringAreas = new Map<string, Set<string>>();
+  for (const template of state.recurringActionTemplates) {
+    const ids = contexts(template);
+    recurringAreas.set(template.id, ids);
+    for (const id of ids) projects.get(id)?.recurringActionTemplates.push(template);
+  }
+  const direct = new Map<string, Set<string>>();
+  const sources = new Map<string, string[]>();
+  for (const link of state.knowledgeLinks) {
+    const ids = contexts(link);
+    if (link.actionId) for (const id of actionAreas.get(link.actionId) ?? []) ids.add(id);
+    if (link.recurringTemplateId) for (const id of recurringAreas.get(link.recurringTemplateId) ?? []) ids.add(id);
+    for (const id of ids) {
+      if (!direct.has(id)) direct.set(id, new Set());
+      direct.get(id)!.add(link.knowledgeItemId);
+    }
+    if (link.meaning === "source" && link.targetKnowledgeItemId) {
+      if (!sources.has(link.knowledgeItemId)) sources.set(link.knowledgeItemId, []);
+      sources.get(link.knowledgeItemId)!.push(link.targetKnowledgeItemId);
+    }
+  }
+  const items = new Map(state.knowledge.map(item => [item.id, item]));
+  for (const [id, linked] of direct) {
+    const all = new Set(linked);
+    for (const key of linked) for (const source of sources.get(key) ?? []) all.add(source);
+    const project = projects.get(id)!;
+    for (const key of all) {
+      const item = items.get(key);
+      if (item) project.knowledge.push(item);
+    }
+    project.knowledge.sort(compareKnowledge);
+  }
+  return [...projects.values()].sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
 }
 
 export function projectKnowledgeIds(state: AppState, projectId: string) {
@@ -208,4 +266,20 @@ export function projectKnowledgeIds(state: AppState, projectId: string) {
     }
   }
   return knowledgeIds;
+}
+
+/** Keep only the fields used by the list, once per Project even across categories. */
+export function projectListRows(state: AppState, view: Project["visibility"], today: string) {
+  return projectProjections(state, view).map(project => ({
+    id: project.id,
+    name: project.name,
+    description: project.description,
+    categoryIds: project.categoryIds,
+    counts: {
+      goals: project.goals.filter(goal => goal.visibility === "active").length,
+      actions: project.actions.filter(action => !["completed", "cancelled", "skipped"].includes(action.status)).length,
+      knowledge: project.knowledge.filter(item => !item.archivedAt && !item.trashedAt).length
+    },
+    signal: view === "active" ? signalForDay(state, project.id, today) : undefined
+  }));
 }

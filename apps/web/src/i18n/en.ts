@@ -2262,6 +2262,7 @@ export const english = {
   "Ładowanie widoku": "Loading view",
   "Ładowanie Wiedzy": "Loading Knowledge",
   "Ładowanie Wiedzy Projektu…": "Loading project knowledge…",
+  "Ładowanie książek…": "Loading books…",
   "Ładowanie zapisu…": "Loading record…",
   "Łączy": "Links",
   "Ścieżka kontekstu": "Context path",

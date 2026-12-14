@@ -461,6 +461,14 @@ it("filtruje i grupuje Projekty z bezpośredniego paska desktopowego", async () 
   const filter = await screen.findByRole("combobox", { name: "Filtruj po kategorii" });
   expect(screen.queryByLabelText("Więcej opcji widoku")).not.toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })).toHaveLength(2);
+  expect(screen.getAllByRole("link", { name: /Otwórz projekt Projekt/ }).map(link => link.textContent))
+    .toEqual(["Projekt one", "Projekt two", "Projekt one"]);
+  for (const link of screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })) {
+    const row = link.closest("li")!;
+    expect(within(row).getByText("Bieżący krok")).toBeVisible();
+    expect([...row.querySelectorAll(".project-row-metrics strong")].map(count => count.textContent))
+      .toEqual(["2", "1", "2"]);
+  }
   await user.selectOptions(filter, "work");
   expect(screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })).toHaveLength(1);
   expect(screen.queryByRole("link", { name: "Otwórz projekt Projekt two" })).not.toBeInTheDocument();

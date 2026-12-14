@@ -1,8 +1,10 @@
+import { localDateForTimeZone } from "./activity";
+import { projectWorkload } from "../test/projectWorkload";
 import { demoState } from "../data/demo";
 import { executeDomainCommand } from "./commands";
 import { describe, expect, it } from "vitest";
 import { emptyState } from "../data/empty";
-import { projectKnowledgeIds, projectProjection, projectProjections, projectSignal } from "./projectModule";
+import { projectListRows, projectKnowledgeIds, projectProjection, projectProjections, projectSignal } from "./projectModule";
 import type { AppState, Goal, GoalAction } from "./types";
 
 const signalNow = new Date("2026-09-24T10:00:00.000Z");
@@ -228,5 +230,54 @@ describe("Project Module", () => {
     ];
 
     expect([...projectKnowledgeIds(state, "project")].sort()).toEqual(["book", "note"]);
+    expect(projectProjections(state)[0]?.knowledge.map(item => item.id)).toEqual(["book", "note"]);
   });
+});
+
+it.each([10, 100])("preserves project order, counts and signals for %i projects", size => {
+  const state = projectWorkload(size);
+  const expected = state.areas.map(area => projectProjection(state, area.id)!)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  expect(projectProjections(state)).toEqual(expected);
+  const rows = projectListRows(state, "active", localDateForTimeZone(signalNow, state.workspaceTimezone));
+  expect(rows.map(row => row.id)).toEqual(expected.map(project => project.id));
+  expect(rows[0]?.categoryIds).toEqual(["A", "B"]);
+  for (const [index, project] of expected.entries()) {
+    expect(rows[index]?.counts).toEqual({ goals: 1, actions: 10, knowledge: 10 });
+    expect(rows[index]?.signal).toEqual(projectSignal(state, project.id, signalNow));
+    expect(rows[index]?.signal?.actionId).toBe("a" + project.id.slice(1) + "-0");
+  }
+});
+
+it("updates project rows after changes to priority, status, local date and visibility", () => {
+  const state = projectWorkload(1);
+  const now = new Date("2026-12-01T23:30:00Z");
+  const row = () => projectListRows(state, "active", localDateForTimeZone(now, state.workspaceTimezone))[0];
+  state.actions[0]!.isNext = false;
+  expect(row()?.signal?.actionId).toBe("a0-0");
+  state.actions[1]!.priority = "high";
+  expect(row()?.signal?.actionId).toBe("a0-1");
+  state.actions[1]!.status = "completed";
+  state.actions[0]!.scheduledFor = "2026-12-01";
+  expect(row()?.signal?.kind).toBe("overdue");
+  state.workspaceTimezone = "UTC";
+  expect(row()?.signal?.kind).toBe("today");
+  expect(projectListRows(state, "active", "2026-12-02")[0]?.signal?.kind).toBe("overdue");
+  state.knowledge[0]!.archivedAt = now.toISOString();
+  expect(row()?.counts).toEqual({ goals: 1, actions: 9, knowledge: 9 });
+  state.areas[0]!.visibility = "archived";
+  expect(row()).toBeUndefined();
+  expect(projectListRows(state, "archived", "2026-12-01")[0]?.signal).toBeUndefined();
+});
+
+it("keeps historical links and both contexts of legacy records without duplicating actions", () => {
+  const state = projectWorkload(2);
+  state.areas[1]!.visibility = "archived";
+  state.actions[2]!.areaId = "p1";
+  state.actions[2]!.archivedAt = "2026-12-03";
+  state.recurringActionTemplates[0]!.areaId = "p1";
+  for (const view of ["active", "archived"] as const) {
+    const expected = state.areas.filter(area => area.visibility === view).map(area => projectProjection(state, area.id));
+    expect(projectProjections(state, view)).toEqual(expected);
+  }
 });

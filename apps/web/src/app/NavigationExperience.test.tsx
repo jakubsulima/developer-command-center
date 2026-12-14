@@ -1,3 +1,4 @@
+import * as localPages from "../data/localWorkspaceRepository";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -589,4 +590,69 @@ it("nie proponuje kroku dla niejednoznacznego wpisu",async () => {
   renderApp("/");
   expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toBeVisible();
   expect(screen.queryByText(/Przypomnij kontekst/)).toBeNull();
+});
+
+it.each(["standard", "study", "reading"] as const)("reads the shelf without book candidates in %s", async preset => {
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.areas[0]!.preset = preset;
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const read = vi.spyOn(localPages, "pageLocalKnowledge");
+  try {
+    renderApp("/projects/nav-project?view=knowledge");
+    expect(await screen.findByText("Wiedza Nawigacji")).toBeVisible();
+    expect(read.mock.calls.filter(([, query]) => query.resourceFormat === "book")).toHaveLength(0);
+  } finally { read.mockRestore(); }
+});
+
+function renderReading(count: number) {
+  const state = structuredClone(emptyState);
+  state.areas = [{ id: "shelf", name: "Lektury", preset: "reading", visibility: "active", createdAt: "", updatedAt: "" }];
+  for (let i = 0; i < count; i++) {
+    const id = "book-" + i;
+    const createdAt = new Date(Date.UTC(2026, 9, 1) - i * 86400000).toISOString();
+    state.knowledge.push({ id, type: "resource", resourceFormat: "book", title: "Lektura " + i, detail: "", createdAt });
+    if (i < 50) state.knowledgeLinks.push({ id: "link-" + i, areaId: "shelf", knowledgeItemId: id, meaning: "material", createdAt });
+  }
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  renderApp("/projects/shelf");
+}
+
+it("distinguishes loading, failure and empty results when opening the picker", async () => {
+  renderReading(0);
+  const open = await screen.findByText("Połącz książkę");
+  const read = vi.spyOn(localPages, "pageLocalKnowledge").mockImplementationOnce(() => { throw Error("offline"); });
+  try {
+    fireEvent.click(open);
+    expect(screen.getByText("Ładowanie książek…")).toBeVisible();
+    expect(await screen.findByText(/Nie udało się wczytać książek/)).toBeVisible();
+    expect(screen.queryByText("Brak dostępnych książek")).toBeNull();
+    fireEvent.click(screen.getByText("Spróbuj ponownie"));
+    expect(await screen.findByText("Brak dostępnych książek")).toBeVisible();
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally { read.mockRestore(); }
+});
+
+it("retries the next page after 50 linked books and links the last book once", async () => {
+  renderReading(51);
+  const user = userEvent.setup();
+  await user.click(await screen.findByText("Połącz książkę"));
+  const next = await screen.findByText("Załaduj starsze");
+  expect(screen.queryByText("Brak dostępnych książek")).toBeNull();
+  expect(screen.queryByText("Lektura 50")).toBeNull();
+  const read = vi.spyOn(localPages, "pageLocalKnowledge").mockImplementationOnce(() => { throw Error("offline"); });
+  try {
+    await user.click(next);
+    await user.click(await screen.findByText("Spróbuj ponownie"));
+    expect(await screen.findByText("Lektura 50")).toBeVisible();
+    expect(read.mock.calls[1]?.[1].cursor).toEqual(expect.objectContaining({ id: "book-49" }));
+    await user.dblClick(screen.getByRole("button", { name: "Połącz" }));
+    await screen.findByRole("link", { name: "Otwórz Wiedzę: Lektura 50" });
+    await user.click(screen.getByText("Połącz książkę"));
+    const more = screen.queryByText("Załaduj starsze");
+    if (more) await user.click(more);
+    expect(await screen.findByText("Brak dostępnych książek")).toBeVisible();
+    const saved: AppState = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;
+    expect(saved.knowledgeLinks.filter(link => link.knowledgeItemId === "book-50")).toHaveLength(1);
+  } finally { read.mockRestore(); }
 });
