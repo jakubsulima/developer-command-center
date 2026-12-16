@@ -59,7 +59,7 @@ export interface WeeklyReviewSaveMetadata {
 
 export type NewInboxTriageIntent =
   | { kind: "goal"; title: string; outcome: string; firstActionTitle?: string; areaId?: string; targetDate?: string; goalKind?: GoalKind; groupType?: ActionGroupType; templateId?: string; criteria?: string[] }
-  | { kind: "action"; title: string; detail?: string; goalId?: string; areaId?: string; pinnedToToday?: boolean; targetDate?: string }
+  | { kind: "action"; complete?: boolean; title: string; detail?: string; goalId?: string; areaId?: string; pinnedToToday?: boolean; targetDate?: string }
   | { kind: "knowledge"; knowledgeKind: KnowledgeKind; title: string; detail: string; goalId?: string; projectId?: string; sourceUrl?: string; resourceFormat?: "book"; resourceAuthor?: string; readingStatus?: ReadingStatus; sourceBookId?: string };
 
 export interface AppStore {
@@ -118,7 +118,8 @@ export interface AppStore {
   undoCapture: (id: string) => Promise<void>;
   resolveInbox: (id: string) => Promise<void>;
   triageInbox: (id: string, target: KnowledgeKind, title: string, detail: string, projectId?: string) => void;
-  setInboxStatus: (id: string, status: InboxStatus, snoozedUntil?: string) => Promise<void>;
+  mergeInboxAction: (id:string, actionId:string, version:number, detail:string) => Promise<void>;
+  setInboxStatus: (id: string, status: InboxStatus, snoozedUntil?: string, linkedActionId?: string) => Promise<void>;
   releaseDueInbox: (now?: Date) => Promise<void>;
   createKnowledge: (input: CreateKnowledgeInput) => Promise<string>;
   recordActionResult: (actionId: string, result: ActionResultInput) => Promise<string>;

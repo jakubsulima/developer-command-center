@@ -270,10 +270,8 @@ it("honoruje adres sekcji i zachowuje filtry w jednym widoku Projektu", async ()
 it("menu Projektu otwiera właściwy formularz, zapisuje opis i przywraca fokus", async () => {
   const user = userEvent.setup();
   renderWorkspace("/projects/one");
-  const trigger = await screen.findByRole("button", { name: "Dodaj w Projekcie Projekt one" });
+  const trigger = await screen.findByRole("button", { name: "Dodaj Działanie do Projektu" });
   await user.click(trigger);
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("menuitem", { name: "Działanie" }));
   const dialog = await screen.findByRole("dialog", { name: "Nowe Działanie" });
   await user.type(within(dialog).getByLabelText("Co chcesz zrobić?"), "Nowy krok Projektu");
   await user.type(within(dialog).getByLabelText("Opis"), "Opis bez rozwijania");
@@ -398,7 +396,7 @@ it("przetwarza wpis w bocznym panelu, zachowuje oryginał i tworzy rzeczywiste D
   expect(await within(processing).findByRole("status")).toHaveTextContent("Zapisano.");
   expect(screen.getByRole("link", { name: "Druga myśl do przetworzenia" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("tab", { name: "Przetworzone" }));
+  await user.click(screen.getByRole("tab", { name: "Historia" }));
   expect(await screen.findByRole("link", { name: "Pierwsza myśl do przetworzenia" })).toBeInTheDocument();
   await user.click(within(screen.getByRole("navigation", { name: "Główna nawigacja" })).getByRole("link", { name: "Działania" }));
   const action = await screen.findByRole("link", { name: "Nowy krok ze Skrzynki" });

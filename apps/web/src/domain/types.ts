@@ -4,7 +4,7 @@ export type CommitmentStatus = "active" | "paused" | "released" | "fulfilled";
 export type WorkItemStatus = "open" | "in_progress" | "blocked" | "completed" | "cancelled";
 export type FocusEndReason = "paused" | "work_item_completed" | "stopped" | "interrupted";
 export type InboxKind = "text" | "link" | "file" | "voice";
-export type InboxStatus = "unprocessed" | "snoozed" | "resolved" | "discarded";
+export type InboxStatus = "unprocessed" | "snoozed" | "resolved" | "discarded" | "someday";
 export type KnowledgeKind = "note" | "resource" | "decision" | "artifact" | "investigation";
 export type KnowledgeRelationMeaning = "material" | "result" | "decision" | "reference" | "source";
 export type ProjectPreset = "standard" | "reading" | "study";
@@ -310,6 +310,7 @@ export interface FocusSessionRecord {
 }
 
 export interface InboxItem {
+  reviewedAt?: string;
   id: string;
   kind: InboxKind;
   content: string;

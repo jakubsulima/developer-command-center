@@ -124,7 +124,7 @@ it("pokazuje zastępniki do pierwszego wyniku, a przy odświeżaniu zachowuje pi
   refresh();
   const first = row("a");
   expect(first).toBeInTheDocument();
-  expect(first.parentElement?.firstElementChild).toBe(first);
+  expect(first.parentElement?.querySelector("[data-inbox-id]")).toBe(first);
   expect(screen.queryByRole("status", { name: "Ładowanie Skrzynki" })).not.toBeInTheDocument();
 
   mocks.page.mockReturnValue({ data: { items }, isPending: false, isFetching: true });
@@ -132,7 +132,7 @@ it("pokazuje zastępniki do pierwszego wyniku, a przy odświeżaniu zachowuje pi
   expect(screen.getByText("Odświeżanie Skrzynki…")).toBeInTheDocument();
   expect(screen.queryByRole("status", { name: "Ładowanie Skrzynki" })).not.toBeInTheDocument();
   expect(row("a")).toBe(first);
-  expect(first.parentElement?.firstElementChild).toBe(first);
+  expect(first.parentElement?.querySelector("[data-inbox-id]")).toBe(first);
 });
 
 it("pokazuje wpisy z pamięci podczas pierwszego pobierania strony", () => {
@@ -263,12 +263,12 @@ it("bezpiecznie zmienia widoki, pokazuje historię i przywraca jej wpis", async 
   start();
   const content = await openNote(user);
   await user.clear(content); await user.type(content, "Szkic przed filtrowaniem");
-  await user.click(screen.getByRole("tab", { name: "Przetworzone" }));
+  await user.click(screen.getByRole("tab", { name: "Historia" }));
   await user.click(screen.getByRole("link", { name: "Historyczny wpis" }));
-  expect(within(panel()).getByText("Status: Przetworzone")).toBeInTheDocument();
+  expect(within(panel()).getByText("Status: Historia")).toBeInTheDocument();
   expect(within(panel()).queryByRole("button", { name: "Zapisz notatkę" })).not.toBeInTheDocument();
   await user.click(within(row("old")).getByRole("button", { name: "Przywróć teraz" }));
-  await user.click(screen.getByRole("tab", { name: "Nowe" }));
+  await user.click(screen.getByRole("tab", { name: "Do uporządkowania" }));
   expect(screen.getByRole("link", { name: "Historyczny wpis" })).toBeInTheDocument();
   await user.click(screen.getByRole("link", { name: "Pierwsza myśl" }));
   expect(await within(panel()).findByLabelText("Treść notatki")).toHaveValue("Szkic przed filtrowaniem");
@@ -282,7 +282,7 @@ it("pozwala odrzucić wpis klawiaturą z menu w widoku mobilnym", async () => {
   trigger.focus();
   await user.keyboard("{ArrowDown}");
   const menu = screen.getByRole("menu", { name: "Więcej opcji wpisu" });
-  expect(within(menu).getByRole("menuitem", { name: "Odłóż do jutra" })).toHaveFocus();
+  expect(within(menu).getByRole("menuitem", { name: "Oznacz jako wykonane" })).toHaveFocus();
   await user.keyboard("{Escape}");
   expect(menu).not.toBeInTheDocument();
   expect(trigger).toHaveFocus();
@@ -290,7 +290,8 @@ it("pozwala odrzucić wpis klawiaturą z menu w widoku mobilnym", async () => {
   await user.keyboard("{ArrowUp}{Enter}");
   expect(mocks.status).toHaveBeenCalledWith("a", "discarded");
   expect(row("a")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("tab", { name: "Odrzucone" }));
+  await user.click(screen.getByRole("tab", { name: "Historia" }));
+  await user.click(screen.getByRole("button", { name: "Odrzucone" }));
   expect(within(row("a")).getByRole("link", { name: "Pierwsza myśl" })).toBeVisible();
 });
 
@@ -307,7 +308,7 @@ it("ponawia odłożenie wpisu bez zamykania szkicu innego wpisu", async () => {
   await user.clear(content); await user.type(content, "Opracowanie drugiego wpisu");
   await user.click(within(row("a")).getByRole("button", { name: "Spróbuj ponownie" }));
   expect(within(panel()).getByRole("button", { name: "Zapisz notatkę" })).toBeDisabled();
-  expect(screen.getByRole("tab", { name: "Przetworzone" })).toBeDisabled();
+  expect(screen.getByRole("tab", { name: "Historia" })).toBeDisabled();
   await act(async () => finishStatus());
   expect(within(panel()).getByLabelText("Treść notatki")).toHaveValue("Opracowanie drugiego wpisu");
   expect(screen.getByTestId("address")).toHaveTextContent("item=b");
@@ -348,7 +349,7 @@ it("na telefonie otwiera dialog porządkowania z linkiem do wpisu w adresie", as
   await user.click(within(row("a")).getByRole("link"));
   expect(screen.getByRole("dialog", { name: "Co chcesz z tym zrobić?" })).toBeInTheDocument();
   expect(screen.queryByRole("complementary", { name: "Przetwarzanie wpisu" })).not.toBeInTheDocument();
-  expect(screen.getByTestId("address")).toHaveTextContent("/knowledge?section=inbox&other=keep&status=unprocessed&item=a&organize=true");
+  expect(screen.getByTestId("address")).toHaveTextContent("/inbox?other=keep&status=unprocessed&item=a&organize=true");
 });
 
 it("otwiera wskazany wpis z adresu bez resetowania wybranej intencji", async () => {
@@ -359,4 +360,30 @@ it("otwiera wskazany wpis z adresu bez resetowania wybranej intencji", async () 
   await user.clear(content); await user.type(content, "Kontynuowana treść");
   await user.click(within(row("a")).getByRole("link"));
   expect(within(panel()).getByLabelText("Treść notatki")).toHaveValue("Kontynuowana treść");
+});
+
+it("zachowuje poprawki podglądu i zapisuje tylko wskazany pomysł", async () => {
+  const user = userEvent.setup();
+  start();
+  const open = () => user.click(screen.getByRole("button",{name:"Uporządkuj z AI"}));
+  await open();
+  await user.click(screen.getByRole("button",{name:"Analizuj nowe (2)"}));
+  await user.selectOptions((await screen.findAllByLabelText("Proponowana akcja"))[0],"someday");
+  await user.click(screen.getByRole("button",{name:"Zamknij okno"}));
+  await open();
+  expect(screen.queryByText("Analizuj nowe (2)")).not.toBeInTheDocument();
+  expect(screen.getAllByLabelText("Proponowana akcja")[0]).toHaveValue("someday");
+  expect(mocks.status).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("checkbox",{name:"Pierwsza myśl"}));
+  await user.click(screen.getByRole("button",{name:"Zatwierdź wybrane (1)"}));
+  expect(mocks.status).toHaveBeenCalledExactlyOnceWith("a","someday");
+  await user.click(screen.getByRole("tab",{name:"Kiedyś / Może"}));
+  expect(screen.getByRole("link",{name:"Pierwsza myśl"})).toBeInTheDocument();
+});
+
+it("odhacza samodzielne Działanie bez pytania o Projekt", async () => {
+  const user = userEvent.setup();
+  start();
+  await user.click(await screen.findByRole("button",{name:"Oznacz jako wykonane"}));
+  expect(mocks.triage).toHaveBeenCalledExactlyOnceWith("a",{kind:"action",complete:true,title:"Pierwsza myśl",detail:"Pierwsza myśl"});
 });

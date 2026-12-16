@@ -101,3 +101,21 @@ it("keeps both the existing Capture and text brought from another creation type"
   const preserved = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((item): item is string => Boolean(item?.startsWith(`${key}:recovery:`))).map((item) => JSON.parse(localStorage.getItem(item)!).value.content);
   expect(preserved).toContain("Pierwsza myśl");
 });
+
+it("keeps Enter ready for the next thought and retries a split list with stable keys", async () => {
+  const user = userEvent.setup(), submit = vi.fn().mockResolvedValue(undefined), close = vi.fn();
+  render(<CaptureComposer id="capture" draftKey="quick-capture" onSubmit={submit} onSuccess={close}/>);
+  const input = screen.getByRole("textbox");
+  await user.type(input,"Myśl{Enter}");
+  await waitFor(() => expect(input).toHaveValue(""));
+  expect(close).not.toHaveBeenCalled();
+  await user.click(input);
+  await user.paste("- Jeden\n- https://example.com");
+  submit.mockResolvedValueOnce(undefined).mockRejectedValueOnce(Error("offline"));
+  await user.click(screen.getByRole("button",{name:"Zapisz osobno (2)"}));
+  await screen.findByRole("alert");
+  await user.click(screen.getByRole("button",{name:"Ponów zapis"}));
+  expect(submit.mock.calls.slice(3)).toEqual(submit.mock.calls.slice(1,3));
+  expect(submit.mock.calls[2].slice(0,2)).toEqual(["https://example.com","link"]);
+  expect(submit.mock.calls[1][2]).not.toBe(submit.mock.calls[2][2]);
+});

@@ -33,7 +33,7 @@ export function QuickCapture({ onClose, closeGuard, onSavingChange }: { onClose?
   const [receipt, setReceipt] = useState<InboxItem>();
   const receiptRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (receipt) receiptRef.current?.focus(); }, [receipt]);
-  const address = (item: InboxItem) => `/knowledge?section=inbox&status=${item.status}&item=${item.id}`;
+  const address = (item: InboxItem) => `/inbox?status=${item.status}&item=${item.id}`;
   return <>
     {previousOpen ? <Suspense fallback={<p role="status">{t("Otwieranie szkicu…")}</p>}><PreviousQuickAdd open onClose={() => setPreviousOpen(false)} /></Suspense> : null}
     {hasPreviousDraft && !receipt ? <p>{t("Masz wcześniejszy szkic.")}{" "}<Button variant="ghost" onClick={() => { if (closeGuard?.current && !closeGuard.current()) return; if (onClose) { onClose(); requestAppQuickAdd(); } else setPreviousOpen(true); }}>{t("Otwórz poprzedni formularz")}</Button></p> : null}

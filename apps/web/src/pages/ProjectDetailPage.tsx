@@ -300,6 +300,7 @@ export function ProjectDetailPage() {
   const addAction: AppShellAddAction = {
     label: t("Dodaj"),
     ariaLabel: t("Dodaj w Projekcie {0}", project.name),
+    quickAdd: {mode:"action",areaId:project.id,pinnedToToday:false,draftKey:`project-${project.id}-actions`},
     menu: [
       ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: bookRequest }] : []),
       { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },

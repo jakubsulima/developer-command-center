@@ -9,7 +9,7 @@ describe("routeForEntity", () => {
     expect(routeForEntity({ type: "action", id: "standalone" })).toBe("/actions/standalone");
   });
 
-  it.each(["unprocessed", "snoozed", "resolved", "discarded"] as const)("includes the %s Inbox view", (status) => {
-    expect(routeForEntity({ type: "inbox", id: "i1", status })).toBe(`/knowledge?section=inbox&status=${status}&item=i1`);
+  it.each(["unprocessed", "snoozed", "someday", "resolved", "discarded"] as const)("includes the %s Inbox view", (status) => {
+    expect(routeForEntity({ type: "inbox", id: "i1", status })).toBe(`/inbox?status=${status}&item=i1`);
   });
 });

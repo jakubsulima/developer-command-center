@@ -58,10 +58,8 @@ czasowej. Wystąpienie można zmienić lub ukończyć bez zmiany serii.
 Krótka notatka, decyzja, rezultat, dowód albo blocker na osi czasu grupy Działań.
 
 **Knowledge / Wiedza**:
-Jeden obszar z dwiema widocznymi częściami: Skrzynką surowych przechwyceń oraz
-Biblioteką Notatek, Materiałów, Decyzji, Rezultatów i Poszukiwań. Link albo treść
-dodane z globalnego „Dodaj” trafiają najpierw do Skrzynki, gdzie można je
-przetworzyć. Element Wiedzy może mieć wiele relacji z grupami Działań, Działaniami,
+Obszar obejmujący Bibliotekę Notatek, Materiałów, Decyzji, Rezultatów i Poszukiwań.
+Element Wiedzy może mieć wiele relacji z grupami Działań, Działaniami,
 seriami i innymi elementami Wiedzy; Materiał może na przykład potwierdzać Decyzję.
 Książka jest Materiałem z formatem, opcjonalnym autorem i wspólnym statusem
 czytania. Pozostaje jednym elementem Wiedzy w całym Workspace'ie, także gdy
@@ -102,10 +100,40 @@ pozostaje niezależna od Projektu, grupy i notatki źródłowej.
 Projekcja Działań zaplanowanych, zaległych i świadomie przypiętych. Nie jest
 planem, sesją pracy, timerem ani osobnym stanem domenowym.
 
-**Inbox Item**:
-Techniczna, zachowana koperta surowego przechwycenia widoczna jako Skrzynka
-wewnątrz Wiedzy. Nie jest osobnym modułem nawigacji. Triage zaczyna się od
-intencji: utwórz grupę, dodaj Działanie, zapisz w Bibliotece, odłóż albo odrzuć.
+**Inbox / Skrzynka**:
+Osobny moduł głównej nawigacji z zakładkami „Do uporządkowania”, „Odłożone”,
+„Kiedyś / Może” i „Historia”.
+
+W zakładce „Do uporządkowania” wpisy są pogrupowane według daty dodania
+pod nagłówkami „Dzisiaj”, „Wczoraj” i „Wcześniej”, od najnowszych.
+Jeden przycisk otwiera filtry rodzaju treści, źródła i stanu analizy AI.
+
+Na telefonie przesunięcie wpisu w prawo odsłania „Oznacz jako wykonane”
+i „Przyporządkuj”, a w lewo „Odłóż”, „Przenieś do Kiedyś / Może” i „Usuń”.
+Samo przesunięcie nie zmienia wpisu. Dotknięcie wpisu otwiera szczegóły.
+Wszystkie akcje są dostępne również bez gestów.
+
+**Inbox Item / Wpis w Skrzynce**:
+Zapis zadania, pomysłu, tekstu lub linku, który zachowuje oryginalną treść
+również po uporządkowaniu.
+
+**Historia Skrzynki**:
+Zbiór uporządkowanych wpisów wraz z ich oryginalną treścią i odnośnikami
+do powiązanych obiektów. Użytkownik może przywrócić wpis do zakładki
+„Do uporządkowania”, aby poprawić wcześniejsze przypisanie. Domyślnie zachowuje powiązane
+Działanie i jego historię. Może też świadomie odłączyć Działanie bez usuwania
+go i ponownie wykorzystać oryginalny wpis.
+
+**Podgląd linku**:
+Tytuł, opis, miniatura i nazwa źródła dostępne dla linku zapisanego w Skrzynce.
+
+Po synchronizacji wpisu aplikacja automatycznie pobiera dostępne metadane
+w tle bez użycia AI. Oryginalny adres i komentarz użytkownika pozostają
+dostępne również wtedy, gdy nie uda się pobrać podglądu.
+
+**Someday / Maybe / Kiedyś / Może**:
+Wspólne miejsce na pomysły, potencjalne Projekty i zadania, których realizacji
+użytkownik jeszcze się nie podjął.
 
 **Archive** i **Trash**:
 Odwracalne stany widoczności niezależne od osiągnięcia, ukończenia lub
@@ -117,6 +145,15 @@ pozostają w eksporcie i widokach tylko do odczytu, ale nowe przepływy ich nie
 tworzą i aktywny UI ich nie używa.
 
 **Tworzenie i szkic lokalny**:
+Globalne „Dodaj” domyślnie zapisuje nowy wpis w Skrzynce. W Projekcie lub
+grupie domyślnie tworzy Działanie przypisane do tego Projektu lub tej grupy.
+Użytkownik może zmienić typ przed zapisem.
+
+W trybie szybkiego dodawania do Skrzynki Enter zapisuje wpis i pozostawia
+puste pole na kolejny, a Escape zamyka okno. Po wklejeniu listy użytkownik
+wybiera między osobnym wpisem dla każdego punktu a zachowaniem całości
+w jednym wpisie. Rozpoznawanie listy nie wymaga AI.
+
 Ten sam typ ma wspólne pola i reguły na telefonie i desktopie. Równoważne
 wejścia w jednej grupie kontynuują ten sam szkic Działania, także przy
 przejściu z inline do panelu. Szkic ma pierwszeństwo przed kontekstem wejścia
@@ -130,6 +167,17 @@ wymaga jedynie sprzątania. Częściowy sukces Rutyny ponawia przygotowanie
 wystąpień, bez tworzenia nowej serii. Szybki zapis nadal przechwytuje jedno
 pole tekstu albo link do Skrzynki bez obowiązkowej klasyfikacji. Triage,
 postęp i łączenie istniejącej Wiedzy zachowują własne operacje domenowe.
+
+**Szybki zapis na iOS**:
+Skrót „Dodaj do Inboxa” zapisuje w Skrzynce tekst wpisany lub podyktowany
+oraz link lub zaznaczony tekst udostępniony z innej aplikacji, bez otwierania
+Command. W menu udostępniania „Dodaj do Inboxa” zapisuje treść od razu,
+a drugi skrót „Dodaj z komentarzem” pozwala dopisać komentarz do linku
+przed zapisem. Oba skróty działają bez uruchamiania analizy AI.
+
+Bez połączenia wpis czeka na iPhonie na wysłanie. Przy kolejnym uruchomieniu
+skrót ponawia wysyłkę bez tworzenia duplikatów. Wpis znika z kolejki dopiero
+po potwierdzeniu zapisu w Skrzynce.
 
 ## Historical language — schema compatibility only
 
@@ -254,6 +302,10 @@ _Avoid_: Report, Dashboard, Review Card, Plan
 Niezmienny zapis udanej komendy zmieniającej stan domeny, używany do audytu i
 timeline'u, ale nie do odtwarzania stanu systemu.
 _Avoid_: Event-sourcing Event, Analytics Event, Diagnostic Log
+
+**Porządkowanie Skrzynki z AI**:
+Analiza całej Skrzynki lub pojedynczego wpisu na żądanie użytkownika, której
+wynikiem jest zapisany podgląd proponowanej struktury.
 
 **AI Proposal**:
 Wygasająca propozycja jednej atomowej komendy lub spójnego batcha, którą AI
@@ -425,6 +477,17 @@ _Avoid_: Learning Goal, Topic, Progress Bar
 - **Inbox Item** zachowuje oryginalną treść, źródło, czas, załączniki i
   transkrypcję również po triage.
 - **Inbox Item** ma stan `unprocessed`, `snoozed`, `resolved` albo `discarded`.
+- Licznik **Skrzynki** obejmuje wyłącznie wpisy z zakładki „Do uporządkowania”.
+- Przeniesienie wpisu do **Kiedyś / Może** kończy jego porządkowanie w Skrzynce
+  bez dodawania go do aktywnych Działań. Odłożony wpis pozostaje w Skrzynce
+  i wraca do rozpatrzenia w wybranym terminie.
+- Podczas przeglądu tygodnia aplikacja bez użycia AI proponuje powrót do
+  kilku najdawniej przeglądanych wpisów z **Kiedyś / Może**.
+- W ramach tej samej analizy Skrzynki AI może wskazać powiązania nowych
+  wpisów z pomysłami z **Kiedyś / Może** bez dodatkowego zapytania do modelu.
+- Odhaczenie wpisu w **Skrzynce** tworzy jedno ukończone **Działanie** bez
+  przypisania do Projektu ani grupy i oznacza źródłowy **Inbox Item** jako
+  `resolved`. Działanie trafia do historii i statystyk wykonanej pracy.
 - Triage może utworzyć lub powiązać wiele obiektów, ale nie zmienia typu
   **Inbox Itemu**.
 - `resolved` zachowuje pochodzenie i możliwość korekty, a `discarded` nie oznacza
@@ -471,10 +534,29 @@ _Avoid_: Learning Goal, Topic, Progress Bar
 - W MVP każda propozycja zapisująca dane wymaga akceptacji **Usera**, niezależnie
   od ryzyka.
 - Niezależne zmiany wymagają osobnych **AI Proposals**.
+- Podczas **Porządkowania Skrzynki z AI** użytkownik może ręcznie zmieniać
+  nazwy, typy, przypisania i grupowanie, a następnie zatwierdzić wszystkie
+  lub wybrane propozycje. Sama analiza nie zmienia wpisów.
+- Podgląd zachowuje ręczne poprawki. Ani edycja, ani ponowne otwarcie
+  podglądu nie powodują kolejnego zapytania do AI.
+- Kolejna analiza na żądanie obejmuje domyślnie tylko nowe wpisy. Wcześniejsze
+  propozycje wraz z ręcznymi poprawkami służą jako kontekst i pozostają bez
+  zmian. Nowe Działanie może wskazywać grupę, której użytkownik jeszcze nie
+  zatwierdził. Ponowna analiza całej Skrzynki wymaga osobnego wyboru.
+- Wybór **Działania** do zatwierdzenia zaznacza także potrzebną nową grupę,
+  ale nie pozostałe Działania w tej grupie. Przed zatwierdzeniem użytkownik
+  może zmienić przypisanie albo pozostawić Działanie samodzielne.
+- AI rozpatruje wpisy łącznie, uwzględniając tylko powiązane Projekty, grupy,
+  Działania i treści Biblioteki z tego samego **Workspace'u**. Może proponować
+  nowy Projekt lub grupę dla kilku wpisów, połączenie duplikatów i wykorzystanie
+  istniejących Materiałów.
+- Przy podejrzeniu duplikatu użytkownik widzi obie treści obok siebie.
+  W ramach tej samej analizy AI rekomenduje sposób połączenia i proponuje
+  uzupełniony opis. Użytkownik może scalić wpis z istniejącym Działaniem,
+  odrzucić wpis albo utworzyć osobne Działanie. Po scaleniu oryginalny
+  **Inbox Item** pozostaje źródłem Działania.
 - AI działa domyślnie po jawnej akcji **Usera** i nie skanuje okresowo całego
   **Workspace'u**.
-- Automatyczna klasyfikacja nowego **Inbox Itemu** jest jedynym wyjątkiem w MVP i
-  wymaga włączenia w ustawieniach **Workspace'u**.
 - Przygotowanie **Review** rozpoczyna się dopiero po jego otwarciu przez
   **Usera**.
 - Każde wywołanie AI zapisuje manifest celu i identyfikatorów użytego kontekstu.
@@ -674,8 +756,7 @@ _Avoid_: Learning Goal, Topic, Progress Bar
   Proposal** opisuje zatwierdzaną intencję, a osobna **AI Execution** rewaliduje
   i zapisuje faktyczny wynik wykonania.
 - AI mogło stale analizować cały Workspace — rozstrzygnięcie: działa na żądanie,
-  z jawnym manifestem kontekstu; jedyną automatyzacją MVP jest opcjonalna
-  klasyfikacja Inbox Itemu.
+  z jawnym manifestem kontekstu, również przy porządkowaniu Skrzynki.
 - „Plan” oznaczał zarówno projekt, listę dzienną, jak i zobowiązanie —
   rozstrzygnięcie: nie ma generycznego Planu w MVP; **Commitment** dopuszcza
   ukształtowany rezultat do aktywnego WIP, a Today i Week są jego projekcjami.

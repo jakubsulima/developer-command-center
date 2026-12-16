@@ -55,7 +55,7 @@ describe("regresje nowego modelu grup działań", () => {
   });
 
   it.each([
-    ["/", "Start"], ["/routines", "Rutyny"], ["/goals", "Grupy działań"], ["/inbox", "Wiedza"], ["/knowledge", "Wiedza"],
+    ["/", "Start"], ["/routines", "Rutyny"], ["/goals", "Grupy działań"], ["/inbox", "Skrzynka"], ["/knowledge", "Wiedza"],
     ["/focus", "Start"], ["/projects", "Projekty"], ["/projects/fintrack-api", "FinTrack API"],
     ["/learning", "Grupy działań"], ["/actions?view=unknown", "Działania"], ["/review", "Podsumowanie tygodnia"], ["/nieznana-trasa", "Nie znaleziono strony"]
   ])("renderuje lub przekierowuje trasę %s", async (path, heading) => {
@@ -106,7 +106,7 @@ describe("regresje nowego modelu grup działań", () => {
     ["/projects", "Projekty", "Dodaj nowy Projekt", "Nowy Projekt"],
     ["/routines", "Rutyny", "Dodaj nową Rutynę", "Nowa Rutyna"],
     ["/knowledge", "Wiedza", "Dodaj nowy element Wiedzy", "Dodaj notatkę"],
-    ["/knowledge?section=inbox", "Wiedza", "Dodaj do Skrzynki", "Szybki zapis"],
+    ["/knowledge?section=inbox", "Skrzynka", "Dodaj do Skrzynki", "Szybki zapis"],
     ["/goals/fintrack-api", "FinTrack API", "Dodaj Działanie do grupy FinTrack API", "Nowe Działanie"],
     ["/projects/fintrack-api", "FinTrack API", "Dodaj w Projekcie FinTrack API", "Nowe Działanie"],
     ["/projects/fintrack-api?view=actions", "FinTrack API", "Dodaj w Projekcie FinTrack API", "Nowe Działanie"],
@@ -135,7 +135,7 @@ describe("regresje nowego modelu grup działań", () => {
     await screen.findByRole("heading", { name: "Start" });
     const navigation = screen.getByRole("navigation", { name: "Główna nawigacja" });
     for (const label of ["Start", "Projekty", "Rutyny", "Grupy działań", "Wiedza", "Podsumowanie"]) expect(within(navigation).getByRole("link", { name: new RegExp(label) })).toBeInTheDocument();
-    expect(within(navigation).queryByRole("link", { name: /Inbox/ })).not.toBeInTheDocument();
+    expect(within(navigation).getByRole("link", { name: /^Skrzynka/ })).toHaveAttribute("href", "/inbox");
     expect(within(navigation).queryByRole("link", { name: /nauka|fokus/i })).not.toBeInTheDocument();
   });
 
@@ -152,7 +152,7 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(within(mobileNavigation).getByRole("button", { name: "Otwórz menu Więcej" }));
     const more = screen.getByRole("dialog", { name: "Więcej" });
     for (const label of ["Grupy działań", "Przegląd AI", "Rutyny", "Podsumowanie", "Ustawienia"]) expect(within(more).getByRole("link", { name: new RegExp(label) })).toBeInTheDocument();
-    expect(within(more).queryByRole("link", { name: /^Skrzynka/ })).not.toBeInTheDocument();
+    expect(within(more).getByRole("link", { name: /^Skrzynka/ })).toHaveAttribute("href", "/inbox");
     await user.click(within(more).getByRole("button", { name: /Wyszukaj/ }));
     expect(screen.getByRole("dialog", { name: "Wyszukiwanie globalne" })).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog", { name: "Wyszukiwanie globalne" })).getByRole("button", { name: "Zamknij okno" }));
@@ -161,28 +161,20 @@ describe("regresje nowego modelu grup działań", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("podświetla Wiedzę, gdy Skrzynka jest otwarta z mobilnej nawigacji", async () => {
+  it("przenosi dawny adres Skrzynki do osobnej sekcji w menu mobilnym", async () => {
     const user = userEvent.setup();
     renderApp("/knowledge?section=inbox");
-    await screen.findByRole("tab", { name: /^Skrzynka/, selected: true });
-    const trigger = screen.getByRole("button", { name: "Otwórz menu Więcej" });
-    const nav = screen.getByRole("navigation", { name: "Nawigacja mobilna" });
-    const knowledge = within(nav).getByRole("link", { name: "Wiedza" });
-    expect(trigger).not.toHaveAttribute("aria-current");
-    expect(knowledge).toHaveAttribute("aria-current", "page");
-    expect(nav.querySelector(".bottom-nav-indicator")).toHaveStyle({ transform: "translateX(200%)" });
+    await screen.findByRole("tab", {name:"Do uporządkowania", selected:true});
+    const trigger = screen.getByRole("button", {name:"Otwórz menu Więcej"});
+    expect(trigger).toHaveAttribute("aria-current","page");
     await user.click(trigger);
     const more = within(screen.getByRole("dialog", { name: "Więcej" }));
-    expect(more.queryByRole("link", { name: /^Skrzynka/ })).not.toBeInTheDocument();
+    expect(more.getByRole("link", { name: /^Skrzynka/ })).toHaveAttribute("aria-current", "page");
     await user.keyboard("{Escape}");
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).toHaveFocus();
-
-    await user.click(knowledge);
-    expect(await screen.findByRole("tab", { name: "Biblioteka", selected: true })).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: /^Skrzynka/ }));
-    expect(await screen.findByRole("tab", { name: /^Skrzynka/, selected: true })).toBeVisible();
-    expect(knowledge).toHaveAttribute("aria-current", "page");
+    const nav = screen.getByRole("navigation", {name:"Nawigacja mobilna"});
+    await user.click(within(nav).getByRole("link", {name:"Wiedza"}));
+    expect(await screen.findByRole("heading",{name:"Wiedza",level:1})).toBeVisible();
   });
 
   it("otwiera działające menu profilu i zamyka je klawiszem Escape", async () => {

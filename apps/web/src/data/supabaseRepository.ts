@@ -17,7 +17,7 @@ interface ProjectRow { entity_id: string; outcome: string; constraints_md: strin
 interface RequirementRow { entity_id: string; project_id: string; description: string; status: string }
 interface CommitmentRow { id: string; target_entity_id: string; status: string; is_primary: boolean; effort_budget_minutes: number | null }
 interface WorkItemRow { entity_id: string; primary_context_entity_id: string; description: string; status: string; blocker: string | null }
-interface InboxRow { id: string; kind: InboxKind; raw_content: string; status: InboxItem["status"]; resolved_to_ids?: string[]; created_at: string; snoozed_until?: string | null; discarded_at?: string | null }
+interface InboxRow { reviewed_at?: string; capture_source?: string; id: string; kind: InboxKind; raw_content: string; status: InboxItem["status"]; resolved_to_ids?: string[]; created_at: string; snoozed_until?: string | null; discarded_at?: string | null }
 interface SessionRow { id: string; work_item_id: string; started_at: string; ended_at: string | null; end_reason: "paused" | "work_item_completed" | "stopped" | "interrupted" | null; scratchpad: string }
 interface CheckpointRow { id: string; work_item_id: string; current_state: string; next_action: string; branch: string | null; file_path: string | null; created_at: string }
 interface EvidenceRow { entity_id: string; result: "supports" | "reveals_gap" | "inconclusive"; feedback: string; criterion: string; created_at: string }
@@ -54,10 +54,14 @@ function isMissingInboxLifecycleColumn(error: { code?: string; message: string }
 async function loadInboxRows(client: ReturnType<typeof getSupabase>) {
   const currentSchema = await client
     .from("inbox_items")
-    .select("id,kind,raw_content,status,created_at,snoozed_until,discarded_at")
+    .select("id,kind,raw_content,status,created_at,snoozed_until,discarded_at,resolved_to_ids,reviewed_at,capture_source")
     .order("created_at", { ascending: false })
     .limit(100);
 
+  if (currentSchema.error?.code === "42703" && /reviewed_at|capture_source/.test(currentSchema.error.message)) {
+    return client.from("inbox_items").select("id,kind,raw_content,status,created_at,snoozed_until,discarded_at,resolved_to_ids")
+      .order("created_at", { ascending: false }).limit(100);
+  }
   if (!isMissingInboxLifecycleColumn(currentSchema.error)) return currentSchema;
 
   // Keep Workspace readable while a deployment is briefly behind the application.
@@ -224,7 +228,7 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
     recurringActionTemplates: recurringRows.map((template) => ({ id: template.id, title: template.title, detail: template.detail, goalId: template.goal_id ?? undefined, areaId: template.area_id ?? undefined, timezone: template.timezone, startsOn: template.starts_on, rule: template.recurrence_rule, missedPolicy: template.missed_policy, status: template.status, checklist: template.checklist, lastMaterializedOn: template.last_materialized_on ?? undefined, skippedOccurrenceCount: template.skipped_occurrence_count, createdAt: template.created_at, updatedAt: template.updated_at })),
     knowledgeLinks: knowledgeLinkRows.map((link) => ({ id: link.id, knowledgeItemId: link.knowledge_entity_id, targetKnowledgeItemId: link.target_knowledge_entity_id ?? undefined, areaId: link.area_id ?? undefined, goalId: link.goal_id ?? undefined, actionId: link.action_id ?? undefined, recurringTemplateId: link.recurring_template_id ?? undefined, meaning: link.meaning, createdAt: link.created_at })),
     projects,
-    inbox: inboxRows.map((item) => ({ id: item.id, kind: item.kind, content: item.raw_content, createdAt: item.created_at, status: item.status as InboxItem["status"], snoozedUntil: item.snoozed_until ?? undefined, discardedAt: item.discarded_at ?? undefined })),
+    inbox: inboxRows.map((item) => ({ reviewedAt: item.reviewed_at ?? undefined, source: item.capture_source ?? undefined, resolvedToIds: item.resolved_to_ids ?? undefined, id: item.id, kind: item.kind, content: item.raw_content, createdAt: item.created_at, status: item.status as InboxItem["status"], snoozedUntil: item.snoozed_until ?? undefined, discardedAt: item.discarded_at ?? undefined })),
     checkpoints: checkpointRows.map((item) => {
       const workItem = workItemMap.get(item.work_item_id);
       return {
@@ -791,7 +795,19 @@ export async function setEntityVisibilityRemote(entityId: string, visibility: "a
   dataOrThrow(await getSupabase().rpc("set_entity_visibility", { target_entity_id: entityId, target_visibility: visibility, command_idempotency_key: crypto.randomUUID() }), t("Zmiana widoczności"));
 }
 
-export async function setInboxStatusRemote(id: string, status: InboxItem["status"], snoozedUntil?: string) {
+export async function mergeInboxActionRemote(id:string, actionId:string, version:number, detail:string) {
+  const {error} = await getSupabase().rpc("merge_inbox_action", {
+    source_id:id, action_id:actionId, expected_version:version, merged_detail:detail
+  });
+  if (error) throw error;
+}
+
+export async function setInboxStatusRemote(id: string, status: InboxItem["status"], snoozedUntil?: string, linkedActionId?: string) {
+  if (linkedActionId) {
+    const { error } = await getSupabase().rpc("change_inbox_action", {source_id:id, action_id:linkedActionId, detach:status === "unprocessed"});
+    if (error) throw error;
+    return;
+  }
   dataOrThrow(await getSupabase().rpc("set_inbox_item_status", { target_inbox_item_id: id, target_status: status, target_snoozed_until: snoozedUntil ?? null, command_idempotency_key: crypto.randomUUID() }), t("Zmiana statusu Inbox Itemu"));
 }
 

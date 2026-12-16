@@ -8,12 +8,12 @@ export const libraryFilterKeys = ["visibility", "kind", "format", "readingStatus
 export function knowledgeSectionHref(section: "library" | "inbox", search: string) {
   const current = new URLSearchParams(search);
   const params = new URLSearchParams();
-  if (section === "inbox") params.set("section", "inbox");
   for (const key of [...libraryFilterKeys, "q", "layout"]) {
     const value = current.get(key);
     if (value) params.set(key, value);
   }
-  return params.size ? `/knowledge?${params}` : "/knowledge";
+  const path = section === "inbox" ? "/inbox" : "/knowledge";
+  return params.size ? `${path}?${params}` : path;
 }
 
 export interface KnowledgeFilters {

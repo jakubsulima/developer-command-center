@@ -9,6 +9,8 @@ import { AIBudgetError, AIUsageMeter, budgetNanoUsd, finishAIRun, maxReservation
 import { parseOutputLanguage } from "../_shared/ai/language.ts";
 import { AIProviderError } from "../_shared/ai/provider.ts";
 
+import { parsePlan, planRequest } from "../_shared/ai/inbox-plan.ts";
+
 const SCHEMA_VERSION = 1;
 const CAPABILITY = "inbox_triage";
 
@@ -25,8 +27,12 @@ function keys(name: string, directName: string) {
 function parseRequest(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_request");
   const root = value as Record<string, unknown>;
-  if (Object.keys(root).some((key) => !["workspaceId", "inboxItemId", "forceRefresh", "language"].includes(key)) || typeof root.workspaceId !== "string" || typeof root.inboxItemId !== "string" || (root.forceRefresh !== undefined && typeof root.forceRefresh !== "boolean")) throw new Error("invalid_request");
-  return { workspaceId: root.workspaceId, inboxItemId: root.inboxItemId, forceRefresh: root.forceRefresh === true, language: parseOutputLanguage(root.language) };
+  if (Object.keys(root).some((key) => !["workspaceId", "inboxItemId", "forceRefresh", "language", "batch"].includes(key)) || typeof root.workspaceId !== "string" || typeof root.inboxItemId !== "string" || (root.forceRefresh !== undefined && typeof root.forceRefresh !== "boolean")) throw new Error("invalid_request");
+  const batch = root.batch as { ids: string[]; context: { actions: {id:string}[] } } | undefined;
+  if (batch !== undefined && (!batch || !Array.isArray(batch.ids) || batch.ids[0] !== root.inboxItemId ||
+      batch.ids.length > 40 || !batch.ids.every(id => typeof id === "string") ||
+      !Array.isArray(batch.context?.actions))) throw Error("invalid_request");
+  return { batch, workspaceId: root.workspaceId, inboxItemId: root.inboxItemId, forceRefresh: root.forceRefresh === true, language: parseOutputLanguage(root.language) };
 }
 function responsePayload(row: Record<string, unknown>, cached: boolean) {
   return { proposalId: row.id, inboxItemId: row.inbox_item_id, status: "ready", cached, generatedAt: row.created_at, provider: row.provider, model: row.model, proposal: row.proposal_json };
@@ -52,7 +58,16 @@ Deno.serve(async (request: Request) => {
     if (contextError || !contextData) return errorResponse("WORKSPACE_NOT_AVAILABLE", "Workspace nie jest dostępny.", 404);
     const context = decodeInboxTriageContext(contextData);
     if (context.inbox.id !== body.inboxItemId || context.inbox.status !== "unprocessed") return errorResponse("INBOX_ITEM_NOT_AVAILABLE", "Element Skrzynki nie jest już dostępny do analizy.", 409);
-    const { serialized, hash } = await hashInboxTriageContext(context, body.language);
+    const { serialized: single, hash } = await hashInboxTriageContext(context, body.language);
+    const batch = body.batch;
+    let input: unknown = context;
+    if (batch) {
+      const result = await userClient.from("inbox_items").select("id,raw_content")
+        .eq("workspace_id",body.workspaceId).eq("status","unprocessed").in("id",batch.ids);
+      if (result.error || result.data?.length !== batch.ids.length) return errorResponse("INBOX_ITEM_NOT_AVAILABLE","Odśwież Skrzynkę.",409);
+      input = { context: batch.context, inbox: result.data };
+    }
+    const serialized = batch ? JSON.stringify(input) : single;
     if (serialized.length > numberEnv("AI_MAX_INPUT_CHARS", 40_000, 5_000, 200_000)) return errorResponse("CONTEXT_TOO_LARGE", "Zakres danych jest zbyt duży do bezpiecznej analizy.", 413);
     const config = configureAIProvider(CAPABILITY, (name) => env(name)); const provider = config.provider; const promptVersion = numberEnv("AI_INBOX_TRIAGE_PROMPT_VERSION", INBOX_TRIAGE_PROMPT_VERSION, 1, 1000); const now = new Date();
     const retentionDays = numberEnv("AI_INBOX_TRIAGE_RETENTION_DAYS", 90, 7, 730);
@@ -60,12 +75,12 @@ Deno.serve(async (request: Request) => {
       admin.from("ai_inbox_triage_proposals").delete().eq("workspace_id", body.workspaceId).lt("created_at", new Date(now.getTime() - retentionDays * 86_400_000).toISOString()),
       admin.from("ai_runs").delete().eq("workspace_id", body.workspaceId).eq("user_id", authData.user.id).eq("capability", CAPABILITY).lt("created_at", new Date(now.getTime() - numberEnv("AI_RUN_RETENTION_DAYS", 30, 7, 365) * 86_400_000).toISOString())
     ]).catch(() => undefined);
-    if (!body.forceRefresh) {
+    if (!batch && !body.forceRefresh) {
       const { data: cached } = await admin.from("ai_inbox_triage_proposals").select("*").eq("workspace_id", body.workspaceId).eq("inbox_item_id", body.inboxItemId).eq("context_hash", hash).eq("prompt_version", promptVersion).eq("schema_version", SCHEMA_VERSION).eq("provider", provider.name).eq("model", provider.model).gt("cache_expires_at", now.toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (cached) return jsonResponse(responsePayload(cached, true));
     }
-    const providerRequest = { system: buildInboxTriageSystemPrompt(body.language), input: context, jsonSchema: inboxTriageJsonSchema, schemaName: "inbox_triage", maxOutputTokens: numberEnv("AI_INBOX_TRIAGE_MAX_OUTPUT_TOKENS", 700, 300, 3000), timeoutMs: numberEnv("AI_INBOX_TRIAGE_TIMEOUT_MS", 25_000, 3_000, 60_000) };
-    const reservedNanoUsd = maxReservationNanoUsd(config, providerRequest);
+    const providerRequest = batch ? planRequest(input, body.language, batch.ids.length) : { system: buildInboxTriageSystemPrompt(body.language), input: context, jsonSchema: inboxTriageJsonSchema, schemaName: "inbox_triage", maxOutputTokens: numberEnv("AI_INBOX_TRIAGE_MAX_OUTPUT_TOKENS", 700, 300, 3000), timeoutMs: numberEnv("AI_INBOX_TRIAGE_TIMEOUT_MS", 25_000, 3_000, 60_000) };
+    const reservedNanoUsd = maxReservationNanoUsd(config, providerRequest, batch ? 1 : 2);
     runId = await reserveAIRun(admin, {
       workspaceId: body.workspaceId, userId: authData.user.id, capability: CAPABILITY, config,
       promptVersion, schemaVersion: SCHEMA_VERSION, inputChars: serialized.length, reservedNanoUsd,
@@ -74,6 +89,13 @@ Deno.serve(async (request: Request) => {
       monthlyBudgetNanoUsd: budgetNanoUsd(env("AI_PROJECT_MONTHLY_BUDGET_USD"), 5),
     });
     meter = new AIUsageMeter(config, reservedNanoUsd);
+    if (batch) {
+      const output = await meter.complete(providerRequest);
+      const items = parsePlan(parseProviderJson(output.content), batch.ids, batch.context.actions.map(action => action.id));
+      await finishAIRun(admin, {runId, status:"succeeded", meter, latencyMs: Date.now()-started});
+      runId = undefined;
+      return jsonResponse({items}, 200);
+    }
     let providerResult;
     try { providerResult = await meter.complete(providerRequest); } catch (error) {
       if (!(error instanceof AIProviderError) || error.code === "PROVIDER_RATE_LIMITED" || (!error.retryable && error.code !== "PROVIDER_TIMEOUT")) throw error;

@@ -1210,6 +1210,8 @@ export type Database = {
           kind: Database["public"]["Enums"]["capture_kind"]
           raw_content: string
           resolved_at: string | null
+          reviewed_at: string | null
+          capture_source: string | null
           resolved_to_ids: string[]
           snoozed_until: string | null
           source_url: string | null
@@ -1226,6 +1228,8 @@ export type Database = {
           kind?: Database["public"]["Enums"]["capture_kind"]
           raw_content: string
           resolved_at?: string | null
+          reviewed_at?: string | null
+          capture_source?: string | null
           resolved_to_ids?: string[]
           snoozed_until?: string | null
           source_url?: string | null
@@ -1242,6 +1246,8 @@ export type Database = {
           kind?: Database["public"]["Enums"]["capture_kind"]
           raw_content?: string
           resolved_at?: string | null
+          reviewed_at?: string | null
+          capture_source?: string | null
           resolved_to_ids?: string[]
           snoozed_until?: string | null
           source_url?: string | null
@@ -2437,6 +2443,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      change_inbox_action: {
+        Args: { source_id: string; action_id: string; detach: boolean }
+        Returns: undefined
+      }
+      merge_inbox_action: {
+        Args: { source_id: string; action_id: string; expected_version: number; merged_detail: string }
+        Returns: undefined
+      }
+      configure_shortcut: {
+        Args: { target_workspace_id: string; digest_hex: string | null }
+        Returns: undefined
+      }
+      shortcut_capture: {
+        Args: { digest_hex: string; content: string; request_id: string }
+        Returns: boolean
+      }
       add_progress_checked: {
         Args: {
           command_idempotency_key: string
@@ -2503,6 +2525,8 @@ export type Database = {
           kind: Database["public"]["Enums"]["capture_kind"]
           raw_content: string
           resolved_at: string | null
+          reviewed_at: string | null
+          capture_source: string | null
           resolved_to_ids: string[]
           snoozed_until: string | null
           source_url: string | null
@@ -3303,6 +3327,8 @@ export type Database = {
           kind: Database["public"]["Enums"]["capture_kind"]
           raw_content: string
           resolved_at: string | null
+          reviewed_at: string | null
+          capture_source: string | null
           resolved_to_ids: string[]
           snoozed_until: string | null
           source_url: string | null
@@ -3611,6 +3637,8 @@ export type Database = {
           kind: Database["public"]["Enums"]["capture_kind"]
           raw_content: string
           resolved_at: string | null
+          reviewed_at: string | null
+          capture_source: string | null
           resolved_to_ids: string[]
           snoozed_until: string | null
           source_url: string | null
@@ -4041,7 +4069,7 @@ export type Database = {
         | "resource"
         | "decision"
         | "artifact"
-      inbox_status: "unprocessed" | "snoozed" | "resolved" | "discarded"
+      inbox_status: "unprocessed" | "snoozed" | "resolved" | "discarded" | "someday"
       learning_result: "supports" | "reveals_gap" | "inconclusive"
       project_status:
         | "draft"
@@ -4224,7 +4252,7 @@ export const Constants = {
         "decision",
         "artifact",
       ],
-      inbox_status: ["unprocessed", "snoozed", "resolved", "discarded"],
+      inbox_status: ["unprocessed", "snoozed", "resolved", "discarded", "someday"],
       learning_result: ["supports", "reveals_gap", "inconclusive"],
       project_status: [
         "draft",

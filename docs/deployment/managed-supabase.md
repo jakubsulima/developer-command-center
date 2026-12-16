@@ -148,6 +148,8 @@ pnpm --filter @command/web exec supabase secrets set --env-file "$PWD/supabase/f
 pnpm --filter @command/web exec supabase secrets list --project-ref <staging-project-ref>
 pnpm --filter @command/web exec supabase functions deploy ai-goal-review --project-ref <staging-project-ref> --workdir ../..
 pnpm --filter @command/web exec supabase functions deploy ai-inbox-triage --project-ref <staging-project-ref> --workdir ../..
+pnpm --filter @command/web exec supabase functions deploy inbox-preview --project-ref <staging-project-ref> --workdir ../..
+pnpm --filter @command/web exec supabase functions deploy shortcut-capture --project-ref <staging-project-ref> --workdir ../..
 ```
 
 `supabase/config.toml` pozostawia `verify_jwt = true`. Wywołanie z PWA musi
@@ -161,6 +163,12 @@ limit wydatków i alerty. Przy błędzie `AI_BUDGET_EXCEEDED` zwiększaj limity
 tylko po sprawdzeniu rzeczywistego zużycia i konfiguracji cen. Klucz umieszcza
 się wyłącznie w sekretach Edge Functions projektu Supabase, nigdy w
 `apps/web/.env.local`, zmiennych `VITE_*` ani Vercel.
+
+Przed wdrożeniem Skrzynki zastosuj migracje `20261216090000_inbox_workflow.sql` i `20261216091000_shortcut_capture.sql`.
+Funkcja `shortcut-capture` przyjmuje klucz zapisu w nagłówku `X-Capture-Key` i sama sprawdza jego skrót w bazie.
+Użyj konfiguracji JWT z repozytorium i [instrukcji dla iOS](../inbox-ios.md).
+Funkcja `inbox-preview` wymaga zalogowania i pobiera podglądy jedynie z domen wymienionych w `_shared/inbox-preview.ts`.
+Nie pobiera stron za przekierowaniami. Po otwarciu Skrzynki przeglądarka może pobrać miniaturę od wydawcy.
 
 Asystent Skrzynki działa osobno przez `ai-inbox-triage`. Ustaw
 `AI_INBOX_TRIAGE_ENABLED=false`, aby wyłączyć tylko tę funkcję. Limity, cache,

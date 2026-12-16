@@ -107,6 +107,8 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214092507_weekly_next_action.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214170000_related_knowledge.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214171000_context_assist.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216090000_inbox_workflow.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216091000_shortcut_capture.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -146,7 +148,9 @@ describe("migracje Supabase", () => {
   });
 
   it("atomowo archiwizuje Działania i zachowuje zapisane wykonanie tygodnia", async () => {
-    const [user, otherUser, project, group, routine, action, nextStep, waiting, done, undated, reviewId, material] = Array.from({ length: 12 }, () => crypto.randomUUID());
+    const [user, otherUser, project, group, routine, nextStep, reviewId, material] = Array.from({ length: 8 }, () => crypto.randomUUID());
+    // PGlite can archive several rows in one millisecond. The page breaks ties by id DESC.
+    const [action, waiting, done, undated] = Array.from({ length: 4 }, () => crypto.randomUUID()).sort();
     await database.query("insert into auth.users(id) values ($1), ($2)", [user, otherUser]);
     const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
     const otherWorkspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [otherUser]);
@@ -554,6 +558,54 @@ describe("migracje Supabase", () => {
     await database.query("select public.undo_capture($1)",[capture]);
     expect(await scalar("select status from public.inbox_items where id=$1",[capture])).toBe("discarded");
     await expect(database.query("select public.undo_capture($1)",[old])).rejects.toThrow("capture_changed_or_unavailable");
+  });
+
+  it("isolates shortcut captures, rejects conflicting retries and revokes access",async () => {
+    const user = crypto.randomUUID(), key = "a".repeat(64), request = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1)", [user]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    const capture = (text:string) => scalar("select public.shortcut_capture($1,$2,$3)", [key,text,request]);
+    await database.query("select public.configure_shortcut($1,$2)",[workspace,key]);
+    await expect(capture("Hello")).rejects.toThrow(/permission denied/);
+    await database.exec("set role service_role");
+    expect(await capture("Hello")).toBe(true);
+    expect(await capture("Hello")).toBe(true);
+    expect(await capture("Other")).toBe(false);
+    await database.exec("set role authenticated");
+    expect(await scalar("select count(*)::int from public.inbox_items where workspace_id=$1 and capture_source='iOS'",[workspace])).toBe(1);
+    await database.query("select public.configure_shortcut($1,null)",[workspace]);
+    await database.exec("set role service_role");
+    expect(await capture("Hello")).toBe(false);
+  });
+
+  it("keeps the original action after restoring, detaching and reusing a capture", async () => {
+    const user = crypto.randomUUID(), action = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1)", [user]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    const source = await scalar<string>("select (public.capture_item($1,'Milk','text',gen_random_uuid())).id",[workspace]);
+    const status = (value:string) => database.query("select public.set_inbox_item_status($1,$2,null,gen_random_uuid())",[source,value]);
+    await status("someday");
+    await status("unprocessed");
+    const complete = (id:string) => scalar("select public.triage_inbox_intent($1,$2,$3,$4)",[workspace,source,{kind:"action",title:"Milk",complete:true,actionId:id},id]);
+    expect(await complete(action)).toBe(action);
+    expect(await complete(action)).toBe(action);
+    await status("unprocessed");
+    await database.query("select public.change_inbox_action($1,$2,true)",[source,action]);
+    const next = crypto.randomUUID();
+    expect(await complete(next)).toBe(next);
+    expect(await scalar("select resolved_to_ids from public.inbox_items where id=$1",[source])).toEqual([next]);
+    expect(await scalar("select status from public.actions where id=$1",[action])).toBe("completed");
+    await status("unprocessed");
+    const merge = (version:number) => database.query("select public.merge_inbox_action($1,$2,$3,'Nowy opis')",[source,action,version]);
+    await expect(merge(0)).rejects.toThrow("action_version_conflict");
+    expect(await scalar("select status from public.inbox_items where id=$1",[source])).toBe("unprocessed");
+    await merge(await scalar<number>("select version from public.actions where id=$1",[action]));
+    expect(await scalar("select detail from public.actions where id=$1",[action])).toBe("Nowy opis");
+    expect(await scalar("select resolved_to_ids from public.inbox_items where id=$1",[source])).toEqual([next,action]);
   });
 
   it("saves a URL with a description from a restored quick capture without losing text or duplicating retries", async () => {

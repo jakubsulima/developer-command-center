@@ -15,12 +15,12 @@ import { Modal } from "../components/Modal";
 import { Button, EmptyState, ListSkeleton } from "../components/ui";
 import { Button as LinkButton } from "../components/ui/button";
 import { ActionFilterControl } from "../components/ActionFilterControl";
-import type { AppState, InboxItem, KnowledgeItem, KnowledgeKind, ReadingStatus } from "../domain/types";
+import type { AppState, KnowledgeItem, KnowledgeKind, ReadingStatus } from "../domain/types";
 import { useActionFeedback } from "../components/action-feedback-context";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { useKnowledgeItem } from "../hooks/useKnowledgeItem";
 import { routeForEntity } from "../domain/routes";
-import { KnowledgeInbox } from "./InboxPage";
+import { Navigate } from "react-router-dom";
 import { KnowledgeKindBadge } from "../components/KnowledgeKindBadge";
 import { readingStatusLabels } from "../domain/labels";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
@@ -87,6 +87,16 @@ function DraftResultCount({ options }: { options: ReturnType<typeof libraryOptio
 }
 
 export function KnowledgePage() {
+  const [params] = useSearchParams();
+  if (params.get("section") === "inbox") {
+    const next = new URLSearchParams(params);
+    next.delete("section");
+    return <Navigate to={{pathname:"/inbox", search:next.toString()}} replace />;
+  }
+  return <LibraryPage />;
+}
+
+function LibraryPage() {
   const desktop = useDesktopLayout();
   const mobile = useMobileLayout();
   const { state, loading, setVisibility } = useStore();
@@ -107,8 +117,7 @@ export function KnowledgePage() {
   const clearCriteria = () => changeFilters((next) => {
     for (const key of ["q", ...libraryFilterKeys]) if (key !== "visibility") next.delete(key);
   });
-  const section = params.get("section") === "inbox" ? "inbox" : "library";
-  const previewId = section === "library" ? params.get("preview") ?? undefined : undefined;
+  const previewId = params.get("preview") ?? undefined;
   const kind = (params.get("kind") ?? "all") as KnowledgeKind | "all";
   const now = useWorkspaceClock();
   const today = localDateForTimeZone(now, state.workspaceTimezone);
@@ -123,7 +132,7 @@ export function KnowledgePage() {
   const toggleLayout = () => changeFilters(next => {
     if (flat) next.delete("layout"); else next.set("layout", "list");
   });
-  const showDue = view === "active" && section === "library" && !revisitOnOrBefore;
+  const showDue = view === "active" && !revisitOnOrBefore;
   const duePage = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 1, {
     ...options, searchText: options.searchText || undefined, revisitOnOrBefore: today
   }, showDue);
@@ -175,8 +184,7 @@ export function KnowledgePage() {
   }, [previewId]);
   const [previewCheck, setPreviewCheck] = useState<{ search: string; item: KnowledgeItem }>();
   const [createdItems, setCreatedItems] = useState<{ workspaceId: string | undefined; ids: string[]; listAddress?: string }>({ workspaceId: state.workspaceId, ids: [] });
-  const newInboxPage = useWorkspaceInfinitePage<InboxItem>("inbox", 50, { inboxStatus: "unprocessed" });
-  const newInboxCount = newInboxPage.data?.totalCount;
+
   const appliedKind = options.knowledgeKind;
   const searchCriterion = query.trim() ? { key: "q", label: t("Fraza: {0}", query.trim()) } : undefined;
   const activeFilters = [
@@ -198,7 +206,7 @@ export function KnowledgePage() {
     if (key === "kind" || key === "format") next.delete("readingStatus");
     if (key === "format") next.set("kind", "resource");
   });
-  useEffect(() => { const legacyId = section === "library" ? params.get("item") : null; if (legacyId) navigate(`/knowledge/${legacyId}`, { replace: true }); }, [navigate, params, section]);
+  useEffect(() => { const legacyId = params.get("item"); if (legacyId) navigate(`/knowledge/${legacyId}`, { replace: true }); }, [navigate, params]);
   useEffect(() => {
     const next = new URLSearchParams(params); let changed = false;
     if (kind !== "all" && !isFilterableKnowledgeKind(kind)) { next.delete("kind"); changed = true; }
@@ -211,7 +219,6 @@ export function KnowledgePage() {
     if (changed) setParams(next, { replace: true });
   }, [areaFilter, booksOnly, goalFilter, group, kind, loading, params, project, readingStatus, setParams, statusParam, view, viewParam]);
   useEffect(() => {
-    if (section !== "library") return;
     const receive = (event: Event) => {
       const { id, mode } = (event as CustomEvent<{ id: string; mode: string }>).detail;
       if (mode === "library") setCreatedItems((current) => ({
@@ -222,7 +229,7 @@ export function KnowledgePage() {
     };
     window.addEventListener("creation:succeeded", receive);
     return () => window.removeEventListener("creation:succeeded", receive);
-  }, [address, section, state.workspaceId]);
+  }, [address, state.workspaceId]);
   const knowledgeItems = useMemo(() => {
     const localById = new Map(state.knowledge.map((item) => [item.id, item]));
     const merged = new Map((knowledgePage.data?.items ?? (grouped || knowledgePage.isPending ? [] : state.knowledge)).map((pageItem) => {
@@ -276,7 +283,7 @@ export function KnowledgePage() {
   const restoreItemId = restoreCardId?.startsWith("knowledge-") ? restoreCardId.slice("knowledge-".length) : undefined;
   const restoreItem = restoreItemId ? state.knowledge.find((item) => item.id === restoreItemId) : undefined;
   const restoreRowMissing = Boolean(restoreItemId && !results.some((item) => item.id === restoreItemId));
-  const needsRestorePage = section === "library" && !grouped && Boolean(restoreRowMissing && (!restoreItem || matches(restoreItem)) && knowledgePage.hasNextPage && !knowledgePage.isFetchNextPageError);
+  const needsRestorePage = !grouped && Boolean(restoreRowMissing && (!restoreItem || matches(restoreItem)) && knowledgePage.hasNextPage && !knowledgePage.isFetchNextPageError);
   const { fetchNextPage, isFetching } = knowledgePage;
   useEffect(() => {
     if (needsRestorePage && !isFetching && fetchNextPage) void fetchNextPage();
@@ -353,16 +360,11 @@ export function KnowledgePage() {
       } }
     });
   };
-  const creationRequest: QuickAddRequest = section === "library" ? {
+  const creationRequest: QuickAddRequest = {
     mode: "library", knowledgeEntry: true, libraryKind: appliedKind === "resource" || appliedKind === "decision" ? appliedKind : "note",
     isBook: booksOnly, readingStatus, areaId: areaFilter, goalId: goalFilter, draftKey: "knowledge-library"
-  } : { mode: "inbox", knowledgeEntry: true, draftKey: "knowledge-inbox" };
-  const switchSection = (target: "library" | "inbox") => changeFilters((next) => {
-    if (target === "inbox") next.set("section", "inbox");
-    else for (const key of ["section", "status", "item", "capture", "organize"]) next.delete(key);
-  });
-
-  const libraryFilters = section === "library" ? (
+  };
+  const libraryFilters = (
     <ActionFilterControl initialFocusSelector={filterDraft?.focusProject ? "#library-project" : undefined} inline={!desktop} label={desktop ? t("Filtry") : undefined} count={activeFilters.length} triggerRef={filterButtonRef} dialogTitle={t("Filtry Biblioteki")}
       ariaLabel={activeFilters.length ? t("Filtry Biblioteki, aktywne: {0}", activeFilters.length) : t("Filtry Biblioteki")} active={activeFilters.length > 0} open={Boolean(pendingFilters)}
       onOpenChange={(open) => setFilterDraft(open ? { search: location.search, params: new URLSearchParams(params) } : undefined)}
@@ -411,16 +413,16 @@ export function KnowledgePage() {
         {draftVisibility !== "active" ? <p className="muted-copy">{t("Daty powrotu dotyczą aktywnych wpisów.")}</p> : null}
       </details>
     </ActionFilterControl>
-  ) : null;
-  const libraryMenu = section === "library" ? <AddMenu iconOnly label={t("Widoki Biblioteki")} ariaLabel={t("Widoki Biblioteki")} items={[
+  );
+  const libraryMenu = <AddMenu iconOnly label={t("Widoki Biblioteki")} ariaLabel={t("Widoki Biblioteki")} items={[
     { label: visibilityLabels.active, icon: <BookMarked aria-hidden="true" />, checked: view === "active", onClick: () => changeLibraryView("active") },
     { label: visibilityLabels.archived, icon: <Archive aria-hidden="true" />, checked: view === "archived", onClick: () => changeLibraryView("archived") },
     { label: visibilityLabels.trashed, icon: <Trash2 aria-hidden="true" />, checked: view === "trashed", onClick: () => changeLibraryView("trashed") },
     ...(mobile && canSwitchLayout ? [{ label: flat ? t("Według rodzaju") : t("Wszystkie"), icon: <BookMarked aria-hidden="true" />, onClick: toggleLayout }] : [])
-  ]} /> : null;
+  ]} />;
 
   const archiveAddress = { search: `?${libraryViewParams("archived")}` };
-  const returnToActive = section === "library" && view !== "active" && <LinkButton asChild variant="ghost" className="knowledge-library-shortcut">
+  const returnToActive = view !== "active" && <LinkButton asChild variant="ghost" className="knowledge-library-shortcut">
     <Link to={{ search: libraryViewParams("active").toString() }}>{t("Wróć do aktywnych")}</Link>
   </LinkButton>;
   const renderResults = (items: KnowledgeItem[], label: string) => (
@@ -470,8 +472,8 @@ export function KnowledgePage() {
   );
 
   return (
-    <AppShell navigationReady={section === "inbox" || (!loadingResults && !needsRestorePage)} addAction={{ label: t("Dodaj"), ariaLabel: section === "library" ? t("Dodaj nowy element Wiedzy") : t("Dodaj do Skrzynki"), quickAdd: creationRequest }}
-      searchScope={section === "library" ? {
+    <AppShell navigationReady={(!loadingResults && !needsRestorePage)} addAction={{ label: t("Dodaj"), ariaLabel: t("Dodaj nowy element Wiedzy"), quickAdd: creationRequest }}
+      searchScope={{
         label: searchLabels[view], query, knowledgeFilters: options,
         onSearch: (value) => {
           if (value === query) return;
@@ -489,26 +491,15 @@ export function KnowledgePage() {
           rememberNavigationState(navigation);
           navigate(routeForEntity({ type: "knowledge", id }), { state: navigation });
         }
-      } : undefined}>
+      }}>
 
-      <PageHeading title={desktop && section === "inbox" ? t("Skrzynka") : t("Wiedza")} className="knowledge-heading" action={desktop && section === "library" ? <>{libraryFilters}{returnToActive}{libraryMenu}</> : undefined} />
+      <PageHeading title={t("Wiedza")} className="knowledge-heading" action={desktop ? <>{libraryFilters}{returnToActive}{libraryMenu}</> : undefined} />
       {!desktop ? <div className="knowledge-view-switcher">
-        <div className="knowledge-top-tabs" role="tablist" aria-label={t("Widoki Wiedzy")} onKeyDown={(event) => {
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-          event.preventDefault();
-          const target = event.key === "Home" ? "library" : event.key === "End" ? "inbox" : section === "library" ? "inbox" : "library";
-          event.currentTarget.querySelector<HTMLElement>(`#knowledge-tab-${target}`)?.focus();
-          if (target !== section) switchSection(target);
-        }}>
-          <button type="button" role="tab" id="knowledge-tab-library" aria-controls="knowledge-section" aria-selected={section === "library"} tabIndex={section === "library" ? 0 : -1} onClick={() => { if (section !== "library") switchSection("library"); }}>{t("Biblioteka")}</button>
-          <button type="button" role="tab" id="knowledge-tab-inbox" aria-controls="knowledge-section" aria-selected={section === "inbox"} tabIndex={section === "inbox" ? 0 : -1} onClick={() => { if (section !== "inbox") switchSection("inbox"); }}>{t("Skrzynka")}{newInboxCount ? <small><span className="sr-only">{t("Nowe wpisy:")}{" "}</span>{newInboxCount}</small> : null}</button>
-        </div>
         {libraryFilters}
         {libraryMenu}
       </div> : null}
       {!desktop && returnToActive ? <div className="knowledge-mobile-library-shortcut">{returnToActive}</div> : null}
-      <div id="knowledge-section" role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : `knowledge-tab-${section}`}>
-      {section === "inbox" ? <KnowledgeInbox /> : <>
+      <div id="knowledge-section">
       <div className={`knowledge-workspace${previewItem ? " has-preview" : ""}`} onKeyDown={(event) => {
         if (event.key === "Escape" && previewItem && !document.querySelector('[aria-modal="true"]')) { event.preventDefault(); closePreview(); }
       }}>
@@ -617,7 +608,6 @@ export function KnowledgePage() {
         </fieldset>;
       })()}</Modal>
 
-      </>}
       </div>
     </AppShell>
   );

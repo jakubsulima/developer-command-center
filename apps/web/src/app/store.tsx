@@ -511,6 +511,18 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     return { workspaceId: workspace.workspaceId, action: actionInSnapshot ?? loadedAction, loadedAction };
   }, [ensureWorkspaceState, mode]);
 
+  const hydrateInbox = useCallback(async (id:string) => {
+    const current = await ensureWorkspaceState();
+    if (mode === "demo" || !current.workspaceId || current.inbox.some(i => i.id === id)) return current;
+    const source = await (await import("../data/supabaseWorkspaceRepository")).loadSupabaseInboxItem(current.workspaceId,id);
+    if (!source || current.workspaceId !== stateRef.current.workspaceId) throw Error(t("Nie udało się otworzyć zapisu."));
+    if (stateRef.current.inbox.some(i => i.id === id)) return stateRef.current;
+    const hydrated = {...stateRef.current,inbox:[...stateRef.current.inbox,source]};
+    stateRef.current = hydrated;
+    setState(hydrated);
+    return hydrated;
+  }, [ensureWorkspaceState,mode]);
+
   const hydrateKnowledge = useCallback(async (ids: string[]) => {
     const current = await ensureWorkspaceState();
     const missing = [...new Set(ids)].filter((id) => !current.knowledge.some((item) => item.id === id));
@@ -1192,6 +1204,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       return persistedId;
     },
     async triageExistingKnowledge(inboxId, knowledgeId, goalId, projectId) {
+      await hydrateInbox(inboxId);
       await hydrateKnowledge([knowledgeId]);
       const command = { type: "triage_existing_knowledge", inboxId, knowledgeId, goalId, projectId, linkId: crypto.randomUUID(), changedAt: new Date().toISOString() } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `inbox:${inboxId}`, command, [{ collection: "inbox", ids: [inboxId] }, { collection: "knowledgeLinks", ids: [command.linkId] }], async () => {
@@ -1214,14 +1227,16 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       } : input.kind === "action" ? { ...input, actionId: crypto.randomUUID() } : {
         ...input, knowledgeId: crypto.randomUUID(), linkId: input.goalId || input.projectId ? crypto.randomUUID() : undefined, projectLinkId: input.goalId && input.projectId ? crypto.randomUUID() : undefined, sourceLinkId: input.sourceBookId ? crypto.randomUUID() : undefined
       };
-      const current = await ensureWorkspaceState();
+      const current = await hydrateInbox(inboxItemId);
       if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
       const scopes: MutationScope[] = [{ collection: "inbox", ids: [inboxItemId] }];
       if (intent.kind === "goal") scopes.push({ collection: "goals", ids: [intent.goalId] }, { collection: "actions", ids: intent.actionId ? [intent.actionId] : [] }, { collection: "goalCriteria", ids: (intent.criteria ?? []).map((item) => item.id) });
       if (intent.kind === "action") scopes.push({ collection: "actions", ids: [intent.actionId] });
       if (intent.kind === "knowledge") scopes.push({ collection: "knowledge", ids: [intent.knowledgeId] }, { collection: "knowledgeLinks", ids: [intent.linkId, intent.projectLinkId, intent.sourceLinkId].filter((id): id is string => Boolean(id)) });
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `inbox:${inboxItemId}`, { type: "triage_inbox_intent", inboxItemId, intent, decidedAt }, scopes, async () => {
-        if (mode !== "demo") await runRemote(async () => (await loadRepository()).triageInboxIntentRemote(stateRef.current.workspaceId!, inboxItemId, intent, inboxItemId), `inbox:${inboxItemId}`);
+        // A restored source may yield another object. Key retries by the new destination.
+        const key = intent.kind === "action" ? intent.actionId : intent.kind === "goal" ? intent.goalId : intent.knowledgeId;
+        if (mode !== "demo") await runRemote(async () => (await loadRepository()).triageInboxIntentRemote(stateRef.current.workspaceId!, inboxItemId, intent, key), `inbox:${inboxItemId}`);
       });
     },
     async createProject(input: NewProjectInput) {
@@ -1372,11 +1387,19 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
     triageInbox(id, target, title, detail, projectId) {
       setState((current) => executeDomainCommand(current, { type: "triage_inbox", inboxItemId: id, target, targetId: crypto.randomUUID(), title, detail, projectId, decidedAt: new Date().toISOString() }));
     },
-    async setInboxStatus(id, status, snoozedUntil) {
-      await ensureWorkspaceState();
-      const command = { type: "set_inbox_status", inboxItemId: id, status, snoozedUntil, changedAt: new Date().toISOString() } as const;
+    async mergeInboxAction(id, actionId, expectedVersion, detail) {
+      await hydrateInbox(id);
+      const command = {type:"merge_inbox_action",inboxItemId:id,actionId,expectedVersion,detail,changedAt:new Date().toISOString()} as const;
+      await runScopedCommand(mutationCoordinator, () => stateRef.current, `action:${actionId}`, command,
+        [{collection:"inbox",ids:[id]}, {collection:"actions",ids:[actionId]}], async () => {
+          if (mode !== "demo") await runRemote(async () => (await loadRepository()).mergeInboxActionRemote(id,actionId,expectedVersion,detail), `inbox:${id}`);
+        });
+    },
+    async setInboxStatus(id, status, snoozedUntil, linkedActionId) {
+      await hydrateInbox(id);
+      const command = { type: "set_inbox_status", inboxItemId: id, status, snoozedUntil, linkedActionId, changedAt: new Date().toISOString() } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `inbox:${id}`, command, [{ collection: "inbox", ids: [id] }], async () => {
-        if (mode !== "demo") await runRemote(async () => (await loadRepository()).setInboxStatusRemote(id, status, snoozedUntil), `inbox:${id}`);
+        if (mode !== "demo") await runRemote(async () => (await loadRepository()).setInboxStatusRemote(id, status, snoozedUntil, linkedActionId), `inbox:${id}`);
       });
     },
     releaseDueInbox,
@@ -1629,7 +1652,7 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       void localRepository.clear();
       setState(cloneDemoState());
     }
-  }), [needsBootstrap, captureQuery.isPending, aiGoalReview, aiGoalReviewCheckedAt, aiGoalReviewError, aiGoalReviewFreshness, aiGoalReviewReadError, aiGoalReviewReadStatus, aiGoalReviewStatus, applyRemoteSnapshot, dataFreshness, ensureWorkspaceState, hydrateKnowledge, identityKey, invalidateActiveWorkspaceQueries, localHydrated, localRepository, mode, mutationCoordinator, queryClient, refreshLatestGoalReview, refreshWorkspace, releaseDueInbox, remoteQuery, resolveActionForMutation, runRemote, state, syncState, user]);
+  }), [needsBootstrap, captureQuery.isPending, aiGoalReview, aiGoalReviewCheckedAt, aiGoalReviewError, aiGoalReviewFreshness, aiGoalReviewReadError, aiGoalReviewReadStatus, aiGoalReviewStatus, applyRemoteSnapshot, dataFreshness, ensureWorkspaceState, hydrateInbox, hydrateKnowledge, identityKey, invalidateActiveWorkspaceQueries, localHydrated, localRepository, mode, mutationCoordinator, queryClient, refreshLatestGoalReview, refreshWorkspace, releaseDueInbox, remoteQuery, resolveActionForMutation, runRemote, state, syncState, user]);
 
   const initialQuery = needsBootstrap ? captureQuery : remoteQuery;
   const ready = fullReady || (needsBootstrap && loaded?.identity === identityKey);

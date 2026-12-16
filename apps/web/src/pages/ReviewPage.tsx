@@ -155,7 +155,8 @@ export function ReviewPage() {
   const weekLabel = formatWorkspaceDateRange(weekly.startDate, weekly.endDate);
   const nextWeekLabel = formatWorkspaceDateRange(nextWeek.startDate, nextWeek.endDateExclusive);
   const activityCounts = { actions: weekly.completedActions, knowledge: weekly.knowledgeAdded, progress: weekly.progressUpdates };
-  const [primarySuggestion, ...remaining] = weekly.suggestions.filter(suggestion => suggestion.id !== "continue");
+  const ideas = weekly.suggestions.find(suggestion => suggestion.id === "someday")?.items;
+  const [primarySuggestion, ...remaining] = weekly.suggestions.filter(suggestion => suggestion.id !== "continue" && suggestion.id !== "someday");
   const groups = weekly.suggestions.find(suggestion => suggestion.id === "next-actions");
   const otherSuggestions = remaining.filter(suggestion => suggestion !== groups);
   const primaryAction = primarySuggestion?.primaryAction;
@@ -445,6 +446,10 @@ export function ReviewPage() {
                     </div>
                   </details>}
                 </section>
+                {activeTab === "summary" && ideas?.length ? <section className="weekly-overview-section">
+                  <h3>{t("Kiedyś / Może")}</h3>
+                  {ideas.map(idea => <Link className="weekly-overview-row" key={idea.id} to={idea.to}><Lightbulb aria-hidden="true"/><span>{idea.title}</span><ChevronRight aria-hidden="true"/></Link>)}
+                </section> : null}
                 {activeTab === "summary" && <WeeklyKnowledge today={today} returnTo={returnTo} restore={restoreKnowledge} />}
                 <section className="weekly-overview-section" aria-labelledby="weekly-execution-title">
                   <h3 id="weekly-execution-title">{t("Realizacja planu")}</h3>

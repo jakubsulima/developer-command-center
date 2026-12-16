@@ -425,3 +425,10 @@ verify_jwt = false
 
 [functions.ai-assist]
 verify_jwt = true
+
+# Dedicated revocable write-only iOS key, verified inside the handler.
+[functions.shortcut-capture]
+verify_jwt = false
+
+[functions.inbox-preview]
+verify_jwt = true
