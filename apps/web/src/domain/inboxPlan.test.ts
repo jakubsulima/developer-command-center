@@ -24,6 +24,15 @@ it("previews only supported publisher URLs and keeps comments out of requests", 
   expect(linkMetadata('<meta content="A &amp; B" property="og:title"><meta property="og:image" content="https://example.com/p.png">',target)).toMatchObject({title:"A & B",image:undefined});
 });
 
+it("decodes HTML entities in link previews exactly once", () => {
+  const html = `<title>&amp;quot; &amp;#39; &amp;amp;</title>
+    <meta property="og:description" content="&QUOT;A&#39; &amp; B &amp;quot;">`;
+  expect(linkMetadata(html, new URL("https://react.dev/"))).toMatchObject({
+    title: "&quot; &#39; &amp;",
+    description: `"A' & B &quot;`
+  });
+});
+
 it("derives the same request ID when iOS replays a queued file", async () => {
   const {shortcutRequestId} = await import("../../../../supabase/functions/_shared/shortcut-request");
   const name = "20261216110214101-12345678.txt";

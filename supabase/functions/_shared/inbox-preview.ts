@@ -16,7 +16,14 @@ export function previewAddress(content: string) {
 }
 
 export function linkMetadata(html:string, url:URL) {
-  const clean = (text:string) => text.replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;/g,"'").trim().slice(0,320);
+  const clean = (text: string) => text.replace(/&(?:amp|quot|#39);/gi, (entity) => {
+    switch (entity.toLowerCase()) {
+      case "&amp;": return "&";
+      case "&quot;": return '"';
+      case "&#39;": return "'";
+      default: return entity;
+    }
+  }).trim().slice(0, 320);
   const fields = new Map<string,string>();
   for (const [tag] of html.matchAll(/<meta\s[^>]{1,2048}>/gi)) {
     const attributes = new Map(Array.from(tag.matchAll(/\b(name|property|content)\s*=\s*(["'])(.*?)\2/gi),m => [m[1].toLowerCase(),m[3]] as const));
