@@ -109,6 +109,7 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261214171000_context_assist.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216090000_inbox_workflow.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216091000_shortcut_capture.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216100251_shortcut_capture_activity.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -570,10 +571,17 @@ describe("migracje Supabase", () => {
     await database.query("select public.configure_shortcut($1,$2)",[workspace,key]);
     await expect(capture("Hello")).rejects.toThrow(/permission denied/);
     await database.exec("set role service_role");
+    await database.exec("reset request.jwt.claim.sub");
+    expect(await scalar("select nullif(current_setting('request.jwt.claim.sub'), '')")).toBeNull();
     expect(await capture("Hello")).toBe(true);
     expect(await capture("Hello")).toBe(true);
     expect(await capture("Other")).toBe(false);
     await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    expect(await scalar(`select count(*)::int from public.activity_events e join public.inbox_items i
+      on e.workspace_id=i.workspace_id and e.summary_diff->>'inboxItemId'=i.id::text
+      where e.workspace_id=$1 and e.actor_user_id=$2 and e.correlation_id=$3 and e.command_name='capture_item'`,
+      [workspace,user,request])).toBe(1);
     expect(await scalar("select count(*)::int from public.inbox_items where workspace_id=$1 and capture_source='iOS'",[workspace])).toBe(1);
     await database.query("select public.configure_shortcut($1,null)",[workspace]);
     await database.exec("set role service_role");
