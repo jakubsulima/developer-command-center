@@ -384,7 +384,7 @@ describe("StoreProvider", () => {
     for (const name of ["Resolve", "InboxStatus", "Visibility", "Commitment", "GoalStatus", "Project", "Goal", "AI", "Review", "Export", "Reload"]) await user.click(screen.getByRole("button", { name }));
     await waitFor(() => {
       expect(repository.resolveInboxRemote).toHaveBeenCalledWith("in-1");
-      expect(repository.setInboxStatusRemote).toHaveBeenCalledWith("in-1", "discarded", undefined);
+      expect(repository.setInboxStatusRemote).toHaveBeenCalledWith("in-1", "discarded", undefined, undefined);
       expect(repository.setEntityVisibilityRemote).toHaveBeenCalledWith("know-1", "archived");
       expect(repository.setCommitmentStatusRemote).toHaveBeenCalledWith("portfolio-v2", "released");
       expect(repository.setLearningGoalStatusRemote).toHaveBeenCalledWith("goal-ts-modeling", "abandoned", "Zmiana kierunku");

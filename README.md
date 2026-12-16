@@ -23,7 +23,9 @@ The interface is available in English and Polish on desktop and mobile. You can 
 
 ### Optional AI assistance
 
-The **Inbox Assistant** suggests what to do with a selected entry. You can accept, edit, or dismiss the suggestion. **AI Review** looks at progress across active action groups and suggests next steps. You start both features manually. In Supabase mode, server-side functions send the configured provider only the context needed to generate a response. The demo simulates responses locally.
+Open **Inbox** at `/inbox`. Enter saves a thought and keeps the editor open. Shift+Enter inserts a line break. Paste a bulleted list to save separate entries. Mark an entry done to create a completed action, or save an idea under Someday / Maybe. [Set up iPhone Shortcuts](docs/inbox-ios.md) for capture from the share sheet.
+
+The **Inbox Assistant** suggests what to do with a selected entry or a batch of up to 40 entries per model request. The batch preview and manual changes stay in this browser. You can analyze only new entries or rerun the analysis. You can accept, edit, or dismiss the suggestion. **AI Review** looks at progress across active action groups and suggests next steps. You start both features manually. In Supabase mode, server-side functions send the configured provider only the context needed to generate a response. The demo simulates responses locally.
 
 If you use your own assistant, you can choose the sources and copy context from a project, action group, or action as Markdown or JSON.
 

@@ -42,6 +42,7 @@ const navigation = [
 ];
 
 const moreWorkspaceLinks = [
+  { path: "/inbox", label: t("Skrzynka"), description: t("Do uporządkowania"), icon: Inbox },
   { path: "/goals", label: t("Grupy działań"), description: t("Powiązane działania"), icon: Flag },
   { path: "/routines", label: t("Rutyny"), description: t("Działania cykliczne"), icon: Repeat2 },
   { path: "/ai", label: t("Przegląd AI"), description: t("Rekomendacje dla grup działań"), icon: Sparkles },
@@ -102,15 +103,15 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
   const initials = user?.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "U";
   const addIsOpen = quickAddOpen || Boolean(addAction?.active);
   const aiReviewActive = Boolean(matchPath("/ai", location.pathname));
-  const knowledgeSearch = location.pathname === "/knowledge" ? location.search : "";
-  const knowledgeInboxActive = location.pathname === "/knowledge" && new URLSearchParams(location.search).get("section") === "inbox";
-  const moreActive = ["/review", "/goals", "/ai", "/routines", "/settings"].some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`));
+  const knowledgeSearch = ["/knowledge", "/inbox"].includes(location.pathname) ? location.search : "";
+  const knowledgeInboxActive = location.pathname === "/inbox";
+  const moreActive = ["/inbox", "/review", "/goals", "/ai", "/routines", "/settings"].some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`));
   const mobileNavIndicator = useMobileNavIndicator(loading, location.pathname);
   const openQuickAdd = useCallback((request?: AppShellQuickAddRequest) => {
     if (loadingView) return;
     quickAddReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     beginPerformanceTiming("quick-add");
-    setQuickAddRequest(request);
+    setQuickAddRequest(request ?? { mode: "inbox" });
     setQuickAddSession((session) => session + 1);
     setQuickAddOpen(true);
   }, [loadingView]);
@@ -254,7 +255,15 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
   return (
     <PageSearchContext.Provider value={searchScope}>
     <PageActionsContext.Provider value={
-      addAction?.menu ? <AddMenu label={addAction.label} ariaLabel={addAction.ariaLabel} items={addAction.menu} disabled={loadingView} onSelect={openQuickAdd} /> : addAction ? <Button className={`page-add-button${addIsOpen ? " is-active" : ""}`} disabled={loadingView} aria-label={addAction.ariaLabel} title={addAction.label} aria-expanded={addIsOpen} aria-haspopup="dialog" onClick={triggerAdd}><Plus /><span>{addAction.label}</span></Button> : null
+      addAction ? <>
+        {(!addAction.menu || addAction.quickAdd) && <Button className={`page-add-button${addIsOpen ? " is-active" : ""}`}
+          disabled={loadingView} aria-label={addAction.quickAdd && addAction.menu ? t("Dodaj Działanie do Projektu") : addAction.ariaLabel}
+          title={addAction.label} aria-expanded={addIsOpen} aria-haspopup="dialog" onClick={triggerAdd}>
+          <Plus /><span>{addAction.label}</span>
+        </Button>}
+        {addAction.menu && <AddMenu iconOnly={Boolean(addAction.quickAdd)} label={addAction.label} ariaLabel={addAction.ariaLabel}
+          items={addAction.menu} disabled={loadingView} onSelect={openQuickAdd} />}
+      </> : null
     }>
     <div className={`app-shell ${aside ? "with-aside" : ""}${appearance ? ` ${appearance}` : ""}${mobileHeaderHidden ? " mobile-header-hidden" : ""}`}>
       <a className="workspace-skip-link" href="#workspace-main" onClick={(event) => {
@@ -338,7 +347,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
             <nav className="mobile-more-group" aria-labelledby="mobile-more-work-heading">
               {moreWorkspaceLinks.map(({ path, label, description, icon: Icon }) => {
                 const current = matchPath({ path, end: false }, location.pathname);
-                const count = path === "/goals" ? activeGoals : path === "/routines" ? activeRoutines : undefined;
+                const count = path === "/inbox" ? newInboxCount : path === "/goals" ? activeGoals : path === "/routines" ? activeRoutines : undefined;
                 return (
                   <Link key={path} className="mobile-more-row" to={path} aria-current={current ? "page" : undefined} onClick={() => setProfileCenterOpen(false)}>
                     <span className="mobile-more-icon"><Icon aria-hidden="true" /></span>

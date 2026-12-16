@@ -280,21 +280,15 @@ it("przywraca frazę z historii adresu", async () => {
   expect(mocks.page).toHaveBeenCalledWith("knowledge", 50, expect.objectContaining({ searchText: "original" }));
 });
 
-it("umieszcza Filtry obok zakładek Biblioteki, poza zakresem klawiszy tablisty", async () => {
+it("zachowuje dostęp do filtrów po wydzieleniu Skrzynki z Biblioteki", async () => {
   const user = userEvent.setup();
   start("/knowledge");
-  const tabs = screen.getByRole("tablist", { name: "Widoki Wiedzy" });
+  expect(screen.queryByRole("tab", {name:/Skrzynka/})).not.toBeInTheDocument();
   const filters = screen.getByRole("button", { name: "Filtry Biblioteki" });
-  expect(filters.parentElement).toBe(tabs.parentElement);
   expect(filters).toHaveTextContent(/^$/);
-  expect(within(tabs).queryByRole("button")).not.toBeInTheDocument();
   await user.click(filters);
   await user.click(screen.getByRole("button", { name: "Zamknij okno" }));
   expect(filters).toHaveFocus();
-  within(tabs).getByRole("tab", { name: "Biblioteka" }).focus();
-  await user.keyboard("{ArrowRight}");
-  expect(within(tabs).getByRole("tab", { name: /^Skrzynka/ })).toHaveFocus();
-  expect(screen.queryByRole("button", { name: "Filtry Biblioteki" })).not.toBeInTheDocument();
 });
 
 it("pokazuje Kurs JS po wyszukaniu nazwy powiązanego projektu", () => {

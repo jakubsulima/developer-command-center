@@ -101,7 +101,6 @@ export function ProjectDetailPage() {
   const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const project = projectProjection(state, projectId ?? "");
   const projectKnowledgeQuery = useProjectKnowledgeItems(projectId ?? "");
-  const existingBooksQuery = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, { resourceFormat: "book" });
   const now = useWorkspaceClock();
   const planRead = useCurrentWeekPlan(now);
   const currentPlan = planRead.plan;
@@ -113,6 +112,17 @@ export function ProjectDetailPage() {
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const tabId = useId();
   const preset = normalizeProjectPreset(project?.preset);
+  const choosingBook = dialog === "existing-book" && preset === "reading" && project?.visibility === "active";
+  const existingBooksQuery = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, { resourceFormat: "book" }, choosingBook);
+  const availableBooks = useMemo(() => {
+    if (!choosingBook || !existingBooksQuery.data) return [];
+    const linked = new Set(projectKnowledgeQuery.ids);
+    const candidates = new Map(existingBooksQuery.data.items.map(item => [item.id, item]));
+    // Apply local edits only to loaded pages, preserving the cursor order.
+    for (const item of state.knowledge) if (candidates.has(item.id)) candidates.set(item.id, item);
+    return [...candidates.values()].filter(item =>
+      item.resourceFormat === "book" && !item.archivedAt && !item.trashedAt && !linked.has(item.id));
+  }, [choosingBook, existingBooksQuery.data, projectKnowledgeQuery.ids, state.knowledge]);
   const initialProjectForm = {
     name: project?.name ?? "",
     description: project?.description ?? "",
@@ -212,10 +222,6 @@ export function ProjectDetailPage() {
   const projectUrl = `/projects/${encodeURIComponent(project.id)}${projectQuery ? `?${projectQuery}` : ""}`;
   const projectBreadcrumbs: NavigationBreadcrumb[] = breadcrumbsForPage(location.state, [{ label: t("Projekty"), to: "/projects" }], { label: project.name, to: projectUrl });
   const projectNavigation = { breadcrumbs: projectBreadcrumbs, returnTo: locationAddress(location), returnLabel: t("Projekt: {0}", project.name) };
-  const availableBooks = [...new Map([...(existingBooksQuery.data?.items ?? []), ...state.knowledge]
-    .filter((item) => item.resourceFormat === "book" && !item.archivedAt && !item.trashedAt && !knowledge.some((linked) => linked.id === item.id))
-    .map((item) => [item.id, item])).values()];
-
   const run = async (operation: () => Promise<unknown>, onSuccess: () => void) => {
     if (saving) return;
     setSaving(true);
@@ -294,6 +300,7 @@ export function ProjectDetailPage() {
   const addAction: AppShellAddAction = {
     label: t("Dodaj"),
     ariaLabel: t("Dodaj w Projekcie {0}", project.name),
+    quickAdd: {mode:"action",areaId:project.id,pinnedToToday:false,draftKey:`project-${project.id}-actions`},
     menu: [
       ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: bookRequest }] : []),
       { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
@@ -455,7 +462,29 @@ export function ProjectDetailPage() {
           id={`${tabId}-panel-${value}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${value}`} hidden />)}
       </>}
     </div>
-    <Modal open={dialog === "existing-book"} title={t("Połącz książkę z Biblioteki")} onClose={() => setDialog(undefined)}><p className="modal-intro">{t("Książka pozostaje tym samym elementem Wiedzy; Projekt dostaje wspólne powiązanie.")}</p>{existingBooksQuery.isError ? <p className="auth-message error" role="alert">{t("Nie udało się wczytać książek.")}{" "}<button type="button" onClick={() => void existingBooksQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}{availableBooks.length ? <div className="project-entity-list">{availableBooks.map((item) => <Panel className="entity-card" key={item.id}><BookMarked /><span><strong>{item.title}</strong><small>{[item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ")}</small></span><Button loading={saving} onClick={() => linkExistingBook(item)}>{t("Połącz")}</Button></Panel>)}</div> : existingBooksQuery.isError ? null : <EmptyState icon={<BookOpen />} title={t("Brak dostępnych książek")} detail={t("Dodaj książkę do Biblioteki albo zmień istniejący Materiał na książkę.")} />}{existingBooksQuery.hasNextPage ? <div className="list-pagination"><Button loading={existingBooksQuery.isFetchingNextPage} onClick={() => void existingBooksQuery.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}{error ? <p className="auth-message error" role="alert">{error}</p> : null}<div className="modal-actions"><Button onClick={() => setDialog(undefined)}>{t("Zamknij")}</Button></div></Modal>
+    <Modal open={choosingBook} title={t("Połącz książkę z Biblioteki")} onClose={() => setDialog(undefined)} closeDisabled={saving}>
+      <p className="modal-intro">{t("Książka pozostaje tym samym elementem Wiedzy; Projekt dostaje wspólne powiązanie.")}</p>
+      {existingBooksQuery.isPending && <p role="status">{t("Ładowanie książek…")}</p>}
+      {existingBooksQuery.isError && <p className="auth-message error" role="alert">
+        {t("Nie udało się wczytać książek.")}{" "}
+        <button type="button" onClick={() => void (existingBooksQuery.isFetchNextPageError
+          ? existingBooksQuery.fetchNextPage() : existingBooksQuery.refetch())}>{t("Spróbuj ponownie")}</button>
+      </p>}
+      {availableBooks.length > 0 && <div className="project-entity-list">
+        {availableBooks.map(item => <Panel className="entity-card" key={item.id}>
+          <BookMarked aria-hidden="true" />
+          <span><strong>{item.title}</strong><small>{[item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ")}</small></span>
+          <Button loading={saving} onClick={() => linkExistingBook(item)}>{t("Połącz")}</Button>
+        </Panel>)}
+      </div>}
+      {existingBooksQuery.isSuccess && !availableBooks.length && !existingBooksQuery.hasNextPage &&
+        <EmptyState icon={<BookOpen />} title={t("Brak dostępnych książek")} detail={t("Dodaj książkę do Biblioteki albo zmień istniejący Materiał na książkę.")} />}
+      {existingBooksQuery.hasNextPage && !existingBooksQuery.isError && <div className="list-pagination">
+        <Button loading={existingBooksQuery.isFetchingNextPage} onClick={() => void existingBooksQuery.fetchNextPage()}>{t("Załaduj starsze")}</Button>
+      </div>}
+      {error && <p className="auth-message error" role="alert">{error}</p>}
+      <div className="modal-actions"><Button disabled={saving} onClick={() => setDialog(undefined)}>{t("Zamknij")}</Button></div>
+    </Modal>
         {(() => { const action = actions.find((candidate) => candidate.id === statusTarget?.action.id); const key = action ? `project-action-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} busy={Boolean(key && mutation.isBusy(key))} error={key ? mutation.error(key) : undefined} compact onClose={closeStatusEditor} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
 
     <Modal initialFocusSelector={focusPreset ? "#project-preset" : undefined} open={dialog === "edit"} closeDisabled={saving} title={t("Edytuj Projekt")} onClose={closeProjectEditor}>

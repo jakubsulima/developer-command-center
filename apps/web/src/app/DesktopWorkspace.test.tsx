@@ -270,10 +270,8 @@ it("honoruje adres sekcji i zachowuje filtry w jednym widoku Projektu", async ()
 it("menu Projektu otwiera właściwy formularz, zapisuje opis i przywraca fokus", async () => {
   const user = userEvent.setup();
   renderWorkspace("/projects/one");
-  const trigger = await screen.findByRole("button", { name: "Dodaj w Projekcie Projekt one" });
+  const trigger = await screen.findByRole("button", { name: "Dodaj Działanie do Projektu" });
   await user.click(trigger);
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("menuitem", { name: "Działanie" }));
   const dialog = await screen.findByRole("dialog", { name: "Nowe Działanie" });
   await user.type(within(dialog).getByLabelText("Co chcesz zrobić?"), "Nowy krok Projektu");
   await user.type(within(dialog).getByLabelText("Opis"), "Opis bez rozwijania");
@@ -398,7 +396,7 @@ it("przetwarza wpis w bocznym panelu, zachowuje oryginał i tworzy rzeczywiste D
   expect(await within(processing).findByRole("status")).toHaveTextContent("Zapisano.");
   expect(screen.getByRole("link", { name: "Druga myśl do przetworzenia" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("tab", { name: "Przetworzone" }));
+  await user.click(screen.getByRole("tab", { name: "Historia" }));
   expect(await screen.findByRole("link", { name: "Pierwsza myśl do przetworzenia" })).toBeInTheDocument();
   await user.click(within(screen.getByRole("navigation", { name: "Główna nawigacja" })).getByRole("link", { name: "Działania" }));
   const action = await screen.findByRole("link", { name: "Nowy krok ze Skrzynki" });
@@ -461,6 +459,14 @@ it("filtruje i grupuje Projekty z bezpośredniego paska desktopowego", async () 
   const filter = await screen.findByRole("combobox", { name: "Filtruj po kategorii" });
   expect(screen.queryByLabelText("Więcej opcji widoku")).not.toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })).toHaveLength(2);
+  expect(screen.getAllByRole("link", { name: /Otwórz projekt Projekt/ }).map(link => link.textContent))
+    .toEqual(["Projekt one", "Projekt two", "Projekt one"]);
+  for (const link of screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })) {
+    const row = link.closest("li")!;
+    expect(within(row).getByText("Bieżący krok")).toBeVisible();
+    expect([...row.querySelectorAll(".project-row-metrics strong")].map(count => count.textContent))
+      .toEqual(["2", "1", "2"]);
+  }
   await user.selectOptions(filter, "work");
   expect(screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })).toHaveLength(1);
   expect(screen.queryByRole("link", { name: "Otwórz projekt Projekt two" })).not.toBeInTheDocument();

@@ -9,7 +9,9 @@ import { AppShell, PageHeading } from "../components/AppShell";
 import { Badge, Button } from "../components/ui";
 import { locationAddress } from "../domain/navigation";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { projectProjections, projectSignal, type ProjectSignal } from "../domain/projectModule";
+import { projectListRows, type ProjectSignal } from "../domain/projectModule";
+import { localDateForTimeZone } from "../domain/activity";
+import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import "../components/workspace-list.css";
 import "./projects-workspace.css";
@@ -44,7 +46,8 @@ export function ProjectsPage() {
     else next.set("view", nextView);
     setParams(next);
   };
-  const projects = projectProjections(state, view);
+  const today = localDateForTimeZone(useWorkspaceClock(), state.workspaceTimezone);
+  const projects = useMemo(() => projectListRows(state, view, today), [state, view, today]);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [grouped, setGrouped] = useState(true);
   const [manageCategories, setManageCategories] = useState(false);
@@ -55,12 +58,6 @@ export function ProjectsPage() {
   const viewLabel = view === "active" ? t("Aktywne") : view === "archived" ? t("Archiwum") : t("Kosz");
   const selectedCategory = categoryFilter === "uncategorized" ? t("Bez kategorii") : categories.find((category) => category.id === categoryFilter)?.name;
   const viewSummary = t("Projekty w widoku: {0}{1}{2}", filteredProjects.length, grouped && groups.reduce((sum, group) => sum + group.projects.length, 0) > filteredProjects.length ? " (unikatowe)" : "", selectedCategory ? ` · ${selectedCategory}` : "");
-
-  const metrics = useMemo(() => new Map(projectProjections(state).map((project) => [project.id, {
-    goals: project.goals.filter((goal) => goal.visibility === "active").length,
-    actions: project.actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status)).length,
-    knowledge: project.knowledge.filter((item) => !item.archivedAt && !item.trashedAt).length
-  }])), [state]);
 
   return <AppShell addAction={{ label: t("Nowy Projekt"), shortLabel: t("Projekt"), ariaLabel: t("Dodaj nowy Projekt"), quickAdd: { mode: "project", pinnedToToday: false, draftKey: "projects-list", projectCategoryIds: categoryFilter && categoryFilter !== "uncategorized" ? [categoryFilter] : [] } }}>
     <PageHeading className="project-page-heading" title={t("Projekty")} eyebrow={viewSummary} action={!desktop ? <div className="project-heading-actions">
@@ -100,8 +97,7 @@ export function ProjectsPage() {
       <div className="project-category-items">
       {group.projects.length ? <div className="project-list-columns" aria-hidden="true"><span>{t("Projekt")}</span><span>{view === "active" ? t("Najbliższy ruch") : t("Opis")}</span><span>{t("Powiązania")}</span>{view !== "active" ? <span /> : null}</div> : null}
       {group.projects.length ? <ul className="workspace-list project-list" role="list">{group.projects.map((project) => {
-      const counts = metrics.get(project.id) ?? { goals: 0, actions: 0, knowledge: 0 };
-      const signal = view === "active" ? projectSignal(state, project.id) : undefined;
+      const { counts, signal } = project;
       const rowCategories = categories.filter((category) => project.categoryIds?.includes(category.id) && (!grouped || category.id !== group.id));
       const cardId = grouped ? `project-${project.id}-${group.id}` : `project-${project.id}`;
       const Title = grouped ? "h3" : "h2";

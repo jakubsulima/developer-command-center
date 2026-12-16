@@ -49,3 +49,9 @@ export function suggestCaptureKind(raw: string) {
   if (text.split(/[\n;]|[.!]\s/).some((part) => step.test(part.trim()))) return;
   if (/^(zauważył[ae]m|obserwacja|i noticed|observation)[:,]?\s+\S/iu.test(text)) return "note";
 }
+
+export function captureList(text: string) {
+  const lines = text.split(/\r?\n/).filter(line => line.trim());
+  const points = lines.map(line => line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/u)?.[1]?.trim());
+  return points.length > 1 && points.every(Boolean) ? points as string[] : [];
+}

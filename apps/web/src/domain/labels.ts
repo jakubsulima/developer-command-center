@@ -13,7 +13,7 @@ export function knowledgeDefaultRelationMeaning(kind: KnowledgeKind): KnowledgeR
   if (kind === "resource") return "material";
   return "reference";
 }
-export const inboxStatusLabels: Record<InboxStatus, string> = { unprocessed: t("Nowe"), snoozed: t("Odłożone"), resolved: t("Przetworzone"), discarded: t("Odrzucone") };
+export const inboxStatusLabels: Record<InboxStatus, string> = { unprocessed: t("Do uporządkowania"), snoozed: t("Odłożone"), someday: t("Kiedyś / Może"), resolved: t("Historia"), discarded: t("Odrzucone") };
 export const actionStatusLabels: Record<ActionStatus, string> = { ready: t("Do zrobienia"), in_progress: t("W toku"), testing: t("W trakcie testowania"), blocked: t("Zablokowane"), completed: t("Ukończone"), skipped: t("Pominięte"), cancelled: t("Anulowane") };
 export const progressKindLabels: Record<ProgressKind, string> = { note: t("Notatka"), decision: t("Decyzja"), result: t("Rezultat"), evidence: t("Dowód"), blocker: t("Blokada") };
 export const visibilityLabels = { active: t("Aktywne"), archived: t("Archiwum"), trashed: t("Kosz") } as const;

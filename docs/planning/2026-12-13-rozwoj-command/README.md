@@ -152,9 +152,13 @@ Sprawdzić koszty przed optymalizacją. P01 może być pierwszą kartą całego 
 
 | Odbiór | Karta | Wymaga | Rozmiar |
 | --- | --- | --- | --- |
-| [ ] | [P01 · Pomiar czasu i liczby kroków przed zmianami](P01.md) | — | S |
-| [ ] | [P02 · Ogranicz powtórne obliczenia listy Projektów](P02.md) | [P01](P01.md) | M |
-| [ ] | [P03 · Pobieraj wybór książek dopiero wtedy, gdy jest potrzebny](P03.md) | [P01](P01.md) | S |
+| [x] | [P01 · Pomiar czasu i liczby kroków przed zmianami](P01.md) | — | S |
+| [x] | [P02 · Ogranicz powtórne obliczenia listy Projektów](P02.md) | [P01](P01.md) | M |
+| [x] | [P03 · Pobieraj wybór książek dopiero wtedy, gdy jest potrzebny](P03.md) | [P01](P01.md) | S |
+
+**Odbiór etapu 6 · 14 grudnia 2026** — ukończono P01 → P02 → P03 i 9/9 kryteriów. [Raport, warunki i instrukcja powtórzenia](../../performance/2026-12-14-projects.md) obejmują 108 prób w trzech pełnych przebiegach. Przy 100 Projektach mediana czasu od kliknięcia do gotowej listy zmieniła się z 68 na 44 ms przy 390 px i z 64 na 37 ms przy 1366 px w końcowym buildzie pomiarowym. Jedno wywołanie projectProjections zamiast dwóch. Przy 10 Projektach brak wyraźnej poprawy czasu listy. Kandydaci do połączenia są pobierani po otwarciu wyboru w aktywnej Czytelni. Dla małego zestawu pierwsza karta w dialogu pojawiła się później o 15 i 7 ms.
+
+Przeszły zestawy cząstkowe (44, 57 i 70 testów), pełne `pnpm test` (935/935 w 95 plikach), `pnpm lint`, `pnpm typecheck`, `VITE_DATA_BACKEND=demo pnpm build`, `pnpm performance:audit-ui`, `pnpm performance:report -- --baseline docs/performance/plan-06-baseline.json` i `git diff --check`. W DOM pozostaje ostrzeżenie o braku implementacji window.scrollTo. Chrome na fikcyjnych danych przy 330 × 844, 390 × 844 i 1366 × 850, bez fizycznego telefonu. Supabase sprawdzono na kontrolowanych odpowiedziach oraz w lokalnych testach migracji. Bez zdalnej bazy, pomiaru sieci produkcyjnej, włączania telemetrii i wdrożeń. Wycofanie w kartach.
 
 <a id="zasady-wspolne"></a>
 

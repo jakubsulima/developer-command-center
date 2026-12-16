@@ -32,5 +32,5 @@ export function useProjectKnowledgeItems(projectId: string) {
     return [...merged.values()].filter((item) => !item.archivedAt && !item.trashedAt)
       .sort((left, right) => (right.updatedAt ?? right.createdAt ?? "").localeCompare(left.updatedAt ?? left.createdAt ?? "") || left.id.localeCompare(right.id));
   }, [ids, readItems, state.knowledge]);
-  return { ...query, isPending: query.isPending && !readItems, items };
+  return { ...query, ids, isPending: query.isPending && !readItems, items };
 }

@@ -147,7 +147,7 @@ describe("repozytorium Supabase", () => {
       {},
       {
         inbox_items: {
-          "id,kind,raw_content,status,created_at,snoozed_until,discarded_at": { data: null, error: { code: "42703", message: "column inbox_items.snoozed_until does not exist" } },
+          "id,kind,raw_content,status,created_at,snoozed_until,discarded_at,resolved_to_ids,reviewed_at,capture_source": { data: null, error: { code: "42703", message: "column inbox_items.snoozed_until does not exist" } },
           "id,kind,raw_content,status,created_at": { data: legacyInbox, error: null }
         }
       }

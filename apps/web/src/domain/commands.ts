@@ -16,7 +16,7 @@ import type { ActionChanges, SetActionVisibilityInput } from "./types";
 
 export type InboxTriageIntent =
   | { kind: "goal"; goalId: string; actionId?: string; title: string; outcome: string; firstActionTitle?: string; areaId?: string; targetDate?: string; goalKind?: GoalKind; groupType?: ActionGroupType; templateId?: string; criteria?: Array<{ id: string; title: string; completed: boolean }> }
-  | { kind: "action"; actionId: string; title: string; detail?: string; goalId?: string; areaId?: string; pinnedToToday?: boolean; targetDate?: string }
+  | { kind: "action"; complete?: boolean; actionId: string; title: string; detail?: string; goalId?: string; areaId?: string; pinnedToToday?: boolean; targetDate?: string }
   | { kind: "knowledge"; knowledgeId: string; linkId?: string; projectLinkId?: string; sourceLinkId?: string; sourceBookId?: string; knowledgeKind: KnowledgeKind; title: string; detail: string; goalId?: string; projectId?: string; sourceUrl?: string; resourceFormat?: "book"; resourceAuthor?: string; readingStatus?: ReadingStatus };
 
 export type DomainCommand =
@@ -271,7 +271,15 @@ export type DomainCommand =
   executionId?: string;
   decidedAt: string;
 } | {
+  type: "merge_inbox_action";
+  inboxItemId: string;
+  actionId: string;
+  expectedVersion: number;
+  detail: string;
+  changedAt: string;
+} | {
   type: "set_inbox_status";
+  linkedActionId?: string;
   inboxItemId: string;
   status: InboxStatus;
   changedAt: string;
@@ -471,6 +479,9 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       type: "create_action", id: command.intent.actionId, title: command.intent.title, detail: command.intent.detail,
       goalId: command.intent.goalId, areaId: command.intent.areaId, pinnedToToday: command.intent.pinnedToToday, scheduledFor: command.intent.targetDate, createdAt: command.decidedAt
     });
+    if (command.intent.kind === "action" && command.intent.complete) {
+      next = executeDomainCommand(next, { type: "set_action_status", actionId: command.intent.actionId, status: "completed", changedAt: command.decidedAt });
+    }
     if (command.intent.kind === "knowledge") {
       next = executeDomainCommand(next, {
         type: "create_knowledge", id: command.intent.knowledgeId, kind: command.intent.knowledgeKind,
@@ -1010,6 +1021,13 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     return { ...state, knowledge, knowledgeLinks };
   }
 
+  if (command.type === "merge_inbox_action") {
+    if (!state.inbox.some(i => i.id === command.inboxItemId && i.status === "unprocessed")) throw Error("inbox_item_not_available");
+    const updated = executeDomainCommand(state, {...command,type:"update_action"});
+    return executeDomainCommand(updated, {type:"set_inbox_status",inboxItemId:command.inboxItemId,
+      linkedActionId:command.actionId,status:"resolved",changedAt:command.changedAt});
+  }
+
   if (command.type === "set_inbox_status") {
     if (!state.inbox.some((item) => item.id === command.inboxItemId)) throw new Error("inbox_item_not_found");
     if (command.status === "snoozed" && !command.snoozedUntil) throw new Error("snooze_date_required");
@@ -1018,6 +1036,10 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       inbox: state.inbox.map((item) => item.id === command.inboxItemId ? {
         ...item,
         status: command.status,
+        resolvedToIds: command.linkedActionId
+          ? [...(item.resolvedToIds ?? []).filter(id => id !== command.linkedActionId), ...(command.status === "resolved" ? [command.linkedActionId] : [])]
+          : item.resolvedToIds,
+        reviewedAt: command.status === "someday" ? command.changedAt : item.reviewedAt,
         snoozedUntil: command.status === "snoozed" ? command.snoozedUntil : undefined,
         discardedAt: command.status === "discarded" ? command.changedAt : undefined
       } : item)

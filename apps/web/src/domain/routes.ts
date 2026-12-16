@@ -13,7 +13,7 @@ export function routeForEntity(entity: EntityRoute) {
   if (entity.type === "goal") return `/goals/${id}`;
   if (entity.type === "action") return `/actions/${id}`;
   if (entity.type === "knowledge") return `/knowledge/${id}`;
-  return `/knowledge?section=inbox&status=${entity.status}&item=${id}`;
+  return `/inbox?status=${entity.status}&item=${id}`;
 }
 
 export function goalActionRoute(goalId: string, actionId: string) {
