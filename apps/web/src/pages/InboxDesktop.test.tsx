@@ -278,10 +278,10 @@ it("pozwala odrzucić wpis klawiaturą z menu w widoku mobilnym", async () => {
   desktop = false;
   const user = userEvent.setup();
   start();
-  const trigger = within(row("a")).getByRole("button", { name: "Więcej opcji wpisu" });
+  const trigger = within(row("a")).getByRole("button", { name: "Więcej opcji wpisu · Pierwsza myśl" });
   trigger.focus();
   await user.keyboard("{ArrowDown}");
-  const menu = screen.getByRole("menu", { name: "Więcej opcji wpisu" });
+  const menu = screen.getByRole("menu", { name: "Więcej opcji wpisu · Pierwsza myśl" });
   expect(within(menu).getByRole("menuitem", { name: "Oznacz jako wykonane" })).toHaveFocus();
   await user.keyboard("{Escape}");
   expect(menu).not.toBeInTheDocument();
@@ -290,7 +290,8 @@ it("pozwala odrzucić wpis klawiaturą z menu w widoku mobilnym", async () => {
   await user.keyboard("{ArrowUp}{Enter}");
   expect(mocks.status).toHaveBeenCalledWith("a", "discarded");
   expect(row("a")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("tab", { name: "Historia" }));
+  await user.click(screen.getByRole("button", { name: /Widoki Skrzynki/ }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Historia" }));
   await user.click(screen.getByRole("button", { name: "Odrzucone" }));
   expect(within(row("a")).getByRole("link", { name: "Pierwsza myśl" })).toBeVisible();
 });
@@ -301,7 +302,7 @@ it("ponawia odłożenie wpisu bez zamykania szkicu innego wpisu", async () => {
     .mockImplementationOnce(() => new Promise<void>((resolve) => { finishStatus = resolve; }));
   const user = userEvent.setup();
   start();
-  await user.click(within(row("a")).getByRole("button", { name: "Więcej opcji wpisu" }));
+  await user.click(within(row("a")).getByRole("button", { name: "Więcej opcji wpisu · Pierwsza myśl" }));
   await user.click(screen.getByRole("menuitem", { name: "Odłóż do jutra" }));
   await within(row("a")).findByRole("alert");
   const content = await openNote(user, "b");
@@ -323,7 +324,7 @@ it("zachowuje formularz po zmianie szerokości z desktopu na mobile i z powrotem
   const content = await openNote(user);
   await user.clear(content); await user.type(content, "Treść na obu ekranach");
   await act(async () => { desktop = false; mediaListeners.forEach((listener) => listener()); });
-  const dialog = screen.getByRole("dialog", { name: "Zapisz w Bibliotece" });
+  const dialog = screen.getByRole("dialog", { name: "Zapisz notatkę" });
   expect(within(dialog).getByLabelText("Treść notatki")).toHaveValue("Treść na obu ekranach");
   expect(screen.queryByRole("complementary", { name: "Przetwarzanie wpisu" })).not.toBeInTheDocument();
   await act(async () => { desktop = true; mediaListeners.forEach((listener) => listener()); });
@@ -365,7 +366,10 @@ it("otwiera wskazany wpis z adresu bez resetowania wybranej intencji", async () 
 it("zachowuje poprawki podglądu i zapisuje tylko wskazany pomysł", async () => {
   const user = userEvent.setup();
   start();
-  const open = () => user.click(screen.getByRole("button",{name:"Uporządkuj z AI"}));
+  const open = async () => {
+    await user.click(screen.getByRole("button",{name:"Uporządkuj"}));
+    await user.click(screen.getByRole("menuitem",{name:"Uporządkuj z AI"}));
+  };
   await open();
   await user.click(screen.getByRole("button",{name:"Analizuj nowe (2)"}));
   await user.selectOptions((await screen.findAllByLabelText("Proponowana akcja"))[0],"someday");
@@ -386,4 +390,20 @@ it("odhacza samodzielne Działanie bez pytania o Projekt", async () => {
   start();
   await user.click(await screen.findByRole("button",{name:"Oznacz jako wykonane"}));
   expect(mocks.triage).toHaveBeenCalledExactlyOnceWith("a",{kind:"action",complete:true,title:"Pierwsza myśl",detail:"Pierwsza myśl"});
+});
+
+it("rozróżnia częściową kolejkę i błąd pobierania z ponowieniem", async () => {
+  const user = userEvent.setup();
+  fixture.inbox = [];
+  const fetchNextPage = vi.fn();
+  const partial = { data: { items: [] }, hasNextPage: true, fetchNextPage };
+  mocks.page.mockReturnValue(partial);
+  const refresh = start();
+  expect(screen.getByText("Brak dopasowań we wczytanych wpisach")).toBeVisible();
+  expect(screen.queryByText("Zapisz do Skrzynki")).toBeNull();
+  mocks.page.mockReturnValue({ ...partial, isError: true, isFetchNextPageError: true });
+  refresh();
+  expect(screen.getByRole("alert")).toHaveTextContent("Nie udało się pobrać");
+  await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+  expect(fetchNextPage).toHaveBeenCalledOnce();
 });

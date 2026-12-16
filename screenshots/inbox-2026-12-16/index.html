@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skrzynka · porównanie</title>
+<style>
+:root { color-scheme:dark; background:#0b111c; color:#f5f7fa; font:16px/1.5 system-ui }
+body { margin:auto; max-width:1440px; padding:16px }
+h1 { font-size:24px; margin:0 }
+header { display:flex; flex-wrap:wrap; gap:16px; align-items:center }
+select { padding:8px; font-size:16px; min-height:44px }
+main { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:auto }
+h2 { font-size:16px; margin:16px 0 8px }
+img { width:100%; outline:1px solid #2b3d56; border-radius:8px }
+a { color:#8ab7ff }
+</style>
+<header><h1>Skrzynka</h1>
+<select id="size" aria-label="Rozmiar ekranu">
+<option>360 × 640</option><option selected>390 × 844</option><option>430 × 932</option>
+<option>768 × 1024</option><option>1199 × 800</option><option>1200 × 800</option><option>1440 × 900</option>
+</select>
+<select id="stage" aria-label="Widok">
+<option value="list">Lista</option><option value="open">Decyzja</option><option value="note">Notatka</option>
+<option value="saved">Po zapisie</option><option value="empty">Brak wyników</option>
+</select></header>
+<p id="measurement"></p>
+<main><section><h2>Przed</h2><a><img alt="Przed zmianami"></a></section>
+<section><h2>Po</h2><a><img alt="Po zmianach"></a></section></main>
+<script>
+const sizeSelect=document.querySelector('#size'), stageSelect=document.querySelector('#stage')
+function show(){
+  const width=parseInt(sizeSelect.value)
+  const [before,after]=[[334,185],[334,185],[282,185],[354,309],[354,309],[390,345],[338,345]][sizeSelect.selectedIndex]
+  document.querySelector('#measurement').textContent=stageSelect.value==='list'?
+    'Pierwszy tytuł od góry ekranu · '+before+' px → '+after+' px':'Wybierz zrzut, aby zobaczyć go w pełnym rozmiarze.'
+  document.querySelector('main').style.maxWidth=(2*width+16)+'px'
+  document.querySelectorAll('img').forEach((img,i)=>{
+    const file=(i?'after':'before')+'-'+width+'-'+stageSelect.value+'.png'
+    img.src=file
+    img.parentNode.href=file
+  })
+}
+sizeSelect.onchange=stageSelect.onchange=show
+show()
+</script>
+</html>

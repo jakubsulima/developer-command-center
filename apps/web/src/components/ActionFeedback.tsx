@@ -98,9 +98,11 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
         notice,
       ]);
     },
-    notifySuccess(message, action) {
+    notifySuccess(message, action, options) {
       const durationMs = action ? 12_000 : 5_000;
-      setNotices((current) => [...retainActionableNotices(current), { message, action, durationMs, event: "saved", id: crypto.randomUUID(), expiresAt: Date.now() + durationMs, working: false }]);
+      const id = crypto.randomUUID();
+      setNotices((current) => [...retainActionableNotices(current), { message, action, compact: options?.compact, durationMs, event: "saved", id, expiresAt: Date.now() + durationMs, working: false }]);
+      return () => setNotices(current => current.filter(notice => notice.id !== id));
     },
     notifyError(message) {
       setNotices((current) => [...retainActionableNotices(current).filter((notice) => notice.event !== "error" || notice.message !== message), { message, durationMs: 0, event: "error", id: crypto.randomUUID(), expiresAt: Number.POSITIVE_INFINITY, working: false }]);
@@ -146,7 +148,7 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
             <div className="undo-notice-slot" data-leaving={notice.dismissedAt !== undefined || undefined} inert={notice.dismissedAt !== undefined} key={notice.id}>
               <div className="undo-notice-clip">
                 <section
-                  className={`undo-notice undo-notice-${tone}`}
+                  className={`undo-notice undo-notice-${tone}`} data-compact={notice.compact}
                   role={isError ? "alert" : "status"}
                   onPointerEnter={() => interacting.current.add(notice.id)}
                   onPointerLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) interacting.current.delete(notice.id); }}

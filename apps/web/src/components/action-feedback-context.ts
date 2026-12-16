@@ -9,6 +9,7 @@ export interface UndoNoticeInput {
   undo: () => Promise<void> | void;
   action?: { label: string; onClick: () => Promise<void> | void };
   durationMs?: number;
+  compact?: boolean;
 }
 
 type ActionStatusNoticeInput = Omit<UndoNoticeInput, "undo"> & {
@@ -25,7 +26,7 @@ export function actionStatusFeedbackEvent(status: ActionStatus): ActionFeedbackE
 export interface ActionFeedbackValue {
   notifyUndo: (input: UndoNoticeInput) => void;
   notifyActionStatus: (input: ActionStatusNoticeInput) => void;
-  notifySuccess: (message: string, action?: UndoNoticeInput["action"]) => void;
+  notifySuccess: (message: string, action?: UndoNoticeInput["action"], options?: { compact?: boolean }) => () => void;
   notifyError: (message: string) => void;
 }
 

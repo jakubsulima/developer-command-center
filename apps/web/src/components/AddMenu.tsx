@@ -9,8 +9,8 @@ export type AddMenuItem = { label: string; icon: ReactNode; checked?: boolean } 
   { request: QuickAddRequest; onClick?: never } | { onClick: () => void; request?: never }
 );
 
-export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly = false }: {
-  label: string; ariaLabel: string; items: AddMenuItem[]; disabled?: boolean; iconOnly?: boolean;
+export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly = false, textOnly = false }: {
+  label: string; ariaLabel: string; items: AddMenuItem[]; disabled?: boolean; iconOnly?: boolean; textOnly?: boolean;
   onSelect?: (request: QuickAddRequest) => void;
 }) {
   const id = useId();
@@ -72,12 +72,12 @@ export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly 
   }, [open]);
 
   return <span ref={trigger} className="context-add-trigger">
-    <Button variant={iconOnly ? "ghost" : "secondary"} className={iconOnly ? "icon-button context-options-button" : `page-add-button${open && !disabled ? " is-active" : ""}`} disabled={disabled} aria-label={ariaLabel} title={label} aria-expanded={open && !disabled} aria-haspopup="menu" aria-controls={open && !disabled ? id : undefined}
+    <Button variant={iconOnly ? "ghost" : "secondary"} className={iconOnly ? "icon-button context-options-button" : textOnly ? "context-select-button" : `page-add-button${open && !disabled ? " is-active" : ""}`} disabled={disabled} aria-label={ariaLabel} title={label} aria-expanded={open && !disabled} aria-haspopup="menu" aria-controls={open && !disabled ? id : undefined}
       onClick={() => { focusLast.current = false; setOpen((value) => !value); }}
       onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); focusLast.current = event.key === "ArrowUp"; setOpen(true); }
         if (event.key === "Escape") setOpen(false);
-      }}>{iconOnly ? <MoreHorizontal aria-hidden="true" /> : <><Plus aria-hidden="true" /><span>{label}</span><ChevronDown className="context-add-chevron" aria-hidden="true" /></>}</Button>
+      }}>{iconOnly ? <MoreHorizontal aria-hidden="true" /> : <>{!textOnly && <Plus aria-hidden="true" />}<span>{label}</span><ChevronDown className="context-add-chevron" aria-hidden="true" /></>}</Button>
     {open && !disabled ? createPortal(<div ref={menu} id={id} className="context-add-menu" role="menu" aria-label={ariaLabel} style={position} onKeyDown={(event) => {
       const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -87,6 +87,7 @@ export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly 
         buttons[next]?.focus();
       } else if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
+        event.stopPropagation();
         if (event.key === "Tab") {
           const controls = Array.from(document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex]')).filter((element) => {
             if (menu.current?.contains(element) || element.tabIndex < 0 || element.matches(":disabled") || element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;

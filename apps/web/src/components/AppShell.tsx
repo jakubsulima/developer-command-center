@@ -415,7 +415,7 @@ export function PageActions({ children }: { children?: ReactNode }) {
   return <div className="page-actions">{children}{add}</div>;
 }
 
-export function PageHeading({ title, eyebrow, context, action, className = "" }: { title?: string; eyebrow?: string; context?: ReactNode; action?: ReactNode; className?: string }) {
+export function PageHeading({ title, mobileTitle, eyebrow, context, action, className = "" }: { title?: string; mobileTitle?: string; eyebrow?: string; context?: ReactNode; action?: ReactNode; className?: string }) {
   const searchScope = useContext(PageSearchContext);
   const persistent = useMobileLayout() && Boolean(searchScope);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -448,7 +448,7 @@ export function PageHeading({ title, eyebrow, context, action, className = "" }:
     <div className={`page-heading ${className}${context ? " page-heading-with-context" : ""}${searchOpen || persistent ? " is-search-open" : ""}`.trim()}>
       <div className="page-heading-copy">
         {title && <h1>{title}</h1>}
-        <div className="mobile-brand"><CommandBrand compact={searchOpen || persistent} /></div>
+        <div className="mobile-brand"><CommandBrand label={mobileTitle} compact={searchOpen || persistent} /></div>
         {eyebrow && !searchOpen && <span className="eyebrow">{eyebrow}</span>}
       </div>
       {persistent ? <>
