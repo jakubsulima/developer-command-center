@@ -29,13 +29,18 @@ a { color:#8ab7ff }
 <script>
 const sizeSelect=document.querySelector('#size'), stageSelect=document.querySelector('#stage')
 function show(){
-  const width=parseInt(sizeSelect.value)
-  const [before,after]=[[334,185],[334,185],[282,185],[354,309],[354,309],[390,345],[338,345]][sizeSelect.selectedIndex]
-  document.querySelector('#measurement').textContent=stageSelect.value==='list'?
+  const size = [
+    [360,334,185], [390,334,185], [430,282,185], [768,354,309],
+    [1199,354,309], [1200,390,345], [1440,338,345]
+  ][sizeSelect.selectedIndex]
+  const stage = ['list','open','note','saved','empty'][stageSelect.selectedIndex]
+  if (!size || !stage) return
+  const [width,before,after] = size
+  document.querySelector('#measurement').textContent=stage==='list'?
     'Pierwszy tytuł od góry ekranu · '+before+' px → '+after+' px':'Wybierz zrzut, aby zobaczyć go w pełnym rozmiarze.'
   document.querySelector('main').style.maxWidth=(2*width+16)+'px'
   document.querySelectorAll('img').forEach((img,i)=>{
-    const file=(i?'after':'before')+'-'+width+'-'+stageSelect.value+'.png'
+    const file=(i?'after':'before')+'-'+width+'-'+stage+'.png'
     img.src=file
     img.parentNode.href=file
   })
