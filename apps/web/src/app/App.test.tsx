@@ -580,13 +580,14 @@ describe("goal-centric workspace", () => {
     renderApp("/knowledge?section=inbox");
     await user.click(await screen.findByRole("link", { name: "Zrob budzet domowy" }));
     const dialog = screen.getByRole("dialog", { name: "Co chcesz z tym zrobić?" });
+    await user.click(within(dialog).getByText("Więcej możliwości"));
     await user.click(within(dialog).getByRole("button", { name: "Zaproponuj przez AI" }));
     const preview = await screen.findByRole("dialog", { name: "Podgląd propozycji AI" });
     expect(within(preview).getByText("Działanie")).toBeInTheDocument();
     expect(within(preview).getAllByText("Zrob budzet domowy").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Zrob budzet domowy").length).toBeGreaterThan(0);
     await user.click(within(preview).getByRole("button", { name: "Zatwierdź" }));
-    expect(await screen.findByText(/^Zapisano\. Działanie · /)).toBeInTheDocument();
+    expect(await screen.findByText("Dodano działanie")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Podgląd propozycji AI" })).not.toBeInTheDocument();
   });
 });

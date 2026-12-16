@@ -130,7 +130,7 @@
     bottom: calc(var(--mobile-nav-space) + var(--space-4) + env(safe-area-inset-bottom));
     width: min(440px, calc(100% - var(--notice-inset-start) - var(--notice-inset-end)));
   }
-  :root:has(.action-filter-trigger) .undo-stack { margin-block-end: var(--floating-action-filter-size); }
+  :root:has(.action-filter-trigger:not(.action-filter-trigger-inline)) .undo-stack { margin-block-end: var(--floating-action-filter-size); }
   .undo-notice { padding: var(--space-4); gap: 0 var(--space-2); }
   .undo-notice-actions .button { min-height: 44px; max-width: 100%; padding-inline: var(--space-2); white-space: normal; overflow-wrap: anywhere; }
   .undo-notice .undo-notice-close { width: 44px; height: 44px; margin: -8px -8px 0; }
@@ -143,3 +143,15 @@
   .undo-notice-progress { display: none; }
   .undo-notice-actions .button, .undo-notice .undo-notice-close { transition: none; }
 }
+
+.undo-notice[data-compact] {
+  grid-template-columns: minmax(0, 1fr) auto 44px;
+  padding: 8px 8px 8px 16px;
+  align-items: center;
+  background: var(--popover);
+  border-color: var(--border);
+}
+.undo-notice[data-compact] :is(.undo-notice-icon, .undo-notice-label) { display: none; }
+.undo-notice[data-compact] .undo-notice-actions { margin: 0; }
+.undo-notice[data-compact] .undo-notice-close { width: 44px; height: 44px; margin: 0; }
+.undo-notice[data-compact] .button { min-height: 44px; color: var(--ring); border: 0; background: transparent; font-size: 14px; }

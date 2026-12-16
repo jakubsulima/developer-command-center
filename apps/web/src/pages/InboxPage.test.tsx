@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ store: vi.fn(), triage: vi.fn(), proposal: vi.
 vi.mock("../app/useStore", () => ({ useStore: mocks.store }));
 vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "user" }, mode: "demo" }) }));
 vi.mock("../hooks/useWorkspaceInfinitePage", () => ({ useWorkspaceInfinitePage: () => ({ data: { items: [] } }), mergePagedItems: (items: unknown[]) => items }));
-vi.mock("../components/action-feedback-context", async (original) => ({ ...await original<typeof import("../components/action-feedback-context")>(), useActionFeedback: () => ({ notifyUndo: vi.fn() }) }));
+vi.mock("../components/action-feedback-context", async (original) => ({ ...await original<typeof import("../components/action-feedback-context")>(), useActionFeedback: () => ({ notifyUndo: vi.fn(), notifySuccess: vi.fn() }) }));
 
 beforeEach(() => {
   mocks.triage.mockReset().mockResolvedValue(undefined);
@@ -91,4 +91,16 @@ it("pozostawia niejasny pomysł w Skrzynce i zamyka podgląd",async () => {
   await user.click(await screen.findByRole("button",{name:"Pozostaw w Skrzynce"}));
   await waitFor(() => expect(screen.queryByText("Za mało danych.")).toBeNull());
   expect(mocks.triage).not.toHaveBeenCalled();
+});
+
+it("otwiera pełny adres z metadanych i pokazuje krótki adres bez parametrów", async () => {
+  const user = userEvent.setup();
+  const address = "https://www.example.org/docs/page?q=" + "a".repeat(300);
+  mocks.store().state.inbox[0].content = address;
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  const link = screen.getByRole("link", {name: address});
+  expect(link).toHaveTextContent("example.org › page");
+  await user.click(link.querySelector("small")!);
+  expect(within(screen.getByRole("dialog")).getByText(address)).toBeVisible();
+  expect(mocks.proposal).not.toHaveBeenCalled();
 });

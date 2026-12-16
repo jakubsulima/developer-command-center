@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
 import { useStore } from "../app/useStore";
 import { analyzeInbox, destinations, planChoices, type PlanRow } from "../domain/inboxPlan";
 import type { InboxItem } from "../domain/types";
@@ -8,12 +7,12 @@ import { t } from "../i18n/language";
 import { Modal } from "./Modal";
 import { Button } from "./ui";
 
-export function InboxPlan({items, rows, save, disabled, onApplied}: {
-  items: InboxItem[]; rows: PlanRow[]; save: (rows:PlanRow[]) => boolean; disabled:boolean; onApplied: (ids:string[]) => void
+export function InboxPlan({items, rows, save, open, onClose, onApplied}: {
+  items: InboxItem[]; rows: PlanRow[]; save: (rows:PlanRow[]) => boolean; open:boolean; onClose: () => void; onApplied: (ids:string[]) => void
 }) {
   const store = useStore();
   const {state} = store;
-  const [open,setOpen] = useState(false);
+
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [checked,setChecked] = useState<string[]>([]);
@@ -80,17 +79,16 @@ export function InboxPlan({items, rows, save, disabled, onApplied}: {
         }
         applied.push(id);
       }
-      setOpen(false);
+      onClose();
     } catch { setError(t("Przerwano zapis. Sprawdź powiązania i pozostałe wpisy. Wcześniejsze zmiany zostały zachowane.")); }
     finally {
       persist(rows.filter(row => !applied.includes(row.id)));
       setChecked([]); setBusy(false); onApplied(applied);
     }
   };
-  return <>
-    <Button disabled={disabled || !items.length} onClick={() => setOpen(true)}><Sparkles/>{t("Uporządkuj z AI")}</Button>
-    <Modal closeDisabled={busy} open={open} title={t("Uporządkuj z AI")} onClose={() => {if (!busy) setOpen(false);}}>
+  return <Modal closeDisabled={busy} open={open} title={t("Uporządkuj z AI")} onClose={() => {if (!busy) onClose();}}>
       <fieldset disabled={busy} className="inbox-plan">
+        <strong>{t("Analiza obejmuje całą Skrzynkę, także wpisy poza filtrami.")}</strong>
         <p>{store.mode === "demo" ? t("Demo przygotowuje podpowiedzi lokalnie.") : t("AI otrzyma treść wpisów, nazwy projektów i grup, powiązane działania, tytuły materiałów, pomysły oraz wcześniejsze propozycje.")}</p>
         {items.length > 40 && <small>{t("Jedno zapytanie obejmuje do 40 wpisów. Pełna analiza wymaga {0} zapytań.", Math.ceil(items.length/40))}</small>}
         <div className="button-row">
@@ -130,6 +128,5 @@ export function InboxPlan({items, rows, save, disabled, onApplied}: {
         {busy && <p role="status">{t("Trwa przetwarzanie…")}</p>}
         {current.length > 0 && <Button variant="primary" disabled={!selected.length} onClick={() => void apply()}>{t("Zatwierdź wybrane ({0})",selected.length)}</Button>}
       </fieldset>
-    </Modal>
-  </>;
+    </Modal>;
 }

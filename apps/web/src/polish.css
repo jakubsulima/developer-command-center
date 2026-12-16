@@ -98,15 +98,15 @@ textarea { line-height: 1.6; }
 .project-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .goal-card { padding: 24px; }
 .goal-card h2 { font-weight: 550; }
-.knowledge-list .panel, .inbox-item { background: var(--card); }
+.knowledge-list .panel { background: var(--card); }
 .knowledge-section-tabs { gap: var(--space-2); }
 .filter-pills button { border-radius: var(--radius-control); }
 .ai-review-settings-panel { border-radius: var(--radius-panel); background: var(--card); }
 .focus-detail .detail-title-block h1, .focus-detail .goal-overview h1 { letter-spacing: -.035em; }
 
 /* Library and inbox rows need breathing room around their controls. */
-.knowledge-list, .inbox-list { gap: var(--space-2); border: 0; }
-.knowledge-list .panel, .knowledge-list .panel:last-child, .inbox-list .inbox-item, .inbox-list .inbox-item:last-child { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--card); padding: 16px; }
+.knowledge-list { gap: var(--space-2); border: 0; }
+.knowledge-list .panel, .knowledge-list .panel:last-child { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--card); padding: 16px; }
 .knowledge-library-surface { border: 0; }
 .knowledge-controls .knowledge-search input { padding-left: 40px; }
 .knowledge-kind-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0; border: 0; border-radius: 0; }
@@ -185,9 +185,6 @@ textarea { line-height: 1.6; }
   .knowledge-kind-filters { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: var(--space-2); padding: 0 0 var(--space-2); border: 0; border-radius: 0; }
   .knowledge-kind-filters button { flex: 0 0 auto; display: inline-flex; flex-direction: row; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-control); font-size: 12px; white-space: nowrap; }
   .knowledge-list .panel { padding: var(--space-4); }
-  .inbox-list .inbox-item { padding: 16px; }
-  .inbox-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .inbox-actions .inbox-secondary-action { flex-direction: row; gap: var(--space-2); }
 
   #quick-capture, .return-reminder-settings, .ai-review-settings-panel { padding: var(--space-5) var(--space-4); margin-bottom: var(--space-5); }
   .bottom-nav {
@@ -303,11 +300,6 @@ textarea { line-height: 1.6; }
 .knowledge-kind-select > span { color: var(--muted-foreground); font-size: 13px; }
 .knowledge-kind-filters { gap: 8px; }
 .knowledge-kind-filters button { background: transparent; border-color: transparent; }
-.inbox-content-preview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.inbox-full-content { margin-top: 8px; font-size: 13px; }
-.inbox-full-content summary { cursor: pointer; color: var(--ring); padding-block: 8px; }
-.inbox-full-content p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.inbox-actions .button-primary { background: var(--surface-selected); border-color: #345382; color: #d7e6ff; }
 
 /* Details use a common, subdued secondary-action menu. */
 .project-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
@@ -364,9 +356,7 @@ textarea { line-height: 1.6; }
   .project-card-grid { gap: var(--space-2); }
   .knowledge-kind-filters { overflow-x: auto; padding-bottom: 0; }
   .knowledge-kind-filters button { min-height: 44px; padding-inline: var(--space-2); font-size: 13px; border-color: transparent; }
-  .inbox-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .inbox-actions .button-primary { flex: 1; }
-  .inbox-actions .inbox-secondary-action { padding-inline: var(--space-2); }
+
   .settings-section > summary { padding: var(--space-5) var(--space-4); gap: var(--space-2); }
   .settings-section-content { margin-inline: 16px; }
 }

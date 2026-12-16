@@ -164,7 +164,7 @@ describe("regresje nowego modelu grup działań", () => {
   it("przenosi dawny adres Skrzynki do osobnej sekcji w menu mobilnym", async () => {
     const user = userEvent.setup();
     renderApp("/knowledge?section=inbox");
-    await screen.findByRole("tab", {name:"Do uporządkowania", selected:true});
+    await screen.findByRole("button", {name:"Widoki Skrzynki · Do uporządkowania"});
     const trigger = screen.getByRole("button", {name:"Otwórz menu Więcej"});
     expect(trigger).toHaveAttribute("aria-current","page");
     await user.click(trigger);
@@ -393,7 +393,7 @@ describe("regresje nowego modelu grup działań", () => {
   it("wykonuje intencyjne triage Inboxu do Wiedzy i zachowuje źródło", async () => {
     const user = userEvent.setup();
     renderApp("/knowledge?section=inbox");
-    const source = await screen.findByText("https://www.postgresql.org/docs/current/erd.html");
+    const source = await screen.findByText("postgresql.org › erd.html");
     const item = source.closest("li") as HTMLElement;
     await user.click(within(item).getByRole("link", { name: "https://www.postgresql.org/docs/current/erd.html" }));
     const decision = screen.getByRole("dialog", { name: "Co chcesz z tym zrobić?" });
@@ -402,8 +402,9 @@ describe("regresje nowego modelu grup działań", () => {
     await user.type(screen.getByLabelText("Nazwa materiału"), "Dokumentacja PostgreSQL ERD");
     const knowledgeDialog = screen.getByRole("dialog", { name: "Zapisz w Bibliotece" });
     await user.click(within(knowledgeDialog).getByRole("button", { name: "Zapisz materiał" }));
-    const receipt = await screen.findByText("Zapisano. Materiał · Dokumentacja PostgreSQL ERD");
-    expect(within(receipt.closest(".inbox-finished") as HTMLElement).getByRole("link", { name: "Otwórz wynik" })).toHaveAttribute("href", expect.stringMatching(/^\/knowledge\//));
+    const receipt = await screen.findByRole("button", {name:"Otwórz"});
+    expect(receipt.closest('[role="status"]')).toHaveTextContent("Zapisano");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.click(within(screen.getByRole("navigation", { name: "Nawigacja mobilna" })).getByRole("link", { name: "Wiedza" }));
     expect(await screen.findByText("Dokumentacja PostgreSQL ERD")).toBeInTheDocument();
     expect(screen.getByText(/Źródło: Skrzynka/)).toBeInTheDocument();
@@ -995,4 +996,45 @@ it("pozwala zapisać tydzień mimo błędu kolejki powrotów", async () => {
     await userEvent.click(screen.getByRole("button", { name: "Zapisz podsumowanie" }));
     expect(await screen.findByText("Zapisano · rew. 1")).toBeVisible();
   } finally { page.mockRestore(); }
+});
+
+it("po zapisie notatki zachowuje listę, rozróżnia brak wyników i czyści filtry jednym kliknięciem", async () => {
+  const user = userEvent.setup();
+  renderApp("/inbox");
+  const list = await screen.findByRole("list", {name: "Wpisy Skrzynki"});
+  const [, next] = within(list).getAllByRole("link");
+  await user.click(within(list).getAllByRole("link")[0]!);
+  await user.click(screen.getByRole("button", {name: /Zapisz notatkę/}));
+  await user.click(screen.getByRole("button", {name: "Zapisz notatkę"}));
+  expect(await screen.findByText("Zapisano notatkę")).toBeVisible();
+  await waitFor(() => expect(next).toHaveFocus());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", {name: "Filtry Skrzynki"}));
+  await user.selectOptions(screen.getByLabelText("Rodzaj treści"), "voice");
+  await user.click(screen.getByRole("button", {name: "Gotowe"}));
+  expect(screen.getByText("Brak pasujących wpisów")).toBeVisible();
+  expect(screen.queryByText("Zapisano notatkę")).toBeNull();
+  expect(screen.queryByText("Zapisz do Skrzynki")).toBeNull();
+  expect(screen.queryByRole("button", {name:"Uporządkuj"})).toBeNull();
+  await user.click(screen.getByRole("button", {name:"Wyczyść filtry"}));
+  expect(within(screen.getByRole("list", {name: "Wpisy Skrzynki"})).getAllByRole("link")).toHaveLength(2);
+});
+
+it("w serii czeka na decyzję o przejściu do następnego wpisu", async () => {
+  const user = userEvent.setup();
+  renderApp("/inbox");
+  await user.click(await screen.findByRole("button", {name: "Uporządkuj"}));
+  await user.click(screen.getByRole("menuitem", {name: "Przejrzyj 3 wpisy"}));
+  await user.click(screen.getByRole("button", {name: /Zapisz notatkę/}));
+  await user.click(screen.getByRole("button", {name: "Zapisz notatkę"}));
+  const continuation = await screen.findByRole("dialog", {name: "Zapisano notatkę"});
+  expect(within(continuation).getByRole("button", {name: "Zakończ"})).toBeVisible();
+  expect(within(continuation).getByRole("link", {name: "Otwórz wynik"})).toHaveAttribute("href", expect.stringMatching(/^\/knowledge\//));
+  await user.click(within(continuation).getByRole("button", {name: "Następny wpis (2)"}));
+  const decision = await screen.findByRole("dialog", {name: "Co chcesz z tym zrobić?"});
+  await user.click(within(decision).getByRole("button", {name: "Odłóż do jutra"}));
+  const last = await screen.findByRole("button", {name: "Następny wpis (1)"});
+  expect(last).toBeVisible();
+  await user.click(screen.getByRole("button", {name: "Zakończ"}));
+  expect(within(screen.getByRole("list", {name: "Wpisy Skrzynki"})).getAllByRole("link")).toHaveLength(1);
 });
