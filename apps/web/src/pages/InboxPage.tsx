@@ -659,7 +659,14 @@ export function KnowledgeInbox() {
           ]} />}</li>}
       <li className="workspace-list-row inbox-result-row" onTouchCancel={() => {touch.current = undefined;}} onTouchMove={event => {
         const point = event.touches[0];
-        if (!point || event.touches.length !== 1 || (touch.current && Math.abs(point.clientY - touch.current.y) > 24)) touch.current = undefined;
+        const start = touch.current;
+        if (!start) return;
+        if (!point || event.touches.length !== 1) {
+          touch.current = undefined;
+          return;
+        }
+        const dy = Math.abs(point.clientY - start.y);
+        if (dy >= 16 && dy >= Math.abs(point.clientX - start.x)) touch.current = undefined;
       }} onTouchStart={e => {
         const point = e.touches[0];
         touch.current = point && e.touches.length === 1 ? {x:point.clientX,y:point.clientY} : undefined;
@@ -668,8 +675,10 @@ export function KnowledgeInbox() {
         touch.current = undefined;
         if (!start || !point || view !== "unprocessed") return;
         const dx = point.clientX-start.x;
-        if (Math.abs(dx) >= 56 && Math.abs(dx) > 2*Math.abs(point.clientY-start.y)) {
-          setSwipe(current => current?.id === candidate.id ? undefined : {id:candidate.id,right:dx>0});
+        if (Math.abs(dx) >= 40 && Math.abs(dx) > 2 * Math.abs(point.clientY - start.y)) {
+          const right = dx > 0;
+          setSwipe(current => current?.id === candidate.id && current.right === right
+            ? undefined : { id: candidate.id, right });
         }
       }} data-inbox-id={candidate.id} data-selected={selected || undefined} tabIndex={-1}>
         <div className="workspace-row-main">
