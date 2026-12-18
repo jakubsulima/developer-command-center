@@ -512,7 +512,8 @@ describe("goal-centric workspace", () => {
     expect(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowe Działanie na Starcie" })).toBeInTheDocument();
     const today = within(screen.getByRole("region", { name: "Na dziś" }));
     expect(today.queryByRole("button", { name: "Przypnij istniejące" })).not.toBeInTheDocument();
-    await user.click(today.getByRole("button", { name: "Dodaj Działanie" }));
+    expect(today.queryByRole("button", { name: /Dodaj/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Dodaj nowe Działanie na Starcie" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Nowe Działanie" }));
     await user.type(dialog.getByLabelText("Co chcesz zrobić?"), "Zaplanować rozmowę");
     await user.click(dialog.getByRole("button", { name: "Dodaj Działanie" }));

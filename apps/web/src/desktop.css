@@ -34,12 +34,10 @@
   .start-workspace {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
-    grid-template-areas: "capture context" "today context";
-    grid-template-rows: auto 1fr;
+    grid-template-areas: "today context";
     align-items: start;
     gap: var(--space-5);
   }
-  .start-workspace > .start-capture-link { grid-area: capture; }
   .start-workspace .start-layout { grid-area: today; }
   .start-context { grid-area: context; position: sticky; top: 88px; min-width: 0; }
 

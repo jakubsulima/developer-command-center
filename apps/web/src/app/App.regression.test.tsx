@@ -258,17 +258,17 @@ describe("regresje nowego modelu grup działań", () => {
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     renderApp();
     await user.click(await screen.findByText("Rutyny · 3"));
-    await user.click(screen.getByText("Przypnij istniejące"));
+    await user.click(screen.getByRole("button", { name: "Przypnij istniejące" }));
     const picker = screen.getByLabelText("Wybierz istniejące Działanie");
     expect(within(picker).getAllByRole("option")).toHaveLength(3);
     await user.selectOptions(picker, "step3");
     await user.click(screen.getByRole("button", { name: "Przypnij na dziś" }));
-    expect(await screen.findByText("Plan dnia · 1")).toBeVisible();
-    await user.click(screen.getByText("Przypnij istniejące"));
+    expect(await screen.findByRole("link", { name: "Krok 3" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Przypnij istniejące" }));
     expect(screen.queryByRole("option", { name: /Krok 3/ })).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(screen.getByText("Cofnij"));
-    expect(await screen.findByText("Plan dnia · 0")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Na dziś" })).queryByRole("link", { name: "Krok 3" })).toBeNull();
   });
 
   it("pokazuje Na dziś i odkrywa wskazówki dopiero na żądanie", async () => {
@@ -289,7 +289,8 @@ describe("regresje nowego modelu grup działań", () => {
     const today = await screen.findByRole("region", { name: "Na dziś" });
     const selected = within(today).getByText("Najważniejsze teraz").closest("li")!;
     expect(within(selected).getByText("Spisać stałe koszty")).toBeVisible();
-    expect(within(selected).getByText("To Działanie zostało przez Ciebie przypięte na dziś.")).toBeVisible();
+    expect(within(selected).queryByText("To Działanie zostało przez Ciebie przypięte na dziś.")).toBeNull();
+    await user.click(within(screen.getByRole("main")).getByText("Więcej"));
     const help = screen.getByText("Pomóż wybrać następny krok");
     expect(help.closest("details")).not.toHaveAttribute("open");
     await user.click(help);

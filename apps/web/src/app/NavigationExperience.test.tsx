@@ -565,6 +565,7 @@ it.each(["projects/nav-project","actions/nav-action","knowledge/nav-knowledge"])
   const user = userEvent.setup();
   renderApp("/");
   expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toHaveAttribute("href","/"+path);
+  await user.click(within(screen.getByRole("main")).getByText("Więcej"));
   await user.click(screen.getByText(/Przypomnij kontekst/));
   expect(screen.getByText(/Otwarty krok/).querySelector("a")).toHaveAttribute("href","/actions/nav-action");
   expect(screen.queryByText("Podsumuj")).toBeNull();

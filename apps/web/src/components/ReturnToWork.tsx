@@ -22,11 +22,16 @@ export function RecentWorkTracker() {
   }, [pathname, title, user, state.workspaceId, mode]);
   return null;
 }
-export function ReturnToWork({ recent }: { recent?: { path: string; title: string } }) {
-  return recent ? <><Link className="return-to-work" to={recent.path}><History aria-hidden="true" /><span><small>{t("Wróć do pracy")}</small><strong>{recent.title}</strong></span></Link><Reminder key={recent.path} path={recent.path} /></> : null;
+export function ReturnToWork({ recent, compact }: { compact?: boolean; recent?: { path: string; title: string } }) {
+  if (!recent) return null;
+  return <Link className="return-to-work" to={recent.path}>
+      <History aria-hidden="true" />
+      {compact ? <span>{t("Wróć do pracy")}<span className="sr-only"> {recent.title}</span></span> :
+        <span><small>{t("Wróć do pracy")}</small><strong>{recent.title}</strong></span>}
+  </Link>;
 }
 
-function Reminder({path}:{path:string}) {
+export function RecentWorkReminder({ path }: { path: string }) {
   const {state} = useStore();
   const {user} = useAuth();
   const [online,setOnline] = useState(navigator.onLine);

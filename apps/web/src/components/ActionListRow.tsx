@@ -13,7 +13,7 @@ const statusHoldMoveTolerance = 8;
 export function ActionListRow({
   as: Row = "li", action, navigation, cardId = navigationCardId("action", action.id),
   timeZone, today, routineTitle, onOpenStatus, onToggleComplete, busy, showUnscheduled, showSchedule, showPriority,
-  linkLabel, onTitleClick, context, indicator, description, tools, children, className = "", ...props
+  linkLabel, onTitleClick, context, eyebrow, indicator, description, tools, children, className = "", ...props
 }: ComponentPropsWithoutRef<"section"> & {
   as?: "li" | "div" | "section";
   ref?: RefCallback<HTMLElement>;
@@ -32,6 +32,7 @@ export function ActionListRow({
   linkLabel?: string;
   onTitleClick?: MouseEventHandler<HTMLAnchorElement>;
   context?: { label: string; to?: string };
+  eyebrow?: ReactNode;
   indicator?: ReactNode;
   description?: string;
   tools?: ReactNode;
@@ -93,6 +94,7 @@ export function ActionListRow({
       <ActionStatusToggle action={action} disabled={busy} onToggleComplete={onToggleComplete} onOpenStatus={onOpenStatus} />
     </span> : null}
     <div className="action-list-row-copy">
+      {eyebrow}
       <NavigationLink className="action-list-row-title" to={`/actions/${encodeURIComponent(action.id)}`} {...navigation} sourceCardId={cardId} aria-label={linkLabel} onClick={onTitleClick}>
         <strong>{action.title}</strong>
       </NavigationLink>

@@ -1,15 +1,14 @@
 import { locale, t } from "../i18n/language";
 import { useRecentWork } from "../hooks/useRecentWork";
 import { StartActionSource } from "../components/StartActionSource";
-import { ReturnToWork } from "../components/ReturnToWork";
-import { requestAppQuickAdd } from "../components/appQuickAddRequest";
+import { ReturnToWork, RecentWorkReminder } from "../components/ReturnToWork";
 import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
 import { KnowledgeRevisitSignal } from "../components/KnowledgeRevisitSignal";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, ChevronDown, Pin, Plus, ShieldAlert, Sparkles } from "lucide-react";
+import { CalendarClock, ChevronDown, ListRestart, Pin, Ellipsis, ShieldAlert, Sparkles, SquarePen } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
@@ -34,9 +33,9 @@ import { isOpenAction } from "../domain/weeklyReview";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import "./start-workspace.css";
 
-function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, reason, recentPath }: {
+function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, focused, recentPath }: {
   recentPath?: string;
-  reason?: string;
+  focused: boolean;
   action: GoalAction;
   context: ActionContext;
   knowledgeCount: number;
@@ -58,15 +57,15 @@ function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleC
     busy={busy} onOpenStatus={openStatus} onToggleComplete={onToggleComplete}
     context={context.kind === "standalone" ? undefined : { label: context.name ?? context.label, to: context.to === "/" ? undefined : context.to }}
     description={knowledgeCount ? t("Wiedza: {0}", knowledgeCount) : undefined}
+    eyebrow={focused && <strong className="start-focus-label">{t("Najważniejsze teraz")}</strong>}
     indicator={action.isNext ? <span className="action-next-badge">{t("Następne")}</span> : null}>
-    {reason && <div className="start-reason"><strong>{t("Najważniejsze teraz")}</strong> {reason}</div>}
-    {reason && <StartActionSource action={action} navigation={navigation} recentPath={recentPath} />}
+    {focused && <StartActionSource action={action} navigation={navigation} recentPath={recentPath} />}
     {error ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void retry?.()}>{t("Spróbuj ponownie")}</button></p> : null}
   </ActionListRow>;
 }
 
 export function StartPage() {
-  const recent = useRecentWork();
+  const { recent, pending: recentPending } = useRecentWork();
   const desktop = useDesktopLayout();
   const { state, mode, updateAction, setActionStatus, undoActionCompletion, materializeRecurring } = useStore();
   const { notifyActionStatus, notifyUndo } = useActionFeedback();
@@ -111,7 +110,7 @@ export function StartPage() {
   const choice = summary.recommendation.action;
   const renderAction = (action: GoalAction, showSchedule = true) => {
     const statusKey = `start-status:${action.id}`;
-    return <StartActionRow key={action.id} action={action} recentPath={recent?.path} reason={choice?.id === action.id ? summary.recommendation.detail : undefined} context={resolveActionContext(action, state)}
+    return <StartActionRow key={action.id} action={action} recentPath={recent?.path} focused={choice?.id === action.id} context={resolveActionContext(action, state)}
       knowledgeCount={state.knowledgeLinks.filter((link) => link.actionId === action.id).length}
       openStatus={() => setStatusTarget({ action, menu: true })}
       onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action))}
@@ -139,12 +138,14 @@ export function StartPage() {
     }
   };
 
+  const showGuidance = showAll("attention") || showAll("upcoming");
+
   return <AppShell addAction={{ label: t("Dodaj Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj nowe Działanie na Starcie"), quickAdd: { mode: "action", scheduledFor: currentDate, draftKey: "start" } }}>
     <PageHeading className="start-page-heading" title={t("Start")} eyebrow={new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: state.workspaceTimezone }).format(now)} />
 
     <div className="start-workspace">
       <Link className="start-capture-link" to="/capture">
-        <span className="start-capture-icon"><Plus aria-hidden="true" /></span>
+        <SquarePen aria-hidden="true" />
         <strong>{summary.isPristineWorkspace ? t("Zapisz do Skrzynki") : t("Zapisz myśl lub link")}</strong>
       </Link>
 
@@ -152,41 +153,44 @@ export function StartPage() {
         <header className="start-section-heading">
           <h2 id="start-today-title" ref={todayHeading} tabIndex={-1}>{t("Na dziś")}</h2>
           <span className="start-today-count" aria-label={t("{0} na dziś", formatCount(summary.todayActions.length, t("Działanie"), t("Działania"), t("Działań")))}>{summary.todayActions.length}</span>
-        </header>
-        {choice && summary.recommendation.kind === "next_action" && <ul className="workspace-list" role="list">{renderAction(choice)}</ul>}
-        <h3 className="start-plan-label">{t("Plan dnia")} · {summary.dayPlan.length}</h3>
-        {todayItems.length > 0 && <>
-          <ActionStatusHoldHint />
-          <ul className="workspace-list" role="list">{todayItems.map((action) => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul>
-          {summary.dayPlan.length > 5 && (showAll("today") || todayItems.length < summary.dayPlan.length) ? <Link className="section-link" to={showAll("today") ? "/" : "/?show=today"}>{showAll("today") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}
-        </>}
-        {(!todayItems.length || candidates.length > 0) && <div className="start-plan-controls">
-          <p>{candidates.length ? t("Przypnij 1–3 najważniejsze kroki.") : summary.isPristineWorkspace ? t("Zacznij od jednego kroku") : t("Wybierz jeden konkretny krok")}</p>
           <div className="start-today-actions">
-            {!todayItems.length && <Button variant="primary" onClick={() => requestAppQuickAdd({ mode: "action", scheduledFor: currentDate, draftKey: "start" })}>
-              <Plus aria-hidden="true" />{t("Dodaj Działanie")}
-            </Button>}
-            {candidates.length > 0 && <Button aria-haspopup="dialog" onClick={() => setPickId("")}>
-              <Pin aria-hidden="true" />{t("Przypnij istniejące")}
+            {summary.overdueActions.length > 0 && <Link to="/actions?view=overdue" className="start-overdue-count" aria-label={t("Zaległe Działania") + " " + summary.overdueActions.length}>
+              <CalendarClock aria-hidden="true" />{t("Zaległe")} {summary.overdueActions.length}
+            </Link>}
+            {candidates.length > 0 && <Button variant="ghost" aria-label={t("Przypnij istniejące")} title={t("Przypnij istniejące")} aria-haspopup="dialog" onClick={() => setPickId("")}>
+              <Pin aria-hidden="true" />
             </Button>}
           </div>
+        </header>
+        {choice && summary.recommendation.kind === "next_action" && <ul className="workspace-list" role="list">{renderAction(choice)}</ul>}
+        {(summary.isPristineWorkspace || todayItems.length > 0) && <div className="start-plan">
+          {summary.isPristineWorkspace && <p className="start-plan-hint">{t("Zacznij od jednego kroku")}</p>}
+          {todayItems.length > 0 && <>
+            <ActionStatusHoldHint />
+            <ul className="workspace-list" role="list">{todayItems.map((action) => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul>
+            {summary.dayPlan.length > 5 && (showAll("today") || todayItems.length < summary.dayPlan.length) ? <Link className="section-link" to={showAll("today") ? "/" : "/?show=today"}>{showAll("today") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}
+          </>}
         </div>}
         {summary.routines.length > 0 && <details className="start-routines">
-          <summary>{t("Rutyny")} · {summary.routines.length}</summary>
+          <summary><ListRestart aria-hidden="true" />{t("Rutyny")} · {summary.routines.length}<ChevronDown aria-hidden="true" /></summary>
           {!todayItems.length && <ActionStatusHoldHint />}
           <ul className="workspace-list" role="list">{summary.routines.map(action => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul>
         </details>}
       </section>
 
       <div className="start-context">
-        <ReturnToWork recent={recent} />
+        {recentPending && <div className="start-recent-loading" aria-hidden="true" />}
+        <ReturnToWork recent={recent} compact={!!choice && recent?.path === summary.recommendation.to} />
         {summary.recommendation.kind === "blocked" ? <Link className="start-context-link" to={summary.recommendation.to}><ShieldAlert aria-hidden="true" /><span>{summary.recommendation.title}</span></Link> : null}
-        {summary.overdueActions.length ? <Link className="start-context-link" to="/actions?view=overdue"><CalendarClock aria-hidden="true" /><span>{t("Zaległe Działania")}{" "}<small>{summary.overdueActions.length}</small></span></Link> : null}
-        <CurrentWeekPlanNotice read={planRead} />
-        <KnowledgeRevisitSignal now={now} />
-        <details className="start-ai-help" open={searchParams.get("show") === "attention" || searchParams.get("show") === "upcoming" || undefined}>
-          <summary><Sparkles aria-hidden="true" /><span>{t("Pomóż wybrać następny krok")}</span><ChevronDown aria-hidden="true" /></summary>
-          <AIStartGuidance homeSummary={summary} renderUpcomingAction={(action) => renderAction(action)} />
+        <details className="start-ai-help" open={showGuidance || undefined}>
+          <summary><Ellipsis aria-hidden="true" /><span>{t("Więcej")}</span><ChevronDown aria-hidden="true" /></summary>
+          {recent && <RecentWorkReminder key={recent.path} path={recent.path} />}
+          <CurrentWeekPlanNotice read={planRead} />
+          <KnowledgeRevisitSignal now={now} />
+          <details className="start-ai-help" open={showGuidance || undefined}>
+            <summary><Sparkles aria-hidden="true" /><span>{t("Pomóż wybrać następny krok")}</span><ChevronDown aria-hidden="true" /></summary>
+            <AIStartGuidance homeSummary={summary} renderUpcomingAction={(action) => renderAction(action)} />
+          </details>
         </details>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { StartLoading } from "../components/StartLoading";
 import { t } from "../i18n/language";
 import { lazy, Suspense, type ReactNode } from "react";
 import { isSupabaseConfigured, runtimeConfig } from "../lib/runtime";
@@ -35,5 +36,6 @@ export function AuthRoot({ children }: { children: ReactNode }) {
 }
 
 export function AppLoading({ label = t("Ładowanie Command…") }: { label?: string }) {
+  if (window.location.pathname === "/") return <StartLoading label={label} />;
   return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{label}</span></div>;
 }

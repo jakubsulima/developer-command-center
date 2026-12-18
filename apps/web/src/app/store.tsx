@@ -1,3 +1,4 @@
+import { AppLoading } from "../auth/AuthRoot";
 import { t } from "../i18n/language";
 import { getSupabase } from "../lib/supabase";
 import { workspaceWeekBounds } from "../domain/activity";
@@ -1656,11 +1657,8 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
 
   const initialQuery = needsBootstrap ? captureQuery : remoteQuery;
   const ready = fullReady || (needsBootstrap && loaded?.identity === identityKey);
-  if (mode === "supabase" && !ready && !(initialQuery.isError && !initialQuery.data)) {
-    return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{t("Ładowanie przestrzeni pracy…")}</span></div>;
-  }
-  if (mode === "demo" && !localHydrated) {
-    return <div className="app-loading" role="status"><span className="loading-mark">&gt;_</span><span>{t("Ładowanie przestrzeni pracy…")}</span></div>;
+  if ((mode === "supabase" && !ready && !(initialQuery.isError && !initialQuery.data)) || (mode === "demo" && !localHydrated)) {
+    return <AppLoading label={t("Ładowanie przestrzeni pracy…")} />;
   }
   if (mode === "supabase" && !ready && initialQuery.isError) {
     const message = initialQuery.error instanceof Error ? initialQuery.error.message : t("Nie udało się załadować przestrzeni pracy.");

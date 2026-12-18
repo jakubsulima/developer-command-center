@@ -1,5 +1,5 @@
 import { createSupabaseWorkspaceRepository } from "../data/supabaseWorkspaceRepository";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/useAuth";
 import { useStore } from "../app/useStore";
 import { isVisibleWorkspaceAction } from "../domain/activity";
@@ -15,12 +15,12 @@ function readRecent(key: string): Recent | undefined {
 export function useRecentWork() {
   const { user } = useAuth();
   const { state, mode } = useStore();
-  const [recent, setRecent] = useState<Recent>();
+  const key = `command-recent:${user?.id}:${state.workspaceId ?? "demo-workspace"}`;
+  const value = useMemo(() => readRecent(key), [key]);
+  const [checked, setChecked] = useState<{ key: string; recent?: Recent }>();
   useEffect(() => {
-    let active = true;
-    setRecent(undefined);
-    const value = readRecent(`command-recent:${user?.id}:${state.workspaceId ?? "demo-workspace"}`);
     if (!value) return;
+    let active = true;
     const id = value.path.split("/")[2]!;
     const check = async () => {
       if (value.path.startsWith("/projects/")) {
@@ -33,8 +33,13 @@ export function useRecentWork() {
       const item = mode === "demo" ? state.knowledge.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadKnowledgeItem(id);
       return item && !item.archivedAt && !item.trashedAt ? item.title : undefined;
     };
-    void check().then((title) => { if (active && title) setRecent({ path: value.path, title }); }).catch(() => undefined);
+    void check().catch(() => undefined).then((title) => {
+      if (active) setChecked({ key, recent: title ? { path: value.path, title } : undefined });
+    });
     return () => { active = false; };
-  }, [mode, state, user?.id]);
-  return recent;
+  }, [key, mode, state, value]);
+  return {
+    recent: checked?.key === key ? checked.recent : undefined,
+    pending: Boolean(value && checked?.key !== key),
+  };
 }
