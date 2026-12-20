@@ -3,6 +3,7 @@ import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { InboxPlan } from "../components/InboxPlan";
 import type { PlanRow } from "../domain/inboxPlan";
 import { previewAddress, type linkMetadata } from "../../../../supabase/functions/_shared/inbox-preview";
+import { InboxRow } from "./InboxRow";
 import { Fragment } from "react";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { ActionFilterControl } from "../components/ActionFilterControl";
@@ -27,7 +28,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useInboxItem } from "../hooks/useInboxItem";
 import { KnowledgeSuggestions } from "../components/KnowledgeSuggestions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlarmClock, Archive, Check, File, Flag, Inbox, Link2, ListPlus, Mic, RotateCcw, Sparkles, TextCursorInput, Trash2, X } from "lucide-react";
+import { AlarmClock, Archive, Check, File, Flag, Inbox, Link2, ListPlus, Mic, RotateCcw, Sparkles, TextCursorInput, Trash2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { Modal } from "../components/Modal";
@@ -211,8 +212,6 @@ export function KnowledgeInbox() {
   const plan = usePersistentDraft<PlanRow[]>("inbox-plan", [], 250, {validate: Array.isArray});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState({kind:"", source:"", ai:""});
-  const [swipe, setSwipe] = useState<{id:string; right:boolean}>();
-  const touch = useRef<{x:number;y:number} | undefined>(undefined);
   const today = localDateForTimeZone(useWorkspaceClock(), state.workspaceTimezone);
   const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0,10);
   const day = (entry: InboxItem) => {
@@ -222,7 +221,6 @@ export function KnowledgeInbox() {
   useEffect(() => {
     dismissSuccess.current?.();
     dismissSuccess.current = undefined;
-    setSwipe(undefined);
   }, [filters, view, item?.id]);
   const filterCount = Object.values(filters).filter(Boolean).length;
   const sourceName = (entry: InboxItem) => entry.source || "Command";
@@ -506,7 +504,6 @@ export function KnowledgeInbox() {
     if (view === target) return true;
     if (!close()) return false;
     setBatchLeft(0);
-    setSwipe(undefined);
     setPlanOpen(false);
     setLoadQueue(false);
     const next = new URLSearchParams(searchParams);
@@ -640,13 +637,38 @@ export function KnowledgeInbox() {
       const Icon = source ? Link2 : kind?.icon ?? Inbox;
       const key = `status:${candidate.id}`;
       const selected = desktop && (item?.id === candidate.id || (!item && requestedId === candidate.id));
+      const complete = {
+        label: t("Oznacz jako wykonane"), icon: <Check />,
+        onClick: () => void runInboxOperation(candidate, async () => {
+          await done(candidate);
+          if (!desktop) notifySuccess(t("Wykonane"));
+        })
+      };
+      const assign = {
+        label: t("Przyporządkuj"), icon: <ListPlus />, onClick: () => select(candidate)
+      };
+      const snooze = {
+        label: t("Odłóż do jutra"), icon: <AlarmClock />,
+        onClick: () => void runInboxOperation(candidate, () => changeStatus(candidate, "snoozed"))
+      };
+      const discard = {
+        label: t("Odrzuć"), icon: <Trash2 />,
+        onClick: () => void runInboxOperation(candidate, () => changeStatus(candidate, "discarded"))
+      };
       const actions = [
-        {label:t("Oznacz jako wykonane"), icon:<Check/>, onClick: () => void runInboxOperation(candidate, () => done(candidate))},
-        {label:t("Przyporządkuj"), icon:<ListPlus/>, onClick: () => select(candidate)},
-        {label:t("Odłóż do jutra"), icon:<AlarmClock/>, onClick: () => void runInboxOperation(candidate, () => changeStatus(candidate, "snoozed"))},
+        complete,
+        assign,
+        snooze,
         {label:t("Kiedyś / Może"), icon:<Inbox/>, onClick: () => void runInboxOperation(candidate, () => someday(candidate))},
-        {label:t("Odrzuć"), icon:<Trash2/>, onClick: () => void runInboxOperation(candidate, () => changeStatus(candidate, "discarded"))}
+        discard
       ];
+      const restore = {
+        label: t("Przywróć teraz"), icon: <RotateCcw aria-hidden="true" />,
+        onClick: () => void runInboxOperation(candidate, async () => {
+          await setInboxStatus(candidate.id, "unprocessed");
+          notifyUndo({compact: !desktop, message: t("Przywrócono do Skrzynki."), undo: () => setInboxStatus(candidate.id, candidate.status, candidate.snoozedUntil) });
+        })
+      };
       return <Fragment key={candidate.id}>
       {view === "unprocessed" && (!index || day(visible[index-1]!) !== day(candidate)) && <li role="presentation" className="inbox-day"><h2>{day(candidate)}</h2>
         {!index && <AddMenu textOnly label={loadQueue && isFetching ? t("Ładowanie…") : t("Uporządkuj")} ariaLabel={t("Uporządkuj")} disabled={saving || aiLoading || (loadQueue && isFetching)}
@@ -657,32 +679,12 @@ export function KnowledgeInbox() {
               if (hasNextPage) {setLoadQueue(true); if (isError) void fetchNextPage();}
             }}
           ]} />}</li>}
-      <li className="workspace-list-row inbox-result-row" onTouchCancel={() => {touch.current = undefined;}} onTouchMove={event => {
-        const point = event.touches[0];
-        const start = touch.current;
-        if (!start) return;
-        if (!point || event.touches.length !== 1) {
-          touch.current = undefined;
-          return;
-        }
-        const dy = Math.abs(point.clientY - start.y);
-        if (dy >= 16 && dy >= Math.abs(point.clientX - start.x)) touch.current = undefined;
-      }} onTouchStart={e => {
-        const point = e.touches[0];
-        touch.current = point && e.touches.length === 1 ? {x:point.clientX,y:point.clientY} : undefined;
-      }} onTouchEnd={e => {
-        const point = e.changedTouches[0], start = touch.current;
-        touch.current = undefined;
-        if (!start || !point || view !== "unprocessed") return;
-        const dx = point.clientX-start.x;
-        if (Math.abs(dx) >= 40 && Math.abs(dx) > 2 * Math.abs(point.clientY - start.y)) {
-          const right = dx > 0;
-          setSwipe(current => current?.id === candidate.id && current.right === right
-            ? undefined : { id: candidate.id, right });
-        }
-      }} data-inbox-id={candidate.id} data-selected={selected || undefined} tabIndex={-1}>
+      <InboxRow id={candidate.id} selected={selected} disabled={saving || aiLoading}
+        swipe={desktop ? undefined : view === "unprocessed"
+          ? { right: assign, left: discard }
+          : { right: restore }}>
         <div className="workspace-row-main">
-          <Link className="workspace-row-link inbox-result-title" aria-describedby={`inbox-meta-${candidate.id}`} aria-label={candidate.content} to={`${inboxAddress(candidate.id, candidate.status)}${candidate.status === "unprocessed" ? "&organize=true" : ""}`} aria-current={selected ? "true" : undefined} aria-disabled={saving || aiLoading || undefined} onClick={(event) => {
+          <Link draggable={desktop} className="workspace-row-link inbox-result-title" aria-describedby={`inbox-meta-${candidate.id}`} aria-label={candidate.content} to={`${inboxAddress(candidate.id, candidate.status)}${candidate.status === "unprocessed" ? "&organize=true" : ""}`} aria-current={selected ? "true" : undefined} aria-disabled={saving || aiLoading || undefined} onClick={(event) => {
             if (saving || aiLoading) { event.preventDefault(); return; }
             if (!desktop || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
@@ -703,13 +705,9 @@ export function KnowledgeInbox() {
         <div className="inbox-result-actions">
           {view === "unprocessed" ? <AddMenu iconOnly label={t("Więcej opcji wpisu")} ariaLabel={t("Więcej opcji wpisu") + " · " + content.slice(0, 60)} disabled={saving || aiLoading}
             items={actions} />
-          : <Button variant="ghost" title={t("Przywróć teraz")} aria-label={t("Przywróć teraz")} loading={mutation.isBusy(key)} disabled={saving || aiLoading} onClick={() => void runInboxOperation(candidate, async () => {
-            await setInboxStatus(candidate.id, "unprocessed");
-            notifyUndo({compact: !desktop, message: t("Przywrócono do Skrzynki."), undo: () => setInboxStatus(candidate.id, candidate.status, candidate.snoozedUntil) });
-          })}><RotateCcw aria-hidden="true" /></Button>}
+          : <Button variant="ghost" title={restore.label} aria-label={restore.label} loading={mutation.isBusy(key)} disabled={saving || aiLoading} onClick={restore.onClick}>{restore.icon}</Button>}
         </div>
-        {swipe?.id === candidate.id && view === "unprocessed" && <div className="inbox-swipe" data-right={swipe.right}>{(swipe.right ? actions.slice(0,2) : actions.slice(2)).map(action => <Button key={action.label} disabled={saving || aiLoading} onClick={() => {setSwipe(undefined); action.onClick();}}>{action.label}</Button>)}<Button variant="ghost" aria-label={t("Zamknij")} onClick={() => setSwipe(undefined)}><X aria-hidden="true" /></Button></div>}
-      </li></Fragment>;
+      </InboxRow></Fragment>;
     })}</ul> : !initialInboxLoad && !inboxPage.isError ? <EmptyState icon={<Inbox />} title={emptyTitle} detail={emptyDetail} action={filtered ? <Button onClick={resetFilters}>{t("Wyczyść filtry")}</Button> : view === "unprocessed" && !hasNextPage && !captureOpen ? <Button variant="primary" onClick={() => requestAppQuickAdd({ mode: "inbox", draftKey: "knowledge-inbox" })}>{t("Zapisz do Skrzynki")}</Button> : undefined} /> : null}
     {inboxPage.isError ? <p className="inline-mutation-error" role="alert">{inboxPage.isFetchNextPageError ? t("Nie udało się pobrać kolejnych elementów Skrzynki.") : t("Nie udało się pobrać Skrzynki.")} <Button onClick={() => void (inboxPage.isFetchNextPageError ? fetchNextPage() : inboxPage.refetch())}>{t("Spróbuj ponownie")}</Button></p> : null}
     {inboxPage.hasNextPage && !isError ? <div className="list-pagination"><Button loading={inboxPage.isFetchingNextPage} onClick={() => void inboxPage.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}

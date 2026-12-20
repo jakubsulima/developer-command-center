@@ -1,5 +1,4 @@
 .inbox-knowledge-type[open] > summary { margin-bottom: 8px; }
-.inbox-swipe { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px 0; }
 .inbox-plan, .inbox-plan section { display: grid; min-width: 0; gap: 16px; padding: 0; margin: 0; border: 0; }
 .inbox-plan section { border-top: 1px solid var(--border); padding-top: 16px; gap: 8px; overflow-wrap: anywhere; }
 .inbox-plan small { color: var(--secondary-foreground); }
@@ -177,12 +176,53 @@
 .inbox-dialog .inbox-more .ai-inbox-scope { margin: 8px 0 0; color: var(--secondary-foreground); }
 .inbox-dialog .quick-add-date-choices { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .inbox-dialog .quick-add-date-choices label { min-height: 44px; }
-.inbox-swipe .button { min-height: 44px; white-space: normal; padding: 8px; }
-.inbox-swipe[data-right=true] { grid-template-columns: repeat(2,minmax(0,1fr)) 44px; }
-.inbox-swipe[data-right=false] .button:nth-child(3) { color: var(--danger); }
 .inbox-dialog .quick-add-date-choices > label:last-child { grid-column: auto; }
 .inbox-dialog .quick-add-date-choices > label { font-size: 13px; }
 .inbox-collection .empty-state p { overflow-wrap: anywhere; max-width: 100%; }
 @media (hover: hover) {
   .inbox-dialog .intent-list > button:hover { background: var(--surface-hover); }
+}
+
+.inbox-result-row[data-slide] {
+  position: relative;
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.inbox-result-row[data-slide] > * { translate: var(--slide) 0; }
+.inbox-result-row[data-slide] .inbox-result-title {
+  border-radius: var(--radius-control);
+  touch-action: pan-y pinch-zoom;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+.inbox-result-row[data-slide="dragging"] .inbox-result-title { background: transparent; }
+.inbox-swipe {
+  --tone: var(--ring);
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--background));
+  border-radius: var(--radius-control);
+  pointer-events: none;
+  scale: .85;
+}
+.inbox-swipe[data-side="right"] { right: calc(100% + 16px); }
+.inbox-swipe[data-side="left"] { left: calc(100% + 16px); --tone: var(--danger); }
+.inbox-result-row[data-ready] .inbox-swipe {
+  scale: 1;
+  background: var(--tone);
+  color: var(--background);
+}
+.inbox-swipe svg { width: 22px; height: 22px; }
+@media (prefers-reduced-motion: no-preference) {
+  .inbox-result-row[data-slide="idle"] > * { transition: translate var(--motion-control) var(--motion-ease-in); }
+  .inbox-result-row[data-slide="dragging"] .inbox-swipe {
+    transition: scale var(--motion-control) var(--motion-ease-in), background-color var(--motion-fast), color var(--motion-fast);
+  }
 }

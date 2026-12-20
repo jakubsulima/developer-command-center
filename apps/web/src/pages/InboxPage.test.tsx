@@ -16,7 +16,7 @@ vi.mock("../components/action-feedback-context", async (original) => ({ ...await
 beforeEach(() => {
   mocks.triage.mockReset().mockResolvedValue(undefined);
   mocks.proposal.mockReset().mockResolvedValue({ proposalId: "proposal", proposal: { decision: "knowledge", knowledgeKind: "note", title: "Tytuł AI", detail: "Treść AI", linkedType: "project", linkedId: "project", confidence: "high", reason: "Powód" } });
-  mocks.store.mockReturnValue({ loading: false, state: { ...structuredClone(emptyState), workspaceId: "workspace", inbox: [{ id: "capture", content: "Surowa treść", kind: "text", status: "unprocessed", createdAt: "2026-09-27" }], areas: [{ id: "project", name: "Projekt", visibility: "active" }] }, triageInboxIntent: mocks.triage, releaseDueInbox: vi.fn(), requestInboxTriageProposal: mocks.proposal });
+  mocks.store.mockReturnValue({ loading: false, state: { ...structuredClone(emptyState), workspaceId: "workspace", inbox: [{ id: "capture", content: "Surowa treść", kind: "text", status: "unprocessed", createdAt: "2026-09-27" }], areas: [{ id: "project", name: "Projekt", visibility: "active" }] }, setInboxStatus: vi.fn().mockResolvedValue(undefined), triageInboxIntent: mocks.triage, releaseDueInbox: vi.fn(), requestInboxTriageProposal: mocks.proposal });
 });
 async function openProposal() {
   const user = userEvent.setup();
@@ -105,34 +105,83 @@ it("otwiera pełny adres z metadanych i pokazuje krótki adres bez parametrów",
   expect(mocks.proposal).not.toHaveBeenCalled();
 });
 
-it.each([
-  [112, "Oznacz jako wykonane"],
-  [-112, "Odłóż do jutra"],
-] as const)("odsłania akcje po przesunięciu o %i px z lekkim odchyleniem w pionie", (dx, label) => {
+function dragEntry(dx: number, dy = 0) {
+  const link = screen.getByRole("link", { name: "Surowa treść" });
+  const point = { clientX: 160 + dx, clientY: 200 + dy };
+  fireEvent.touchStart(link, { touches: [{ clientX: 160, clientY: 200 }] });
+  fireEvent.touchMove(link, { touches: [point] });
+  return { link, row: link.closest("li")!, release: () => fireEvent.touchEnd(link, { changedTouches: [point] }) };
+}
+
+it("po przytrzymaniu linku przesuwa wpis bez otwierania menu przeglądarki", () => {
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
   const link = screen.getByRole("link", { name: "Surowa treść" });
-  const end = { clientX: 160 + dx, clientY: 232 };
+  expect(link).toHaveAttribute("draggable", "false");
   fireEvent.touchStart(link, { touches: [{ clientX: 160, clientY: 200 }] });
-  fireEvent.touchMove(link, { touches: [end] });
-  fireEvent.touchEnd(link, { changedTouches: [end] });
-  expect(screen.getByRole("button", { name: label })).toBeVisible();
+  expect(fireEvent.contextMenu(link)).toBe(false);
+  fireEvent.touchMove(link, { touches: [{ clientX: 128, clientY: 200 }] });
+  expect(link.closest("li")!.style.getPropertyValue("--slide")).toBe("-32px");
+  fireEvent.touchCancel(link);
+  expect(fireEvent.contextMenu(link)).toBe(true);
+});
+
+it.each([112, -112])("wykonuje jedną akcję po puszczeniu wpisu przesuniętego o %i px", async dx => {
+  const store = mocks.store();
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  const { row, release } = dragEntry(dx, 24);
+  expect(row).toHaveAttribute("data-ready", "true");
+  expect(mocks.triage).not.toHaveBeenCalled();
+  expect(store.setInboxStatus).not.toHaveBeenCalled();
+  release();
+  if (dx > 0) {
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("button", { name: /^Dodaj Działanie/ })).toBeVisible();
+    await userEvent.setup().click(dialog.getByText("Zapisz notatkę"));
+    expect(screen.getByLabelText("Treść notatki")).toHaveValue("Surowa treść");
+    expect(mocks.triage).not.toHaveBeenCalled();
+    expect(store.setInboxStatus).not.toHaveBeenCalled();
+  } else {
+    await waitFor(() => expect(store.setInboxStatus).toHaveBeenCalledWith("capture", "discarded", undefined));
+    expect(store.setInboxStatus).toHaveBeenCalledTimes(1);
+    expect(mocks.triage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+});
+
+it("pomija przewijanie, krótki gest, anulowanie i cofnięcie palca przed puszczeniem", () => {
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  dragEntry(8, 96).release();
+  const short = dragEntry(-56);
+  expect(short.row.style.getPropertyValue("--slide")).toBe("-56px");
+  short.release();
+  expect(short.row.style.getPropertyValue("--slide")).toBe("0px");
+  fireEvent.touchCancel(dragEntry(112).link);
+  const { link } = dragEntry(96);
+  fireEvent.touchMove(link, { touches: [{ clientX: 176, clientY: 200 }] });
+  fireEvent.touchEnd(link, { changedTouches: [{ clientX: 176, clientY: 200 }] });
+  expect(mocks.triage).not.toHaveBeenCalled();
+  expect(mocks.store().setInboxStatus).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("przeciągnięcie myszą w prawo otwiera przyporządkowanie bez zapisu", async () => {
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  const link = screen.getByRole("link", { name: "Surowa treść" });
+  const point = { pointerType: "mouse", clientY: 200, button: 0 };
+  fireEvent.pointerDown(link, { ...point, clientX: 80 });
+  fireEvent.pointerMove(link, { ...point, clientX: 176 });
+  fireEvent.pointerUp(link, { ...point, clientX: 176 });
+  fireEvent.click(link, { detail: 1 });
+  expect(await screen.findByRole("dialog")).toBeVisible();
   expect(mocks.triage).not.toHaveBeenCalled();
 });
 
-it("pomija przewijanie i pozwala zmienić stronę akcji jednym gestem", () => {
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
-  const link = screen.getByRole("link", { name: "Surowa treść" });
-  function swipe(x: number, y: number) {
-    fireEvent.touchStart(link, { touches: [{ clientX: 160, clientY: 200 }] });
-    fireEvent.touchMove(link, { touches: [{ clientX: x, clientY: y }] });
-    fireEvent.touchEnd(link, { changedTouches: [{ clientX: 288, clientY: 208 }] });
-  }
-  swipe(164, 248);
-  expect(screen.queryByRole("button", { name: "Oznacz jako wykonane" })).toBeNull();
-  fireEvent.touchStart(link, { touches: [{ clientX: 160, clientY: 200 }] });
-  fireEvent.touchEnd(link, { changedTouches: [{ clientX: 64, clientY: 200 }] });
-  expect(screen.getByRole("button", { name: "Odłóż do jutra" })).toBeVisible();
-  swipe(240, 208);
-  expect(screen.getByRole("button", { name: "Oznacz jako wykonane" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Odłóż do jutra" })).toBeNull();
+it("przesunięcie odrzuconego wpisu w prawo przywraca go bez klikania", async () => {
+  const store = mocks.store();
+  store.state.inbox[0].status = "discarded";
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/inbox?status=discarded"]}><KnowledgeInbox /></MemoryRouter></QueryClientProvider>);
+  dragEntry(-96).release();
+  expect(store.setInboxStatus).not.toHaveBeenCalled();
+  dragEntry(96).release();
+  await waitFor(() => expect(store.setInboxStatus).toHaveBeenCalledWith("capture", "unprocessed"));
 });
