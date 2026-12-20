@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prepareKnowledgeNote, knowledgeDisplayDetail } from "./knowledgeNote";
+import { prepareKnowledgeNote, knowledgeDisplayDetail, knowledgeListExcerpt } from "./knowledgeNote";
 
 describe("prepareKnowledgeNote", () => {
   it("uses the first non-empty line as its title and preserves the full note", () => {
@@ -30,4 +30,11 @@ it("pomija tylko identyczny tekst lub pełny pierwszy wiersz", () => {
   expect(knowledgeDisplayDetail(note)).toBe(note.detail);
   expect(knowledgeDisplayDetail({ title: "Inny", detail: detail + "\n" })).toBe(detail + "\n");
   expect(knowledgeDisplayDetail({ title: "Pierwsza", detail })).toBe(detail);
+});
+
+it("pomija powtórzony skrót na liście i zachowuje treść czytelnika", () => {
+  const note = prepareKnowledgeNote("Długi akapit ".repeat(20));
+  expect(knowledgeListExcerpt(note)).toBe("");
+  expect(knowledgeDisplayDetail(note)).toBe(note.detail);
+  expect(knowledgeListExcerpt({ ...note, title: "Inny tytuł…" })).toBe(note.detail);
 });

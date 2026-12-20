@@ -107,6 +107,7 @@ describe("goal-centric workspace", () => {
     await user.type(within(dialog).getByRole("textbox", { name: /Do czego mi się przyda/ }), "Opis zapisany ze szczegółów.");
     expect(details.closest("details")).not.toHaveAttribute("open");
     await user.click(within(dialog).getByRole("button", { name: "Dodaj książkę" }));
+    await user.click(await screen.findByRole("tab", { name: "Materiały" }));
     expect(await screen.findByText("Książka mobilna")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const saved = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;
@@ -512,7 +513,8 @@ describe("goal-centric workspace", () => {
     expect(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowe Działanie na Starcie" })).toBeInTheDocument();
     const today = within(screen.getByRole("region", { name: "Na dziś" }));
     expect(today.queryByRole("button", { name: "Przypnij istniejące" })).not.toBeInTheDocument();
-    await user.click(today.getByRole("button", { name: "Dodaj Działanie" }));
+    expect(today.queryByRole("button", { name: /Dodaj/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Dodaj nowe Działanie na Starcie" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Nowe Działanie" }));
     await user.type(dialog.getByLabelText("Co chcesz zrobić?"), "Zaplanować rozmowę");
     await user.click(dialog.getByRole("button", { name: "Dodaj Działanie" }));

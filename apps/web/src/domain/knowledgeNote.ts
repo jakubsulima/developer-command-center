@@ -31,3 +31,11 @@ export function knowledgeDisplayDetail({ title, detail }: PreparedKnowledgeNote)
   return split >= 0 && normalize(body.slice(0, split)) === heading
     ? body.slice(split + 1).trimStart() : detail;
 }
+
+/** List summaries may omit the repeated prefix. The reader always keeps the complete note. */
+export function knowledgeListExcerpt(note: PreparedKnowledgeNote) {
+  const body = knowledgeDisplayDetail(note);
+  if (!body || !note.title.endsWith("…")) return body;
+  const prefix = note.title.slice(0, -1).trim().replace(/\s+/g, " ");
+  return prefix && body.trimStart().replace(/\s+/g, " ").startsWith(prefix) ? "" : body;
+}

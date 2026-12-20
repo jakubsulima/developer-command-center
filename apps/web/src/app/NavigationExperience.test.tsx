@@ -378,7 +378,7 @@ describe("spójna nawigacja kontekstowa", () => {
       const row = (await screen.findByRole("link", { name: "Wiedza Nawigacji" })).closest("li");
       await waitFor(() => expect(row).toHaveFocus());
       expect(screen.getByRole("button", { name: "Usuń frazę: Wiedza" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Usuń filtr: Projekt: Projekt Nawigacji" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Filtry wiedzy, aktywne: 1" })).toBeInTheDocument();
       expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 320 }));
     } finally {
       scroll.mockRestore();
@@ -565,6 +565,7 @@ it.each(["projects/nav-project","actions/nav-action","knowledge/nav-knowledge"])
   const user = userEvent.setup();
   renderApp("/");
   expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toHaveAttribute("href","/"+path);
+  await user.click(within(screen.getByRole("main")).getByText("Więcej"));
   await user.click(screen.getByText(/Przypomnij kontekst/));
   expect(screen.getByText(/Otwarty krok/).querySelector("a")).toHaveAttribute("href","/actions/nav-action");
   expect(screen.queryByText("Podsumuj")).toBeNull();

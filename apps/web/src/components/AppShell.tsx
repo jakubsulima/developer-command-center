@@ -3,7 +3,7 @@ import { locale, t } from "../i18n/language";
 import { CreationDialog } from "./CreationForm";
 import { AddMenu, type AddMenuItem } from "./AddMenu";
 import { lazy, Suspense, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Cloud, CloudOff, Download, Flag, FolderKanban, Inbox, LogOut, Menu, Plus, Repeat2, RotateCcw, Search, Settings, Sparkles } from "lucide-react";
+import { Archive, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Cloud, CloudOff, Download, Flag, FolderKanban, Inbox, LogOut, Menu, Plus, Repeat2, RotateCcw, Search, Settings, Sparkles, SquarePen } from "lucide-react";
 import { Link, matchPath, NavLink, useLocation } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { useAuth } from "../auth/useAuth";
@@ -298,7 +298,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
       <header className="topbar">
         {!mobileLayout && <div className="desktop-global-search"><GlobalSearch disabled={loadingView} /></div>}
         <div className="top-actions">
-          <Button className="desktop-capture-button" disabled={loadingView} onClick={() => setCaptureOpen(true)}><Plus />{t("Szybki zapis")}<kbd>{isAppleKeyboard ? "⌘J" : "Ctrl+J"}</kbd></Button>
+          <Button className="desktop-capture-button" disabled={loadingView} onClick={() => setCaptureOpen(true)}><SquarePen />{t("Szybki zapis")}<kbd>{isAppleKeyboard ? "⌘J" : "Ctrl+J"}</kbd></Button>
         </div>
       </header>
 

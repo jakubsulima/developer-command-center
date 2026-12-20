@@ -258,17 +258,17 @@ describe("regresje nowego modelu grup działań", () => {
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     renderApp();
     await user.click(await screen.findByText("Rutyny · 3"));
-    await user.click(screen.getByText("Przypnij istniejące"));
+    await user.click(screen.getByRole("button", { name: "Przypnij istniejące" }));
     const picker = screen.getByLabelText("Wybierz istniejące Działanie");
     expect(within(picker).getAllByRole("option")).toHaveLength(3);
     await user.selectOptions(picker, "step3");
     await user.click(screen.getByRole("button", { name: "Przypnij na dziś" }));
-    expect(await screen.findByText("Plan dnia · 1")).toBeVisible();
-    await user.click(screen.getByText("Przypnij istniejące"));
+    expect(await screen.findByRole("link", { name: "Krok 3" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Przypnij istniejące" }));
     expect(screen.queryByRole("option", { name: /Krok 3/ })).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(screen.getByText("Cofnij"));
-    expect(await screen.findByText("Plan dnia · 0")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Na dziś" })).queryByRole("link", { name: "Krok 3" })).toBeNull();
   });
 
   it("pokazuje Na dziś i odkrywa wskazówki dopiero na żądanie", async () => {
@@ -289,7 +289,8 @@ describe("regresje nowego modelu grup działań", () => {
     const today = await screen.findByRole("region", { name: "Na dziś" });
     const selected = within(today).getByText("Najważniejsze teraz").closest("li")!;
     expect(within(selected).getByText("Spisać stałe koszty")).toBeVisible();
-    expect(within(selected).getByText("To Działanie zostało przez Ciebie przypięte na dziś.")).toBeVisible();
+    expect(within(selected).queryByText("To Działanie zostało przez Ciebie przypięte na dziś.")).toBeNull();
+    await user.click(within(screen.getByRole("main")).getByText("Więcej"));
     const help = screen.getByText("Pomóż wybrać następny krok");
     expect(help.closest("details")).not.toHaveAttribute("open");
     await user.click(help);
@@ -406,6 +407,7 @@ describe("regresje nowego modelu grup działań", () => {
     expect(receipt.closest('[role="status"]')).toHaveTextContent("Zapisano");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.click(within(screen.getByRole("navigation", { name: "Nawigacja mobilna" })).getByRole("link", { name: "Wiedza" }));
+    await user.click(await screen.findByRole("tab", { name: "Materiały" }));
     expect(await screen.findByText("Dokumentacja PostgreSQL ERD")).toBeInTheDocument();
     expect(screen.getByText(/Źródło: Skrzynka/)).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Dokumentacja PostgreSQL ERD" }));
@@ -419,8 +421,8 @@ describe("regresje nowego modelu grup działań", () => {
 
   it("używa górnego wyszukiwania dla zapisanej frazy Biblioteki", async () => {
     renderApp("/knowledge?q=nieistniejący-obiekt");
-    expect(await screen.findByRole("combobox", { name: "Szukaj w Bibliotece" })).toHaveValue("nieistniejący-obiekt");
-    expect(within(screen.getByRole("main")).queryByRole("combobox", { name: "Szukaj w Bibliotece" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Szukaj w wiedzy" })).toHaveValue("nieistniejący-obiekt");
+    expect(within(screen.getByRole("main")).queryByRole("combobox", { name: "Szukaj w wiedzy" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Brak pasujących wpisów" })).toBeInTheDocument();
   });
 
@@ -438,8 +440,8 @@ describe("regresje nowego modelu grup działań", () => {
       await user.type(search, "archiwalna fraza{Enter}");
       expect(search).not.toHaveFocus();
       expect(await screen.findByRole("button", { name: "Usuń frazę: archiwalna fraza" })).toBeVisible();
-      expect(screen.getByRole("button", { name: "Usuń filtr: Archiwum" })).toBeVisible();
-      expect(screen.getByRole("button", { name: "Usuń filtr: Notatka" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Filtry wiedzy, aktywne: 1" })).toBeVisible();
+      expect(screen.getByRole("tab", { name: "Notatki", selected: true })).toBeVisible();
       expect(screen.queryByRole("link", { name: "Szukaj w Archiwum" })).not.toBeInTheDocument();
       expect(search).toHaveValue("archiwalna fraza");
     } finally { vi.unstubAllGlobals(); }

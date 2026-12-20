@@ -3,16 +3,15 @@ import { knowledgeMatch } from "../components/KnowledgeMatch";
 import { language, locale, t } from "../i18n/language";
 import { formatActionDate } from "../domain/actionPresentation";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
-import { useDesktopLayout, useMobileLayout } from "../hooks/useDesktopLayout";
+import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { localDateForTimeZone } from "../domain/activity";
 import { Archive, BookMarked, MoreHorizontal, PanelRightOpen, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
-import { AddMenu } from "../components/AddMenu";
 import { Modal } from "../components/Modal";
-import { Button, EmptyState, ListSkeleton } from "../components/ui";
+import { Badge, Button, EmptyState, ListSkeleton } from "../components/ui";
 import { Button as LinkButton } from "../components/ui/button";
 import { ActionFilterControl } from "../components/ActionFilterControl";
 import type { AppState, KnowledgeItem, KnowledgeKind, ReadingStatus } from "../domain/types";
@@ -36,16 +35,24 @@ import { recentKnowledgeKey } from "../domain/recentKnowledge";
 import { KnowledgeRevisit } from "../components/KnowledgeRevisit";
 import { KnowledgePreview } from "../components/KnowledgePreview";
 import { useKnowledgeContexts } from "../hooks/useKnowledgeContexts";
-import { knowledgeDisplayDetail } from "../domain/knowledgeNote";
+import { knowledgeListExcerpt } from "../domain/knowledgeNote";
 import { safeHttpUrl } from "../domain/http-url";
 import { readingPositionLabel } from "../domain/readingProgress";
 import type { QuickAddRequest } from "../components/creationDraft";
 import "../components/workspace-list.css";
 import "./knowledge-workspace.css";
 
+const libraryTabs: readonly KnowledgeKind[] = ["note", "resource", "artifact"];
+const additionalFilters = libraryFilterKeys.filter(key => key !== "kind");
+
+function clearLibraryFilters(next: URLSearchParams) {
+  if (next.get("format") === "book") next.set("kind", "resource");
+  additionalFilters.forEach(key => next.delete(key));
+}
+
 type View = "active" | "archived" | "trashed";
 const visibilityLabels = { active: t("Aktywne"), archived: t("Archiwum"), trashed: t("Kosz") };
-const searchLabels = { active: t("Szukaj w Bibliotece"), archived: t("Szukaj w Archiwum"), trashed: t("Szukaj w Koszu") };
+const searchLabels = { active: t("Szukaj w wiedzy"), archived: t("Szukaj w Archiwum"), trashed: t("Szukaj w Koszu") };
 
 function libraryOptions(params: URLSearchParams, search: string, today: string) {
   const kind = params.get("kind") as KnowledgeKind;
@@ -97,11 +104,16 @@ export function KnowledgePage() {
 }
 
 function LibraryPage() {
-  const desktop = useDesktopLayout();
-  const mobile = useMobileLayout();
   const { state, loading, setVisibility } = useStore();
   const { user, mode } = useAuth();
-  const [params, setParams] = useSearchParams();
+  const [urlParams, setParams] = useSearchParams();
+  const params = useMemo(() => {
+    // Existing links with a search or scope cover all kinds unless specified.
+    if (["q", "layout", ...libraryFilterKeys].some(key => urlParams.has(key))) return urlParams;
+    const next = new URLSearchParams(urlParams);
+    next.set("kind", "note");
+    return next;
+  }, [urlParams]);
   const location = useLocation();
   const address = locationAddress(location);
   const navigate = useNavigate();
@@ -113,9 +125,10 @@ function LibraryPage() {
     change(next);
     applyFilters(next);
   };
-  const clearFilters = () => changeFilters((next) => libraryFilterKeys.forEach((key) => next.delete(key)));
   const clearCriteria = () => changeFilters((next) => {
-    for (const key of ["q", ...libraryFilterKeys]) if (key !== "visibility") next.delete(key);
+    clearLibraryFilters(next);
+    next.delete("q");
+    if (view !== "active") next.set("visibility", view);
   });
   const previewId = params.get("preview") ?? undefined;
   const kind = (params.get("kind") ?? "all") as KnowledgeKind | "all";
@@ -129,14 +142,6 @@ function LibraryPage() {
   const canSwitchLayout = view === "active" && !normalized && !options.knowledgeKind && !revisitOnOrBefore;
   const flat = params.get("layout") === "list";
   const requestSections = canSwitchLayout && !flat;
-  const toggleLayout = () => changeFilters(next => {
-    if (flat) next.delete("layout"); else next.set("layout", "list");
-  });
-  const showDue = view === "active" && !revisitOnOrBefore;
-  const duePage = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 1, {
-    ...options, searchText: options.searchText || undefined, revisitOnOrBefore: today
-  }, showDue);
-  const dueCount = showDue && !duePage.isError ? duePage.data?.totalCount : undefined;
   const knowledgePage = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, requestSections ? { ...options, knowledgeGrouped: true } : options);
   const grouped = requestSections && knowledgePage.data?.knowledgeGrouped !== false;
   const booksOnly = options.resourceFormat === "book";
@@ -146,7 +151,7 @@ function LibraryPage() {
   const project = state.areas.find((area) => area.id === areaFilter);
   const group = state.goals.find((goal) => goal.id === goalFilter);
   const viewParam = params.get("visibility");
-  const [filterDraft, setFilterDraft] = useState<{ search: string; params: URLSearchParams; focusProject?: boolean }>();
+  const [filterDraft, setFilterDraft] = useState<{ search: string; params: URLSearchParams }>();
   const pendingFilters = filterDraft?.search === location.search ? filterDraft.params : undefined;
   const filterFields = pendingFilters ?? params;
   const draftBooksOnly = filterFields.get("format") === "book";
@@ -171,7 +176,6 @@ function LibraryPage() {
     for (const key of ["preview", "item", "status", "capture", "organize"]) next.delete(key);
     return next;
   };
-  const changeLibraryView = (visibility: View) => applyFilters(libraryViewParams(visibility));
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const [openActions, setOpenActions] = useState<{ item: KnowledgeItem; trigger: HTMLButtonElement }>();
   const previewTriggerRef = useRef<HTMLElement | null>(null);
@@ -186,26 +190,12 @@ function LibraryPage() {
   const [createdItems, setCreatedItems] = useState<{ workspaceId: string | undefined; ids: string[]; listAddress?: string }>({ workspaceId: state.workspaceId, ids: [] });
 
   const appliedKind = options.knowledgeKind;
-  const searchCriterion = query.trim() ? { key: "q", label: t("Fraza: {0}", query.trim()) } : undefined;
-  const activeFilters = [
-    appliedKind ? { key: "kind", label: knowledgeKindLabels[appliedKind] } : null,
-    booksOnly ? { key: "format", label: t("Książki") } : null,
-    readingStatus ? { key: "readingStatus", label: readingStatusLabels[readingStatus] } : null,
-    project ? { key: "area", label: t("Projekt: {0}", project.name) } : null,
-    group ? { key: "goal", label: t("Grupa działań: {0}", group.title) } : null,
-    view !== "active" ? { key: "visibility", label: visibilityLabels[view] } : null,
-    revisitOnOrBefore ? { key: "revisit", label: t("Do powrotu") } : null
-  ].filter((filter) => filter !== null);
-  const appliedCriteria = searchCriterion ? [searchCriterion, ...activeFilters] : activeFilters;
+  const activeFilters = additionalFilters.filter(key => params.has(key));
+  const selectedTab = appliedKind ?? "all";
+  const tabs: readonly (KnowledgeKind | "all")[] = appliedKind && libraryTabs.includes(appliedKind) ? libraryTabs : [selectedTab, ...libraryTabs];
   const historyKey = recentKnowledgeKey(mode, user?.id, state.workspaceId);
-  const hasSearchCriteria = Boolean(query.trim() || activeFilters.some((filter) => filter.key !== "visibility"));
+  const hasSearchCriteria = Boolean(query.trim() || activeFilters.some(key => key !== "visibility"));
   const hasMoreFilters = Boolean(group || view !== "active" || revisitOnOrBefore);
-  const removeFilter = (key: string) => changeFilters((next) => {
-    next.delete(key);
-    if (key === "kind") next.delete("format");
-    if (key === "kind" || key === "format") next.delete("readingStatus");
-    if (key === "format") next.set("kind", "resource");
-  });
   useEffect(() => { const legacyId = params.get("item"); if (legacyId) navigate(`/knowledge/${legacyId}`, { replace: true }); }, [navigate, params]);
   useEffect(() => {
     const next = new URLSearchParams(params); let changed = false;
@@ -356,7 +346,7 @@ function LibraryPage() {
         : visibility === "trashed" ? t("„{0}” przeniesiono do Kosza.", item.title) : t("„{0}” przywrócono.", item.title),
       undo: () => setVisibility("knowledge", item.id, previous),
       action: visibility === "active" ? undefined : { label: visibility === "archived" ? t("Otwórz archiwum") : t("Otwórz kosz"), onClick: () => {
-        setParams(new URLSearchParams({ visibility }));
+        setParams(libraryViewParams(visibility));
       } }
     });
   };
@@ -365,11 +355,11 @@ function LibraryPage() {
     isBook: booksOnly, readingStatus, areaId: areaFilter, goalId: goalFilter, draftKey: "knowledge-library"
   };
   const libraryFilters = (
-    <ActionFilterControl initialFocusSelector={filterDraft?.focusProject ? "#library-project" : undefined} inline={!desktop} label={desktop ? t("Filtry") : undefined} count={activeFilters.length} triggerRef={filterButtonRef} dialogTitle={t("Filtry Biblioteki")}
-      ariaLabel={activeFilters.length ? t("Filtry Biblioteki, aktywne: {0}", activeFilters.length) : t("Filtry Biblioteki")} active={activeFilters.length > 0} open={Boolean(pendingFilters)}
+    <ActionFilterControl inline triggerRef={filterButtonRef} dialogTitle={t("Filtry wiedzy")}
+      ariaLabel={activeFilters.length ? t("Filtry wiedzy, aktywne: {0}", activeFilters.length) : t("Filtry wiedzy")} active={activeFilters.length > 0} open={Boolean(pendingFilters)}
       onOpenChange={(open) => setFilterDraft(open ? { search: location.search, params: new URLSearchParams(params) } : undefined)}
       footer={<>
-        <Button variant="ghost" disabled={!libraryFilterKeys.some((key) => filterFields.has(key))} onClick={() => changeFilterDraft((next) => libraryFilterKeys.forEach((key) => next.delete(key)))}>{t("Resetuj")}</Button>
+        <Button variant="ghost" disabled={!additionalFilters.some(key => filterFields.has(key))} onClick={() => changeFilterDraft(clearLibraryFilters)}>{t("Wyczyść")}</Button>
         <Button variant="primary" onClick={() => {
           if (pendingFilters && pendingFilters.toString() !== params.toString()) applyFilters(pendingFilters);
           setFilterDraft(undefined);
@@ -378,11 +368,15 @@ function LibraryPage() {
       <div className="knowledge-filter-fields">
         <label><span>{t("Rodzaj")}</span><select aria-label={t("Rodzaj Wiedzy")} value={draftBooksOnly ? "resource" : filterFields.get("kind") ?? "all"} onChange={(event) => changeFilterDraft((next) => {
           for (const key of ["kind", "format", "readingStatus"]) next.delete(key);
-          if (event.target.value !== "all") next.set("kind", event.target.value);
+          next.set("kind", event.target.value);
         })}>
           <option value="all">{t("Wszystkie rodzaje")}</option>
           {filterableKnowledgeKinds.map((value) => <option key={value} value={value}>{knowledgeKindLabels[value]}</option>)}
         </select></label>
+        {!draftBooksOnly && (!filterFields.has("kind") || filterFields.get("kind") === "all") && !normalized && draftVisibility === "active" && !filterFields.has("revisit") &&
+          <label><span>{t("Układ")}</span><select value={filterFields.get("layout") ?? ""} onChange={event => setDraftFilter("layout", event.target.value)}>
+            <option value="">{t("Według rodzaju")}</option><option value="list">{t("Lista")}</option>
+          </select></label>}
         <label><span>{t("Projekt")}</span><select id="library-project" aria-label={t("Filtr Projektu")} value={filterFields.get("area") ?? ""} onChange={(event) => changeFilterDraft((next) => {
           const area = event.target.value;
           if (area) next.set("area", area); else next.delete("area");
@@ -414,17 +408,7 @@ function LibraryPage() {
       </details>
     </ActionFilterControl>
   );
-  const libraryMenu = <AddMenu iconOnly label={t("Widoki Biblioteki")} ariaLabel={t("Widoki Biblioteki")} items={[
-    { label: visibilityLabels.active, icon: <BookMarked aria-hidden="true" />, checked: view === "active", onClick: () => changeLibraryView("active") },
-    { label: visibilityLabels.archived, icon: <Archive aria-hidden="true" />, checked: view === "archived", onClick: () => changeLibraryView("archived") },
-    { label: visibilityLabels.trashed, icon: <Trash2 aria-hidden="true" />, checked: view === "trashed", onClick: () => changeLibraryView("trashed") },
-    ...(mobile && canSwitchLayout ? [{ label: flat ? t("Według rodzaju") : t("Wszystkie"), icon: <BookMarked aria-hidden="true" />, onClick: toggleLayout }] : [])
-  ]} />;
-
   const archiveAddress = { search: `?${libraryViewParams("archived")}` };
-  const returnToActive = view !== "active" && <LinkButton asChild variant="ghost" className="knowledge-library-shortcut">
-    <Link to={{ search: libraryViewParams("active").toString() }}>{t("Wróć do aktywnych")}</Link>
-  </LinkButton>;
   const renderResults = (items: KnowledgeItem[], label: string) => (
     <ul className="workspace-list knowledge-result-list" role="list" aria-label={label}>
       {items.map((item) => {
@@ -435,31 +419,36 @@ function LibraryPage() {
         const namedProjects = projects.map(area => area.name);
         const onlyGroup = !namedProjects.length && state.knowledgeLinks.find((link) => link.knowledgeItemId === item.id && link.goalId)?.goalId;
         const groupTitle = onlyGroup && state.goals.find((group) => group.id === onlyGroup)?.title;
-        const excerpt = knowledgeDisplayDetail(item);
+        const excerpt = knowledgeListExcerpt(item);
         const duplicate = item.type === "artifact" && (duplicateResultIds.has(item.id) || duplicateTitles.has(knowledgeResultTitleKey(item.title)));
-        const showResultExcerpt = (duplicate || item.type === "resource") && Boolean(excerpt) && excerpt !== item.sourceUrl;
-        const sourceHref = safeHttpUrl(item.sourceUrl) ?? (/^\S+$/.test(excerpt) ? safeHttpUrl(excerpt) : undefined);
-        const projectLabel = namedProjects.length ? `${namedProjects[0]}${namedProjects.length > 1 ? ` +${namedProjects.length - 1}` : ""}` : groupTitle;
-        const bookContext = item.resourceFormat === "book" && [item.readingStatus === "reading" && readingPositionLabel(item), item.resourceAuthor, item.readingStatus && readingStatusLabels[item.readingStatus]].filter(Boolean).join(" · ");
+        const sourceHref = safeHttpUrl(item.sourceUrl) ?? (/^https?:\/\/\S+$/i.test(excerpt) ? safeHttpUrl(excerpt) : undefined);
+        const domain = sourceHref && new URL(sourceHref).hostname.replace(/^www\./, "");
+        const projectLabel = namedProjects.length ? `${namedProjects[0]}${namedProjects.length > 1 ? ` +${namedProjects.length - 1}` : ""}` : undefined;
+        const resourceContext = item.type === "resource" && [
+          item.resourceAuthor || domain,
+          item.readingStatus === "reading" && readingPositionLabel(item),
+          item.readingStatus && readingStatusLabels[item.readingStatus]
+        ].filter(Boolean).join(" · ");
+        const actionContext = item.type === "artifact" && actionTitle ? t("Działanie: {0}", actionTitle) : !projectLabel && !groupTitle && actionTitle;
         const revisitContext = item.revisitOn && t("Powrót: {0}", formatActionDate(item.revisitOn, state.workspaceTimezone));
-        const inboxContext = item.sourceInboxItemId && t("Źródło: Skrzynka");
-        const metadata = [revisitContext, bookContext, projectLabel || actionTitle].filter(Boolean).join(" · ")
-          || inboxContext || (sourceHref && new URL(sourceHref).hostname);
+        const inboxContext = item.sourceInboxItemId && !projectLabel && !sourceBook && !actionContext && !groupTitle && t("Źródło: Skrzynka");
+        const metadata = [resourceContext, actionContext, groupTitle, revisitContext, inboxContext].filter(Boolean).join(" · ");
+        const context = metadata || (!projectLabel && !sourceBook && domain);
+        const showExcerpt = excerpt && excerpt !== item.sourceUrl && excerpt !== sourceHref &&
+          (item.type === "note" || item.type === "resource" || duplicate || (!context && !projectLabel && !sourceBook));
         const titleIndex = normalized ? knowledgeSearchText(item.title).indexOf(normalized) : -1;
         const snippet = titleIndex < 0 && knowledgeMatch(item, namedProjects, normalized);
-        const context = metadata || (!sourceBook && !snippet && !showResultExcerpt && excerpt);
         return <li className="workspace-list-row knowledge-result-row" key={item.id} data-navigation-card-id={navigationCardId("knowledge", item.id)} data-preview-selected={previewItem?.id === item.id || undefined} tabIndex={-1}>
           <div className="knowledge-result-content">
             <NavigationLink className="knowledge-title-link" aria-label={item.title} to={routeForEntity({ type: "knowledge", id: item.id })} breadcrumbs={[{ label: t("Wiedza"), to: address }]} returnTo={address} returnLabel={t("Wróć do Wiedzy")} sourceCardId={navigationCardId("knowledge", item.id)}><strong className="line-clamp-2">{titleIndex < 0 ? item.title : <>
               {titleIndex > 16 && "…"}{item.title.slice(Math.max(0, titleIndex - 16), titleIndex)}<mark>{item.title.slice(titleIndex, titleIndex + normalized.length)}</mark>{item.title.slice(titleIndex + normalized.length)}
             </>}</strong></NavigationLink>
+            {(snippet || showExcerpt) && <p className="knowledge-result-excerpt line-clamp-2">{snippet || excerpt}</p>}
             <div className="knowledge-result-meta">
-              {(normalized || item.resourceFormat !== "book") && <KnowledgeKindBadge kind={item.type} compact />}
-              {item.resourceFormat === "book" && <span className="knowledge-result-book"><BookMarked aria-hidden="true" />{t("Książka")}</span>}
-              {context && (!sourceBook || projectLabel || actionTitle || revisitContext) ? <span className="line-clamp-1" title={context}>{context}</span> : null}
+              {projectLabel && <Badge tone="info">{projectLabel}</Badge>}
+              {context ? <span className="line-clamp-1" title={context}>{context}</span> : null}
               {sourceBook && !revisitOnOrBefore ? <NavigationLink className="knowledge-result-source line-clamp-1" to={routeForEntity({ type: "knowledge", id: sourceBook.id })} breadcrumbs={[{ label: t("Wiedza"), to: address }]} returnTo={address} returnLabel={t("Wróć do Wiedzy")} sourceCardId={navigationCardId("knowledge", item.id)}>{t("Źródło:")}{" "}{sourceBook.title}</NavigationLink> : null}
             </div>
-            {(snippet || showResultExcerpt) && <p className="knowledge-result-excerpt line-clamp-2">{snippet || excerpt}</p>}
             {mutation.error(mutationKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(mutationKey)} <button type="button" onClick={() => void mutation.retry(mutationKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
           </div>
           <div className="knowledge-result-actions">
@@ -493,42 +482,54 @@ function LibraryPage() {
         }
       }}>
 
-      <PageHeading title={t("Wiedza")} className="knowledge-heading" action={desktop ? <>{libraryFilters}{returnToActive}{libraryMenu}</> : undefined} />
-      {!desktop ? <div className="knowledge-view-switcher">
+      <PageHeading title={view === "active" ? t("Wiedza") : visibilityLabels[view]} className="knowledge-heading" />
+      <div className="knowledge-view-switcher">
+        <Tabs className="knowledge-tabs" value={selectedTab} onValueChange={value => {
+          if (value === selectedTab) return;
+          changeFilters(next => {
+            next.set("kind", value);
+            next.delete("format");
+            next.delete("readingStatus");
+            next.delete("preview");
+          });
+        }}>
+          <TabsList className="knowledge-top-tabs" aria-label={t("Rodzaj Wiedzy")} onKeyDown={event => {
+            const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+            const index = buttons.indexOf(event.target as HTMLButtonElement);
+            const target = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+            if (target === undefined) return;
+            event.preventDefault();
+            const button = buttons[(target + buttons.length) % buttons.length];
+            button?.focus();
+            button?.click();
+          }}>
+            {tabs.map(value => <TabsTrigger key={value} value={value} id={`knowledge-tab-${value}`} aria-controls="knowledge-section" tabIndex={value === selectedTab ? 0 : -1}>
+              {value !== "all" && <KnowledgeKindBadge kind={value} compact iconOnly />}
+              {value === "all" ? t("Wszystkie") : knowledgeSectionLabels[value]}
+            </TabsTrigger>)}
+          </TabsList>
+        </Tabs>
         {libraryFilters}
-        {libraryMenu}
-      </div> : null}
-      {!desktop && returnToActive ? <div className="knowledge-mobile-library-shortcut">{returnToActive}</div> : null}
-      <div id="knowledge-section">
+      </div>
+      <div id="knowledge-section" role="tabpanel" aria-labelledby={`knowledge-tab-${selectedTab}`}>
       <div className={`knowledge-workspace${previewItem ? " has-preview" : ""}`} onKeyDown={(event) => {
         if (event.key === "Escape" && previewItem && !document.querySelector('[aria-modal="true"]')) { event.preventDefault(); closePreview(); }
       }}>
       <div className="knowledge-collection"
         tabIndex={grouped && restoreRowMissing && !previewId ? -1 : undefined}
         data-navigation-card-id={grouped && restoreRowMissing && !previewId ? restoreCardId : undefined}>
-        <div className="library-shortcuts">
-          <Button variant="ghost" aria-haspopup="dialog" onClick={() => setFilterDraft({ search: location.search, params: new URLSearchParams(params), focusProject: true })}>{t("Projekt")}</Button>
-          {dueCount ? <Button variant="ghost" onClick={() => changeFilters(next => next.set("revisit", "due"))}>{t("Do powrotu")} · {dueCount}</Button> : null}
-          {!mobile && canSwitchLayout ? <Button variant="ghost" onClick={toggleLayout}>{flat ? t("Według rodzaju") : t("Wszystkie")}</Button> : null}
-        </div>
         {historyKey && !loading && requestSections && !hasSearchCriteria &&
           <RecentKnowledge key={historyKey} storageKey={historyKey} returnTo={address} demo={mode === "demo"} />}
         {createdOutsideView ? <div className="knowledge-save-notice">
           <span role="status">{t("Wpis zapisano. Nie pasuje do bieżącego widoku.")}</span>
           <NavigationLink to={routeForEntity({ type: "knowledge", id: lastCreated.id })} breadcrumbs={[{ label: t("Wiedza"), to: address }]} returnTo={address} returnLabel={t("Wróć do Wiedzy")}>{t("Otwórz wpis")}</NavigationLink>
         </div> : null}
-        {appliedCriteria.length ? <div className="knowledge-results-summary">
-          <div className="knowledge-active-filters" role="group" aria-label={t("Zastosowane kryteria")}>
-            {appliedCriteria.map(({ label, key }) => <Button key={key} className="knowledge-filter-chip" variant="ghost" aria-label={key === "q" ? t("Usuń frazę: {0}", query.trim()) : t("Usuń filtr: {0}", label)} onClick={() => {
-              filterButtonRef.current?.focus({ preventScroll: true });
-              removeFilter(key);
-            }}><span>{label}</span><X aria-hidden="true" /></Button>)}
-          </div>
-          {activeFilters.length >= 2 ? <Button className="knowledge-reset-filters" variant="ghost" onClick={() => {
+        {query.trim() && <div className="knowledge-active-filters">
+          <Button className="knowledge-filter-chip" variant="ghost" aria-label={t("Usuń frazę: {0}", query.trim())} onClick={() => {
             filterButtonRef.current?.focus({ preventScroll: true });
-            clearFilters();
-          }}>{t("Wyczyść wszystkie")}</Button> : null}
-        </div> : null}
+            changeFilters(next => next.delete("q"));
+          }}><span>{t("Fraza: {0}", query.trim())}</span><X aria-hidden="true" /></Button>
+        </div>}
       {loadingResults ? <ListSkeleton label={t("Ładowanie Wiedzy")} /> : null}
       {!loadingResults && knowledgePage.isError && (!knowledgePage.data || !results.length) ? <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać Biblioteki Wiedzy.")}{" "}<button type="button" onClick={() => void knowledgePage.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
       {knowledgePage.isFetchNextPageError ? <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać kolejnej strony. Dotychczasowe wyniki pozostają dostępne.")}{" "}<button type="button" onClick={() => void knowledgePage.fetchNextPage()}>{t("Ponów tę stronę")}</button></p> : null}
@@ -558,8 +559,8 @@ function LibraryPage() {
           })}
         </div>
       ) : renderResults(results, t("Wyniki w Bibliotece")) : emptyResults ? <EmptyState icon={<BookMarked />}
-        title={pilotAvailable ? t("Brak dosłownych dopasowań") : hasSearchCriteria ? t("Brak pasujących wpisów") : view === "archived" ? t("Archiwum jest puste") : view === "trashed" ? t("Kosz jest pusty") : t("Biblioteka jest pusta")}
-        detail={hasSearchCriteria ? t("Zmień frazę lub filtry.") : view === "active" ? t("Dodaj notatkę, materiał lub decyzję.") : t("Wróć do aktywnych wpisów, aby zobaczyć Bibliotekę.")}
+        title={pilotAvailable ? t("Brak dosłownych dopasowań") : hasSearchCriteria ? t("Brak pasujących wpisów") : view === "archived" ? t("Archiwum jest puste") : view === "trashed" ? t("Kosz jest pusty") : appliedKind ? t("Brak wpisów w tej zakładce") : t("Biblioteka jest pusta")}
+        detail={hasSearchCriteria ? t("Zmień frazę lub filtry.") : view === "active" ? appliedKind ? t("Wybierz inną zakładkę lub dodaj wpis.") : t("Dodaj notatkę, materiał lub decyzję.") : t("Wróć do aktywnych wpisów, aby zobaczyć Bibliotekę.")}
         action={hasSearchCriteria ? searchArchive ? <div className="knowledge-empty-actions">
           <LinkButton asChild variant="default"><Link to={archiveAddress} onClick={(event) => {
             if (event.detail === 0) filterButtonRef.current?.focus({ preventScroll: true });

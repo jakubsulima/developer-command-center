@@ -349,21 +349,21 @@ it.each([false, true])("tytuł wpisu otwiera pełny widok Wiedzy (desktop: %s)",
 it("zawęża Bibliotekę do materiałów i wyszukuje bez polskich znaków", async () => {
   const user = userEvent.setup();
   renderWorkspace("/knowledge?q=ksiazki");
-  await user.click(await screen.findByRole("button", { name: "Filtry Biblioteki" }));
-  const filters = within(screen.getByRole("dialog", { name: "Filtry Biblioteki" }));
+  await user.click(await screen.findByRole("button", { name: "Filtry wiedzy" }));
+  const filters = within(screen.getByRole("dialog", { name: "Filtry wiedzy" }));
   await user.selectOptions(filters.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "resource");
   await user.click(filters.getByRole("button", { name: /^Pokaż / }));
   await waitFor(() => expect(screen.queryByRole("link", { name: "Notatka Projektu" })).not.toBeInTheDocument());
   expect(await screen.findByText("książki", { selector: "mark" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Usuń filtr: Materiał" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Materiały", selected: true })).toBeInTheDocument();
 });
 
 it("zamyka podgląd wpisu wykluczonego przez filtry i pokazuje metadane książki", async () => {
   const user = userEvent.setup();
   renderWorkspace("/knowledge?preview=note");
   await screen.findByRole("complementary", { name: "Notatka Projektu" });
-  await user.click(screen.getByRole("button", { name: "Filtry Biblioteki" }));
-  const filters = within(screen.getByRole("dialog", { name: "Filtry Biblioteki" }));
+  await user.click(screen.getByRole("button", { name: "Filtry wiedzy" }));
+  const filters = within(screen.getByRole("dialog", { name: "Filtry wiedzy" }));
   await user.selectOptions(filters.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "resource");
   await user.selectOptions(filters.getByLabelText("Forma materiału"), "book");
   await user.click(filters.getByRole("button", { name: /^Pokaż / }));
