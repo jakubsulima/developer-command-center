@@ -107,6 +107,7 @@ describe("goal-centric workspace", () => {
     await user.type(within(dialog).getByRole("textbox", { name: /Do czego mi się przyda/ }), "Opis zapisany ze szczegółów.");
     expect(details.closest("details")).not.toHaveAttribute("open");
     await user.click(within(dialog).getByRole("button", { name: "Dodaj książkę" }));
+    await user.click(await screen.findByRole("tab", { name: "Materiały" }));
     expect(await screen.findByText("Książka mobilna")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const saved = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;

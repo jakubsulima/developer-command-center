@@ -407,6 +407,7 @@ describe("regresje nowego modelu grup działań", () => {
     expect(receipt.closest('[role="status"]')).toHaveTextContent("Zapisano");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.click(within(screen.getByRole("navigation", { name: "Nawigacja mobilna" })).getByRole("link", { name: "Wiedza" }));
+    await user.click(await screen.findByRole("tab", { name: "Materiały" }));
     expect(await screen.findByText("Dokumentacja PostgreSQL ERD")).toBeInTheDocument();
     expect(screen.getByText(/Źródło: Skrzynka/)).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Dokumentacja PostgreSQL ERD" }));
@@ -420,8 +421,8 @@ describe("regresje nowego modelu grup działań", () => {
 
   it("używa górnego wyszukiwania dla zapisanej frazy Biblioteki", async () => {
     renderApp("/knowledge?q=nieistniejący-obiekt");
-    expect(await screen.findByRole("combobox", { name: "Szukaj w Bibliotece" })).toHaveValue("nieistniejący-obiekt");
-    expect(within(screen.getByRole("main")).queryByRole("combobox", { name: "Szukaj w Bibliotece" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Szukaj w wiedzy" })).toHaveValue("nieistniejący-obiekt");
+    expect(within(screen.getByRole("main")).queryByRole("combobox", { name: "Szukaj w wiedzy" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Brak pasujących wpisów" })).toBeInTheDocument();
   });
 
@@ -439,8 +440,8 @@ describe("regresje nowego modelu grup działań", () => {
       await user.type(search, "archiwalna fraza{Enter}");
       expect(search).not.toHaveFocus();
       expect(await screen.findByRole("button", { name: "Usuń frazę: archiwalna fraza" })).toBeVisible();
-      expect(screen.getByRole("button", { name: "Usuń filtr: Archiwum" })).toBeVisible();
-      expect(screen.getByRole("button", { name: "Usuń filtr: Notatka" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Filtry wiedzy, aktywne: 1" })).toBeVisible();
+      expect(screen.getByRole("tab", { name: "Notatki", selected: true })).toBeVisible();
       expect(screen.queryByRole("link", { name: "Szukaj w Archiwum" })).not.toBeInTheDocument();
       expect(search).toHaveValue("archiwalna fraza");
     } finally { vi.unstubAllGlobals(); }

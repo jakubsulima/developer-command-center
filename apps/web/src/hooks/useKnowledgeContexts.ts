@@ -22,11 +22,16 @@ export function useKnowledgeActions(state: AppState, items: KnowledgeItem[]) {
   const contextFor = (id: string) => {
     const linked = [id, ...sources.filter(link => link.targetKnowledgeItemId === id).map(link => link.knowledgeItemId)];
     const projects = new Set(linked.flatMap(key => resolveKnowledgeProjectContexts(context, key).map(entry => entry.projectId)));
-    const actionId = state.knowledgeLinks.find(link => link.knowledgeItemId === id && link.actionId)?.actionId;
+    const actionLinks = state.knowledgeLinks.filter(link => link.knowledgeItemId === id && link.actionId);
+    const resultAction = actionLinks.filter(link => link.meaning === "result")
+      .map(link => actions.find(action => action.id === link.actionId && !("trashedAt" in action && action.trashedAt)))
+      .find(Boolean);
+    const actionId = resultAction?.id ?? actionLinks[0]?.actionId;
     const linkedProjects = state.areas.filter(area => projects.has(area.id));
     const active = linkedProjects.filter(project => project.visibility === "active");
     return {
       projects: linkedProjects,
+      resultAction,
       suggestedProjectId: active.length === 1 && !query.isFetching && !query.isError ? active[0].id : undefined,
       actionTitle: actionId && context.actions.find(action => action.id === actionId)?.title
     };

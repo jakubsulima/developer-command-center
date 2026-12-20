@@ -95,7 +95,7 @@ it("pokazuje płaską Bibliotekę i pozwala doładować starsze wpisy przed migr
     data: { items, totalCount: 5, knowledgeGrouped: false }, hasNextPage: true, fetchNextPage
   } : { data: { items: [], totalCount: 0 } });
 
-  start("/knowledge");
+  start("/knowledge?kind=all");
 
   const list = screen.getByRole("list", { name: "Wyniki w Bibliotece" });
   expect(within(list).getAllByRole("listitem")).toHaveLength(4);
@@ -117,9 +117,9 @@ it("pokazuje ostatnie wpisy z pełnymi licznikami i zachowuje Projekt po przejś
   state.knowledge[0].updatedAt = "2026-12-01";
   state.knowledgeLinks = state.knowledge.filter((item) => item.id !== "unlinked").map(({ id }) => ({ id: `link-${id}`, knowledgeItemId: id, actionId: "completed", meaning: "reference", createdAt: "" }));
   readLocalPages();
-  start("/knowledge");
+  start("/knowledge?kind=all");
   expect(screen.getByRole("link", { name: "Inny materiał" })).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Filtry Biblioteki" }));
+  await user.click(screen.getByRole("button", { name: "Filtry wiedzy" }));
   await user.selectOptions(screen.getByRole("combobox", { name: "Filtr Projektu" }), "project");
   await user.click(screen.getByRole("button", { name: /^Pokaż \d/ }));
 
@@ -139,13 +139,13 @@ it("pokazuje ostatnie wpisy z pełnymi licznikami i zachowuje Projekt po przejś
   const showAll = within(notes).getByRole("link", { name: "Pokaż wszystkie" });
   showAll.focus();
   await user.keyboard("{Enter}");
-  expect(screen.getByTestId("url")).toHaveTextContent("?area=project&kind=note");
+  expect(screen.getByTestId("url")).toHaveTextContent("?kind=note&area=project");
   expect(screen.getByRole("list", { name: "Wyniki w Bibliotece" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Wczytaj więcej" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Notatka 0" })).toBeVisible();
   await user.click(screen.getByText("Wstecz test"));
   expect(screen.getByRole("region", { name: "Notatki" })).toBeVisible();
-  expect(screen.getByTestId("url")).toHaveTextContent(/^\?area=project$/);
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?kind=all&area=project$/);
 });
 
 it("wyszukuje w aktywnej Bibliotece i przechodzi do Archiwum z zachowaniem frazy i zgodnych filtrów", async () => {
@@ -156,7 +156,7 @@ it("wyszukuje w aktywnej Bibliotece i przechodzi do Archiwum z zachowaniem frazy
   readLocalPages();
   start("/knowledge?area=project&kind=note&revisit=due&status=resolved");
 
-  const search = screen.getByRole("combobox", { name: "Szukaj w Bibliotece" });
+  const search = screen.getByRole("combobox", { name: "Szukaj w wiedzy" });
   await user.type(search, "Odnaleziona{Enter}");
   const archive = await screen.findByRole("link", { name: "Szukaj w Archiwum" });
   expect(archive).toHaveAttribute("href", "/knowledge?area=project&kind=note&q=Odnaleziona&visibility=archived");
@@ -171,14 +171,18 @@ it("wyszukuje w aktywnej Bibliotece i przechodzi do Archiwum z zachowaniem frazy
   await user.click(menu);
   await user.click(screen.getByRole("button", { name: "Przywróć" }));
   await waitFor(() => expect(screen.queryByRole("link", { name: "Odnaleziona notatka" })).not.toBeInTheDocument());
-  await user.click(screen.getByRole("link", { name: "Wróć do aktywnych" }));
-  expect(screen.getByRole("listitem")).toHaveTextContent("Notatka");
+  await user.click(screen.getByRole("button", { name: /^Filtry wiedzy/ }));
+  await user.selectOptions(screen.getByLabelText("Widoczność Biblioteki"), "active");
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
+  const row = within(screen.getByRole("listitem"));
+  expect(row.queryByRole("img")).toBeNull();
+  expect(row.queryByText("Notatka")).toBeNull();
   expect(screen.getByRole("link", { name: "Odnaleziona notatka" })).toBeVisible();
   await act(async () => { await mocks.notifyUndo.mock.calls[0][0].undo(); });
   expect(screen.getByRole("link", { name: "Szukaj w Archiwum" })).toBeVisible();
 });
 
-it("otwiera Archiwum z menu widoków i zachowuje frazę przy powrocie", async () => {
+it("otwiera Archiwum z filtrów i zachowuje frazę przy powrocie", async () => {
   const user = userEvent.setup();
   state.knowledge = [
     { id: "active", type: "note", title: "OAuth w Bibliotece", detail: "" },
@@ -188,22 +192,22 @@ it("otwiera Archiwum z menu widoków i zachowuje frazę przy powrocie", async ()
   readLocalPages();
   start("/knowledge?q=OAuth");
 
-  const search = screen.getByRole("combobox", { name: "Szukaj w Bibliotece" });
+  const search = screen.getByRole("combobox", { name: "Szukaj w wiedzy" });
   await user.clear(search);
   await user.type(search, "Paginacja");
   expect(screen.getByRole("link", { name: "OAuth w Bibliotece" })).toBeVisible();
   expect(screen.queryByRole("link", { name: "Archiwum" })).not.toBeInTheDocument();
-  screen.getByRole("button", { name: "Widoki Biblioteki" }).focus();
-  await user.keyboard("{ArrowDown}{ArrowDown}");
-  expect(screen.getByRole("menuitemradio", { name: "Archiwum" })).toHaveFocus();
-  await user.keyboard("{Enter}");
+  await user.click(screen.getByRole("button", { name: "Filtry wiedzy" }));
+  await user.click(screen.getByText("Więcej filtrów"));
+  await user.selectOptions(screen.getByLabelText("Widoczność Biblioteki"), "archived");
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
 
   expect(screen.getByRole("combobox", { name: "Szukaj w Archiwum" })).toHaveValue("OAuth");
   expect(screen.getByRole("link", { name: "OAuth w Archiwum" })).toBeVisible();
   expect(screen.queryByRole("link", { name: "Paginacja w Archiwum" })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Wstecz test" }));
-  expect(screen.getByRole("combobox", { name: "Szukaj w Bibliotece" })).toHaveValue("OAuth");
+  expect(screen.getByRole("combobox", { name: "Szukaj w wiedzy" })).toHaveValue("OAuth");
   expect(screen.getByRole("link", { name: "OAuth w Bibliotece" })).toBeVisible();
 });
 
@@ -225,7 +229,7 @@ it("pozwala usunąć frazę z bezpośredniego linku do Biblioteki", async () => 
   await waitFor(() => expect(screen.queryByText("Brak pasujących wpisów")).not.toBeInTheDocument());
   expect(screen.getByTestId("url")).toHaveTextContent(/^$/);
   expect(screen.queryByRole("button", { name: "Usuń frazę: missing" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Filtry Biblioteki" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Filtry wiedzy" })).toHaveFocus();
 });
 
 it("otwiera podgląd wpisu spoza załadowanej strony", async () => {
@@ -234,7 +238,7 @@ it("otwiera podgląd wpisu spoza załadowanej strony", async () => {
   expect(await screen.findByRole("dialog", { name: "Starsza notatka" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Otwórz pełny widok" })).toHaveAttribute("href", "/knowledge/older-note");
   await userEvent.keyboard("{Escape}");
-  expect(screen.getByRole("button", { name: "Filtry Biblioteki" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Filtry wiedzy" })).toHaveFocus();
 });
 
 it("zachowuje podgląd po zmianie filtrów, gdy serwer znajduje wpis poza pierwszą stroną", async () => {
@@ -262,8 +266,8 @@ it("zachowuje podgląd po zmianie filtrów, gdy serwer znajduje wpis poza pierws
   expect(screen.getByRole("complementary", { name: item.title })).toBeVisible();
 
   mocks.loadPage.mockResolvedValue({ items: [] });
-  await userEvent.click(screen.getByRole("button", { name: /^Filtry Biblioteki/ }));
-  const filters = screen.getByRole("dialog", { name: "Filtry Biblioteki" });
+  await userEvent.click(screen.getByRole("button", { name: /^Filtry wiedzy/ }));
+  const filters = screen.getByRole("dialog", { name: "Filtry wiedzy" });
   await userEvent.selectOptions(within(filters).getByLabelText("Rodzaj Wiedzy"), "decision");
   await userEvent.click(within(filters).getByRole("button", { name: /^Pokaż/ }));
   await waitFor(() => expect(screen.queryByRole("complementary", { name: item.title })).not.toBeInTheDocument());
@@ -284,8 +288,14 @@ it("zachowuje dostęp do filtrów po wydzieleniu Skrzynki z Biblioteki", async (
   const user = userEvent.setup();
   start("/knowledge");
   expect(screen.queryByRole("tab", {name:/Skrzynka/})).not.toBeInTheDocument();
-  const filters = screen.getByRole("button", { name: "Filtry Biblioteki" });
+  const filters = screen.getByRole("button", { name: "Filtry wiedzy" });
   expect(filters).toHaveTextContent(/^$/);
+  expect(filters.querySelector("svg")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Szukaj wszędzie" })).toBeNull();
+  for (const tab of screen.getAllByRole("tab")) expect(tab.querySelector("svg")).toBeVisible();
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Notatki", "Materiały", "Rezultaty"]);
+  expect(screen.getByRole("tab", { name: "Notatki", selected: true })).toBeVisible();
+  expect(screen.queryByLabelText("Filtr Projektu")).toBeNull();
   await user.click(filters);
   await user.click(screen.getByRole("button", { name: "Zamknij okno" }));
   expect(filters).toHaveFocus();
@@ -314,7 +324,7 @@ it("pokazuje treść jednakowo nazwanych rezultatów i otwiera podgląd z menu w
     { id: "second", title: "Wynik", type: "artifact", detail: "Druga wersja rezultatu" },
     { id: "other", title: "Inny wynik", type: "artifact", detail: "Treść unikalnego rezultatu" }
   ];
-  start("/knowledge");
+  start("/knowledge?kind=artifact");
 
   expect(screen.getByText("Pierwsza wersja rezultatu")).toHaveClass("knowledge-result-excerpt");
   expect(screen.getByText("Druga wersja rezultatu")).toHaveClass("knowledge-result-excerpt");
@@ -332,8 +342,8 @@ it("stosuje filtry dopiero po zatwierdzeniu i usuwa nieaktualny status czytania"
   const user = userEvent.setup();
   start("/knowledge?format=book&readingStatus=reading");
 
-  expect(screen.getByRole("button", { name: "Usuń filtr: Książki" })).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: /^Filtry Biblioteki/ }));
+  expect(screen.getByRole("tab", { name: "Materiały", selected: true })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /^Filtry wiedzy/ }));
   const kind = screen.getByRole("combobox", { name: "Rodzaj Wiedzy" });
   expect(kind).toHaveValue("resource");
 
@@ -353,7 +363,7 @@ it("filtruje książki według statusu, usuwa formę i przywraca filtry przycisk
     { id: "note", title: "Moja notatka", type: "note", detail: "" }
   ];
   start("/knowledge");
-  const trigger = screen.getByRole("button", { name: "Filtry Biblioteki" });
+  const trigger = screen.getByRole("button", { name: "Filtry wiedzy" });
   await user.click(trigger);
   expect(screen.getByText("Więcej filtrów").closest("details")).not.toHaveAttribute("open");
   await user.selectOptions(screen.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "resource");
@@ -363,21 +373,23 @@ it("filtruje książki według statusu, usuwa formę i przywraca filtry przycisk
   expect(trigger).toHaveFocus();
   expect(screen.getByRole("link", { name: "Czytana książka" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Link do dokumentacji" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Usuń filtr: Książki" }));
+  await user.click(trigger);
+  await user.click(screen.getByRole("button", { name: "Wyczyść" }));
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
   expect(screen.getByTestId("url")).toHaveTextContent(/^\?kind=resource$/);
   expect(screen.getByRole("link", { name: "Link do dokumentacji" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Wyczyść wszystkie" })).not.toBeInTheDocument();
   await user.click(screen.getByText("Wstecz test"));
   expect(screen.getByTestId("url")).toHaveTextContent(/^\?format=book&readingStatus=reading$/);
   expect(screen.queryByRole("link", { name: "Link do dokumentacji" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Usuń filtr: W trakcie" })).toBeInTheDocument();
+  expect(trigger).toHaveAccessibleName("Filtry wiedzy, aktywne: 2");
 });
 
 it("pozwala filtrować po grupie bez projektu, a anulowanie zachowuje zastosowane kryteria", async () => {
   const user = userEvent.setup();
   state.goals = [{ id: "group", title: "Grupa testowa", visibility: "active", status: "active", kind: "custom", priority: "normal", outcome: "", createdAt: "2026-11-28" }];
   start("/knowledge?q=fraza");
-  const trigger = screen.getByRole("button", { name: "Filtry Biblioteki" });
+  const trigger = screen.getByRole("button", { name: "Filtry wiedzy" });
   await user.click(trigger);
   await user.click(screen.getByText("Więcej filtrów"));
   await user.selectOptions(screen.getByRole("combobox", { name: "Filtr grupy" }), "group");
@@ -394,8 +406,10 @@ it("pozwala filtrować po grupie bez projektu, a anulowanie zachowuje zastosowan
   await user.click(trigger);
   await user.selectOptions(screen.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "note");
   await user.click(screen.getByRole("button", { name: /^Pokaż / }));
-  await user.click(screen.getByRole("button", { name: "Wyczyść wszystkie" }));
-  expect(screen.getByTestId("url")).toHaveTextContent(/^\?q=fraza$/);
+  await user.click(trigger);
+  await user.click(screen.getByRole("button", { name: "Wyczyść" }));
+  await user.click(screen.getByRole("button", { name: /^Pokaż / }));
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?q=fraza&kind=note$/);
   expect(screen.getByRole("button", { name: "Usuń frazę: fraza" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Usuń filtr:/ })).not.toBeInTheDocument();
 });
@@ -535,7 +549,7 @@ it("wyróżnia końcówkę tytułu, treść, autora i Projekt w sugestiach", asy
   state.knowledge = [{ id: "n", title: "Długi ".repeat(30) + "Książka", type: "resource", resourceFormat: "book", resourceAuthor: "Łucja", detail: "Do analizy zapytań" }];
   readLocalPages();
   start("/knowledge?kind=resource");
-  const input = screen.getByLabelText("Szukaj w Bibliotece");
+  const input = screen.getByLabelText("Szukaj w wiedzy");
   for (const [needle, expected] of [["ksiazka", "Książka"], ["analizy", "analizy"], ["lucja", "Łucja"], ["przeglady", "Przeglądy"]] as const) {
     await user.clear(input);
     await user.type(input, needle);
@@ -551,17 +565,22 @@ it("liczy powroty przed paginacją i pamięta płaski układ", async () => {
   state.knowledge = Array.from({ length: 60 }, (_, i) => ({ id: String(i), type: "note", title: "Test " + i, detail: "", revisitOn: "2020-01-01" }));
   readLocalPages();
   start("/knowledge");
-  await user.click(screen.getByRole("button", { name: "Projekt" }));
-  await waitFor(() => expect(screen.getByLabelText("Filtr Projektu")).toHaveFocus());
-  await user.keyboard("{Escape}");
-  await user.click(screen.getByRole("button", { name: "Wszystkie" }));
-  expect(screen.getByTestId("url")).toHaveTextContent("layout=list");
+  const trigger = screen.getByRole("button", { name: "Filtry wiedzy" });
+  await user.click(trigger);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Rodzaj Wiedzy" }), "all");
+  await user.selectOptions(screen.getByLabelText("Układ"), "list");
+  await user.click(screen.getByRole("button", { name: /^Pokaż 60/ }));
   expect(screen.getAllByRole("listitem")).toHaveLength(50);
-  await user.click(screen.getByRole("button", { name: "Do powrotu · 60" }));
+  await user.click(trigger);
+  await user.click(screen.getByText("Więcej filtrów"));
+  await user.click(screen.getByLabelText("Tylko wpisy do powrotu"));
+  await user.click(screen.getByRole("button", { name: /^Pokaż 60/ }));
   expect(screen.getByTestId("url")).toHaveTextContent("revisit=due");
   await user.click(screen.getByText("Wstecz test"));
-  expect(screen.getByTestId("url")).toHaveTextContent(/^\?layout=list$/);
-  await user.click(screen.getByRole("button", { name: "Według rodzaju" }));
+  expect(screen.getByTestId("url")).toHaveTextContent("layout=list");
+  await user.click(trigger);
+  await user.selectOptions(screen.getByLabelText("Układ"), "");
+  await user.click(screen.getByRole("button", { name: /^Pokaż 60/ }));
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
 });
 
@@ -571,7 +590,7 @@ it("pokazuje A, B, A tylko raz, pomija niedostępne i czyści samą historię", 
   for (const id of ["C", "D", "A", "B", "A"]) rememberKnowledge(key, id);
   state.knowledge = ["A","B","C"].map(id => ({ id, title: id, detail: "", type: "note", archivedAt: id === "C" ? "2026-01-01" : undefined }));
   readLocalPages();
-  start("/knowledge");
+  start("/knowledge?kind=all");
   const user = userEvent.setup();
   const summary = screen.getByText(/Ostatnio otwierane/);
   await user.click(summary);
@@ -600,7 +619,7 @@ it("historia z serwera pomija cofnięty dostęp mimo starej kopii w stanie", asy
   localStorage.setItem(recentKnowledgeKey(mode, "user", "workspace")!, JSON.stringify(["revoked","extra"]));
   state.knowledge = [{ id: "revoked", type: "note", title: "Stara kopia", detail: "" }];
   mocks.loadRecent.mockResolvedValue([{ id: "extra", title: "Dalsza strona" }]);
-  start("/knowledge");
+  start("/knowledge?kind=all");
   const user = userEvent.setup();
   await user.click(await screen.findByText(/Ostatnio otwierane/));
   expect(screen.getByText("Dalsza strona")).toBeVisible();
@@ -620,7 +639,7 @@ it("ponawia przejrzenie ostatniej Notatki, przywraca fokus i cofa z kontrolą we
   await user.click(screen.getByText("Przejrzane"));
   expect(mocks.update).toHaveBeenLastCalledWith("n", { revisitOn: null }, 4);
   await waitFor(() => expect(screen.queryByLabelText("Więcej opcji: Test powrotu")).toBeNull());
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Filtry Biblioteki/ })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Filtry wiedzy/ })).toHaveFocus());
   await act(() => mocks.notifyUndo.mock.calls[0][0].undo());
   expect(mocks.update).toHaveBeenLastCalledWith("n", { revisitOn: "2020-01-01" }, 5);
   expect(screen.getByLabelText("Więcej opcji: Test powrotu")).toBeVisible();
@@ -665,4 +684,40 @@ it("włącza sugestie w demo tylko na żądanie i usuwa je po wyłączeniu", asy
     expect(screen.queryByText("Kopie zapasowe")).toBeNull();
     expect(state.knowledge).toHaveLength(1);
   } finally { account="user"; vi.unstubAllEnvs(); }
+});
+
+it("przełącza zakładki klawiaturą i usuwa kryteria książek, zachowując projekt", async () => {
+  const user = userEvent.setup();
+  state.areas = [{ id: "p", name: "Projekt", visibility: "active", createdAt: "", updatedAt: "" }];
+  start("/knowledge?area=p&format=book&readingStatus=reading");
+  screen.getByRole("tab", { name: "Materiały", selected: true }).focus();
+  await user.keyboard("{ArrowRight}");
+  expect(screen.getByRole("tab", { name: "Rezultaty", selected: true })).toHaveFocus();
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?area=p&kind=artifact$/);
+  await user.click(screen.getByRole("tab", { name: "Notatki" }));
+  expect(screen.getByTestId("url")).toHaveTextContent(/^\?area=p&kind=note$/);
+});
+
+it("pokazuje opis notatki, domenę materiału i działanie rezultatu obok projektu", async () => {
+  const user = userEvent.setup();
+  state.areas = [{ id: "p", name: "Projekt testowy", visibility: "active", createdAt: "", updatedAt: "" }];
+  state.actions = [{ id: "a", version: 1, title: "Przygotuj raport", areaId: "p", detail: "", status: "completed", position: 0, isNext: false, pinnedToToday: false, checklist: [] }];
+  state.knowledge = [
+    { id: "n", type: "note", title: "Wnioski", detail: "Wnioski\nTreść notatki" },
+    { id: "r", type: "resource", title: "Dokumentacja", sourceUrl: "https://www.example.org/docs", detail: "" },
+    { id: "w", type: "artifact", title: "Raport", detail: "" }
+  ];
+  state.knowledgeLinks = state.knowledge.map(item => ({
+    id: item.id, knowledgeItemId: item.id, areaId: "p", createdAt: "",
+    ...(item.type === "artifact" ? { actionId: "a", meaning: "result" as const } : { meaning: "reference" as const })
+  }));
+  readLocalPages();
+  start("/knowledge");
+  expect(screen.getByText("Treść notatki")).toHaveClass("knowledge-result-excerpt");
+  expect(screen.getByText("Projekt testowy")).toHaveClass("badge");
+  await user.click(screen.getByRole("tab", { name: "Materiały" }));
+  expect(screen.getByText("example.org")).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "Rezultaty" }));
+  expect(screen.getByText("Działanie: Przygotuj raport")).toBeVisible();
+  expect(screen.getByText("Projekt testowy")).toBeVisible();
 });
