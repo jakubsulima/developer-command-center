@@ -101,7 +101,7 @@
   font-size: 12px;
   line-height: 16px;
 }
-.project-row-metrics > span { display: inline-flex; flex-direction: row-reverse; align-items: baseline; gap: var(--space-2); }
+.project-row-metrics > span { display: inline-flex; align-items: baseline; gap: var(--space-2); }
 .project-row-metrics small { font-size: inherit; }
 .project-row-metrics strong { color: var(--secondary-foreground); font-weight: 500; font-variant-numeric: tabular-nums; }
 .project-row-history > .button { position: relative; z-index: 1; min-height: 44px; white-space: normal; }
@@ -136,3 +136,7 @@
 }
 
 .project-group-empty { display: grid; justify-items: start; gap: 8px; }
+
+@media (max-width: 479px) {
+  .project-workspace-container .project-tabs button { flex-direction: column; gap: 0; min-height: 48px; }
+}

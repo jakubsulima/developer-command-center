@@ -1,9 +1,8 @@
+import type { ScheduleChoice } from "../domain/actionPresentation";
 import { t } from "../i18n/language";
 import { CalendarClock, ChevronDown, SlidersHorizontal } from "lucide-react";
 import type { Area, Goal } from "../domain/types";
 import type { QuickAddDraft } from "./creationDraft";
-
-type ScheduleChoice = "today" | "tomorrow" | "unscheduled" | "custom";
 
 type Props = {
   draft: { value: QuickAddDraft; setValue: (next: QuickAddDraft | ((current: QuickAddDraft) => QuickAddDraft)) => void };
@@ -28,25 +27,9 @@ export function ActionCreationFields({ draft, saving, currentDate, tomorrowDate,
   const groups = activeGoals.filter((goal) => (goal.areaId ?? "") === areaId);
   const setContext = (value: string) => draft.setValue((current) => ({ ...current, context: value }));
 
-  const setDate = (choice: ScheduleChoice) => {
-    setScheduleChoiceOverride(choice);
-    if (choice === "custom") return;
-    const date = choice === "today" ? currentDate : choice === "tomorrow" ? tomorrowDate : "";
-    draft.setValue((current) => ({ ...current, scheduledFor: date }));
-  };
-
   return <>
-    <span className="field-label" id="quick-add-schedule-label">{t("Kiedy?")}</span>
-    <div className="quick-add-date-choices" role="radiogroup" aria-labelledby="quick-add-schedule-label">
-      {dates.map(([value, label]) => <label key={value}>
-        <input type="radio" name="quick-add-schedule" value={value} disabled={saving} checked={scheduleChoice === value} onChange={() => setDate(value)} />
-        {label}
-      </label>)}
-    </div>
-    {scheduleChoice === "custom" && <>
-      <label className="field-label" htmlFor="quick-add-date"><CalendarClock aria-hidden="true" />{t("Dokładna data")}</label>
-      <input id="quick-add-date" type="date" disabled={saving} value={scheduledFor} onChange={(event) => draft.setValue((current) => ({ ...current, scheduledFor: event.target.value }))} />
-    </>}
+    <ActionScheduleFields id="quick-add-date" {...{ saving, currentDate, tomorrowDate, scheduledFor, scheduleChoice, setScheduleChoiceOverride }}
+      onChange={date => draft.setValue(current => ({ ...current, scheduledFor: date }))} />
     <details className="quick-add-options quick-add-action-options" open={contextExpanded}>
       <summary aria-expanded={contextExpanded} onClick={(event) => { event.preventDefault(); setContextExpanded((expanded) => !expanded); }}>
         <span className="quick-add-options-leading">
@@ -75,5 +58,29 @@ export function ActionCreationFields({ draft, saving, currentDate, tomorrowDate,
         </label>
       </div>
     </details>
+  </>;
+}
+
+export function ActionScheduleFields({ id, saving, currentDate, tomorrowDate, scheduledFor, scheduleChoice, setScheduleChoiceOverride, onChange }:
+  Pick<Props, "saving" | "currentDate" | "tomorrowDate" | "scheduledFor" | "scheduleChoice" | "setScheduleChoiceOverride"> & { id: string; onChange: (date: string) => void }) {
+  const setDate = (choice: ScheduleChoice) => {
+    setScheduleChoiceOverride(choice);
+    if (choice === "custom") return;
+    const date = choice === "today" ? currentDate : choice === "tomorrow" ? tomorrowDate : "";
+    onChange(date);
+  };
+
+  return <>
+    <span className="field-label" id={id + "-label"}>{t("Kiedy?")}</span>
+    <div className="quick-add-date-choices" role="radiogroup" aria-labelledby={id + "-label"}>
+      {dates.map(([value, label]) => <label key={value}>
+        <input type="radio" name={id + "-schedule"} value={value} disabled={saving} checked={scheduleChoice === value} onChange={() => setDate(value)} />
+        {label}
+      </label>)}
+    </div>
+    {scheduleChoice === "custom" && <>
+      <label className="field-label action-custom-date-label" htmlFor={id}><CalendarClock aria-hidden="true" />{t("Dokładna data")}</label>
+      <input id={id} type="date" disabled={saving} value={scheduledFor} onChange={(event) => onChange(event.target.value)} />
+    </>}
   </>;
 }

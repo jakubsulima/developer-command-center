@@ -1,3 +1,4 @@
+import { useMobileLayout } from "../hooks/useDesktopLayout";
 import { t } from "../i18n/language";
 import "./ActionStatusControls.css";
 import "./action-form-dialog.css";
@@ -48,20 +49,27 @@ export function ActionStatusTrigger({ action, disabled = false, density = "list"
 }
 
 const statusMenuExitDuration = 160;
+const statusHintKey = "command-status-discovered";
 
 export function ActionStatusHoldHint() {
-  return <p className="action-status-hold-hint"><Pointer aria-hidden="true" />{t("Przytrzymaj ikonę, aby zmienić status.")}</p>;
+  const mobile = useMobileLayout();
+  const [discovered] = useState(() => {
+    try { return sessionStorage.getItem(statusHintKey) === "1"; }
+    catch { return false; }
+  });
+  if (discovered) return null;
+  return <p className="action-status-hold-hint"><Pointer aria-hidden="true" />{mobile ? t("Dotknij kółka, aby ukończyć. Przytrzymaj je, aby zmienić status.") : t("Kliknij kółko, aby ukończyć. Przytrzymaj je lub użyj Shift+Enter, aby zmienić status.")}</p>;
 }
 
 export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenStatus }: {
   action: GoalAction;
   disabled?: boolean;
-  onToggleComplete: () => void;
+  onToggleComplete: (keyboardTrigger?: HTMLButtonElement) => void;
   onOpenStatus: () => void;
 }) {
   const Icon = statusIcons[action.status];
   const label = `${action.status === "completed" ? t("Przywróć") : t("Ukończ")}: ${action.title}`;
-  const hint = t("{0} Status: {1}. Przytrzymaj wiersz lub użyj Shift+Enter, aby zmienić status.", action.status === "completed" ? t("Przywróć jako otwarte.") : t("Oznacz jako ukończone."), actionStatusLabels[action.status]);
+  const hint = t("{0} Status: {1}. Przytrzymaj ikonę lub użyj Shift+Enter, aby zmienić status.", action.status === "completed" ? t("Przywróć jako otwarte.") : t("Oznacz jako ukończone."), actionStatusLabels[action.status]);
   const occurrence = describeActionOccurrence(action);
 
   return <button
@@ -77,11 +85,10 @@ export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenS
       event.preventDefault();
       if (!event.repeat) onOpenStatus();
     }}
-    onClick={onToggleComplete}
+    onClick={event => onToggleComplete(event.detail === 0 ? event.currentTarget : undefined)}
   >
     <span className="action-status-icon-face" aria-hidden="true">
       <Icon className="action-status-glyph" />
-      {action.status === "ready" ? <span className="action-complete-hint">✓</span> : null}
       <svg className="action-status-hold-ring" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" pathLength="100" /></svg>
     </span>
   </button>;
@@ -112,9 +119,14 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
   onClose: () => void;
   onChange: (status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => Promise<boolean> | boolean;
 }) {
+  useEffect(() => {
+    try { sessionStorage.setItem(statusHintKey, "1"); }
+    catch { /* The hint remains visible when storage is disabled. */ }
+  }, []);
   const [editingBlocker, setEditingBlocker] = useState(initialView === "blocker");
   const [blocker, setBlocker] = useState(action.blocker ?? "");
   const [reviewOn, setReviewOn] = useState(action.reviewOn ?? "");
+  const [statusBeforeChange, setStatusBeforeChange] = useState<ActionStatus>();
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const hasMenu = Boolean(menu && !editingBlocker);
@@ -139,14 +151,17 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
   };
 
   const decide = async (status: ProjectActionStatus, nextBlocker?: string, nextReviewOn?: string | null) => {
+    // Moving the current label can resize a row while the menu fades out.
+    if (hasMenu) setStatusBeforeChange(action.status);
     if (await onChange(status, nextBlocker, nextReviewOn)) closeMenu(onClose);
+    else setStatusBeforeChange(undefined);
   };
 
   const options = !editingBlocker && <div className={`action-status-options${hasMenu ? " action-status-menu-options" : ""}`} role="group" aria-label={t("Nowy status Działania")}>
     {statusOptions.map((status, index) => {
       const Icon = statusIcons[status];
-      const current = action.status === status;
-      return <button type="button" className={`action-status-option ${status}`} aria-pressed={current} disabled={busy || (current && status !== "blocked")} key={status}
+      const current = (statusBeforeChange ?? action.status) === status;
+      return <button type="button" className={`action-status-option ${status}`} aria-pressed={current} disabled={busy || closing || (current && status !== "blocked")} key={status}
         style={hasMenu ? { "--status-index": index } as CSSProperties : undefined}
         onClick={(event) => {
           if (closeTimer.current !== undefined) return;

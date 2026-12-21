@@ -61,6 +61,7 @@ it("odłącza źródło tylko w żądaniu zapisu zmiany rodzaju", async () => {
   renderKnowledge();
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Edytuj" }));
+  expect(screen.getByRole("dialog", { name: "Edycja Wiedzy" })).toBeVisible();
   expect(screen.getByText(/Jeśli ta notatka opisuje/)).toBeVisible();
   expect(screen.getByLabelText("Rodzaj")).toHaveValue("note");
   await user.selectOptions(screen.getByLabelText("Rodzaj"), "resource");
@@ -175,6 +176,25 @@ it.each(["archivedAt", "trashedAt"])("ukrywa tworzenie dla %s", field => {
   state.knowledge[0][field] = "2026-01-01";
   renderKnowledge();
   expect(screen.queryByText("Utwórz Działanie")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edytuj" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Przywróć" })).toBeVisible();
+  expect(screen.queryByText("Połącz wiedzę")).toBeNull();
+});
+
+it.each(["A".repeat(601), Array.from({ length: 9 }, (_, i) => "Wiersz " + i).join("\n")])("rozwija tekst bez powtarzania skrótu", async detail => {
+  const { state } = mocks.store();
+  state.knowledge.push({ id: "book-outside-page", type: "resource", title: "Materiał", detail: "" });
+  state.knowledge[0].detail = detail;
+  mocks.loadItems.mockResolvedValue([]);
+  renderKnowledge("/knowledge/book-outside-page");
+  const expand = await screen.findByRole("button", { name: "Pokaż więcej" });
+  const card = expand.closest("article")!;
+  expect(card.querySelector("p")?.textContent).toMatch(/…$/);
+  await userEvent.click(expand);
+  expect(card.querySelectorAll("p")).toHaveLength(1);
+  expect(card.querySelector("p")?.textContent).toBe(detail);
+  await userEvent.click(screen.getByRole("button", { name: "Pokaż mniej" }));
+  expect(card.querySelector("p")?.textContent).toMatch(/…$/);
 });
 
 it("wyszukuje drugi krok z tym samym tytułem poza projektem i pierwszą stroną", async () => {
@@ -214,4 +234,26 @@ it("w demo wymaga zgody i otwiera dopiero szkic z propozycją", async () => {
     expect(listener.mock.calls[0][0].detail).toMatchObject({mode:"action",materialKnowledgeIds:["note"],suggestedTitle:"Sprawdź w praktyce „Wniosek”"});
     expect(mocks.updateKnowledge).not.toHaveBeenCalled();
   } finally { window.removeEventListener("app-shell:quick-add",listener); }
+});
+
+it("pokazuje działanie źródłowe rezultatu zamiast pierwszego luźnego powiązania", async () => {
+  const { state } = mocks.store();
+  state.knowledge[0].type = "artifact";
+  state.actions = [{ id: "other", title: "Inne" }, { id: "origin", title: "Właściwe" }];
+  state.knowledgeLinks = [
+    { id: "first", knowledgeItemId: "note", actionId: "other", meaning: "reference" },
+    { id: "second", knowledgeItemId: "note", actionId: "origin", meaning: "result" }
+  ];
+  renderKnowledge();
+  expect(await screen.findByRole("link", { name: "Działanie: Właściwe" })).toHaveAttribute("href", "/actions/origin");
+});
+
+it.each(["A".repeat(520), "B".repeat(600), Array.from({ length: 8 }, (_, i) => "Wiersz " + i).join("\n")])("pokazuje cały tekst na granicy skrótu", async detail => {
+  const { state } = mocks.store();
+  state.knowledge.push({ id: "book-outside-page", type: "resource", title: "Materiał", detail: "" });
+  state.knowledge[0].detail = detail;
+  mocks.loadItems.mockResolvedValue([]);
+  renderKnowledge("/knowledge/book-outside-page");
+  expect(await screen.findAllByText(detail, { normalizer: value => value })).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Pokaż więcej" })).toBeNull();
 });

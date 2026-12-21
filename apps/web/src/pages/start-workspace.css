@@ -4,11 +4,14 @@
   order: 0;
   margin: 0;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
 }
 .start-page-heading .page-heading-copy { display: grid; gap: var(--space-2); }
 .start-page-heading h1, .start-layout .start-section-heading h2 { color: var(--foreground); }
 .start-workspace > .start-capture-link {
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
   display: grid;
   grid-template-columns: var(--workspace-row-leading-width) minmax(0, 1fr);
   align-items: center;
@@ -34,7 +37,7 @@
   text-align: center;
   line-height: 24px;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .start-layout .start-section-heading { min-height: 48px; flex-wrap: wrap; }
@@ -46,7 +49,7 @@
 .start-today-actions .button { width: 44px; min-height: 44px; padding: 0; color: var(--muted-foreground); }
 .start-pick-action select { min-width: 0; width: 100%; min-height: 44px; }
 .start-layout .section-link { min-height: 44px; margin-top: var(--space-2); }
-.start-workspace .start-context { display: grid; align-content: start; gap: 0; }
+.start-workspace .start-context { min-width: 0; grid-template-columns: minmax(0, 1fr); display: grid; align-content: start; gap: 0; }
 .start-context > .start-context-link, .start-context > .return-to-work, .start-ai-help > summary {
   display: grid;
   grid-template-columns: var(--workspace-row-leading-width) minmax(0, 1fr);
@@ -74,7 +77,7 @@
   .start-context > .return-to-work:hover,
   .start-ai-help > summary:hover { background: var(--surface-hover); }
 }
-.start-context > .return-to-work small { display: block; color: var(--muted-foreground); font-size: 12px; }
+.start-context > .return-to-work small { display: block; color: var(--muted-foreground); font-size: 13px; }
 .start-context > .return-to-work strong { display: block; font-weight: 600; line-height: 20px; }
 .start-context :is(.start-context-link, .return-to-work, summary) > svg {
   display: block;
@@ -84,11 +87,12 @@
   margin: 0;
   color: var(--muted-foreground);
 }
-.start-context-link small { margin-inline-start: var(--space-2); color: var(--muted-foreground); font-size: 12px; }
-.start-ai-help > summary { grid-template-columns: var(--workspace-row-leading-width) minmax(0, 1fr) 40px; list-style: none; cursor: pointer; }
+.start-context-link small { margin-inline-start: var(--space-2); color: var(--muted-foreground); font-size: 13px; }
+.start-ai-help > summary { align-items: center; grid-template-columns: var(--workspace-row-leading-width) minmax(0, 1fr) 40px; list-style: none; cursor: pointer; }
 .start-ai-help > summary::-webkit-details-marker { display: none; }
 .start-ai-help[open] > summary > svg:last-child { transform: rotate(180deg); }
 .start-ai-help[open] { padding-bottom: var(--space-4); }
+.start-ai-help .ai-start-empty > .button { min-width: 0; white-space: normal; height: auto; padding-block: 8px; }
 .start-context > :is([role="alert"], [role="status"]) { margin: 0; padding: var(--space-2) 0 var(--space-2) var(--workspace-row-leading-width); }
 @media (max-width: 1199px) {
   .main-content > .start-workspace { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
@@ -127,12 +131,25 @@
   background: var(--card);
 }
 .start-focus-label {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
   color: var(--ring);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
   font-weight: 650;
 }
+.start-focus-label svg { width: 16px; height: 16px; flex: none; }
 .start-layout .action-list-row:has(.start-focus-label) .action-list-row-status { margin-top: 24px; }
+.start-layout .action-list-row:has(.start-focus-label) .action-status-icon { margin: 0; }
+@media (max-width: 1199px) {
+  .start-layout .action-list-row:has(.start-focus-label) { padding-bottom: 8px; }
+  .start-layout .action-list-row-copy:has(.start-focus-label) { gap: 0; }
+  .start-layout .action-list-row-context a, .start-suggestion .action-list-row-context a { align-items: flex-start; padding-top: 8px; }
+}
 .start-focus-label + .action-list-row-title strong { font-size: 17px; line-height: 24px; }
 .start-source {
   display: grid;
@@ -145,10 +162,9 @@
 .start-source small { color: var(--muted-foreground); }
 .start-source strong { font-size: 14px; text-decoration: underline; }
 
-.start-context > :is(.return-to-work, .start-recent-loading) { min-height: 57px; }
+.start-context > .return-to-work { min-height: 57px; }
 .start-context > .return-to-work > span { min-width: 0; }
 .start-context > .return-to-work strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.start-context .start-ai-help .start-ai-help { margin: 0; }
 @media (min-width: 768px) {
   .start-workspace > .start-capture-link { display: none; }
 }
@@ -176,3 +192,42 @@
 }
 .start-layout > .start-loading-card { height: 128px; margin-top: 8px; }
 .start-loading-row { height: 48px; }
+.start-layout .action-pin-signal > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.start-layout .start-source[data-suggestion] strong {
+  color: var(--secondary-foreground);
+  font-weight: 400;
+  text-decoration: none;
+}
+.start-layout .start-source[data-suggestion]:hover strong { text-decoration: underline; }
+
+
+@media (min-width: 1024px) {
+  .main-content > .start-page-heading, .main-content > .start-workspace { max-width: 800px; }
+  .main-content > .start-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "today" "context";
+    gap: 16px;
+  }
+  .start-workspace .start-context { position: static; }
+}
+
+.start-plan-complete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--success);
+  font-weight: 600;
+}
+.start-plan-complete svg { width: 20px; height: 20px; }
+.start-suggestion { min-width: 0; padding-block: 16px; border-top: 1px solid var(--border); }
+.start-suggestion .action-list-row { border-bottom: 0; padding-block: 0; }
+.start-suggestion .action-list-row-title strong { font-size: 15px; }
+.start-suggestion > .button { margin-inline-start: 40px; color: var(--ring); padding-inline: 8px; }
+.start-suggestion h2 { margin: 0 0 16px; font-size: 16px; font-weight: 600; }

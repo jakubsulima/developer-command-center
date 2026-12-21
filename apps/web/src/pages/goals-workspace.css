@@ -128,3 +128,21 @@
   .goal-card-work { grid-column: 3; grid-row: 1; }
   .goal-card-chevron { grid-column: 4; align-self: center; margin-top: 0; }
 }
+@media (max-width: 1199px) {
+  .goal-meta-project { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+  .goal-meta-project svg { width: 14px; height: 14px; flex: none; }
+  .goal-card-details > .goal-card-project:not(.collection-desktop-placeholder) { display: none; }
+  .goal-card-details:not(:has(.goal-card-work)) { display: none; }
+  .goal-card-details { margin: 0; padding: 0; border: 0; }
+}
+@media (min-width: 1200px) {
+  .goals-index .goal-grid { gap: 0; }
+  .goals-index .goal-grid > .goal-card {
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+  }
+  .goals-index .goal-grid > .goal-card-link:hover { background: var(--surface-hover); }
+  .goals-index .goal-card-identity h2 { font-size: 15px; line-height: var(--workspace-row-line-height); font-weight: 500; }
+}

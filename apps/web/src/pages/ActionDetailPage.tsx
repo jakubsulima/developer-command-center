@@ -3,7 +3,7 @@ import { actionGroupAssignment, actionProjectId } from "../domain/actionGroups";
 import { AIContextExport } from "../components/AIContextExport";
 import { KnowledgeSuggestions } from "../components/KnowledgeSuggestions";
 import "./focus-detail.css";
-import { Focus, Minimize2, Archive, CalendarDays, Flag, FolderKanban, Pin, PinOff, LockKeyhole, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
+import { Repeat2, Focus, Minimize2, Archive, CalendarDays, Flag, FolderKanban, Pin, PinOff, LockKeyhole, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -21,19 +21,24 @@ import { ActionResultDialog } from "../components/ActionResultDialog";
 import { completeActionWithUndo } from "../components/completeActionWithUndo";
 import { ActionKnowledgeRelations } from "../components/ActionKnowledgeRelations";
 import { ContextNavigation, NavigationLink } from "../components/ContextNavigation";
-import { breadcrumbsForPage, locationAddress, readNavigationBreadcrumbs, readNavigationState, type NavigationBreadcrumb } from "../domain/navigation";
+import { breadcrumbsForPage, locationAddress, readNavigationState, type NavigationBreadcrumb } from "../domain/navigation";
 import { createSupabaseWorkspaceRepository } from "../data/supabaseWorkspaceRepository";
-import { ActionStatusDialog, type ProjectActionStatus } from "../components/ActionStatusControls";
+import { ActionOriginMarker, ActionStatusTrigger, ActionStatusDialog, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionSignals } from "../components/ActionSignals";
 import { actionPriorityMenuItems, changeActionPriority } from "../components/actionPriorityMenu";
 import { ActionEditDialog, type ActionEditValue } from "../components/ActionEditDialog";
+import { ActionWorkingNote } from "../components/ActionWorkingNote";
+import { ActionInformation } from "../components/ActionInformation";
+import { isOpenAction } from "../domain/weeklyReview";
 import { ActionChecklist } from "../components/ActionChecklist";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import { localDateForTimeZone } from "../domain/activity";
-import { formatActionDate, resolveRoutineTitle } from "../domain/actionPresentation";
+import { actionPrimaryStep, formatActionDate, resolveCompactRoutineTitle } from "../domain/actionPresentation";
 import { actionArchivePath } from "../domain/routes";
+import { useMobileLayout } from "../hooks/useDesktopLayout";
 
 export function ActionDetailPage() {
+  const mobile = useMobileLayout();
   const { actionId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -82,7 +87,11 @@ export function ActionDetailPage() {
   const priorityKey = `action-priority:${action.id}`;
   const priorityBusy = mutation.isBusy(priorityKey);
   const saveEdit = (value: ActionEditValue, expectedVersion?: number) => mutation.run(editKey, async () => {
-    await updateAction(action.id, { ...actionGroupAssignment(state, action, value.areaId, value.goalId), title: value.title, detail: value.detail, scheduledFor: value.scheduledFor || null, checklist: value.checklist }, expectedVersion);
+    await updateAction(action.id, {
+      ...actionGroupAssignment(state, action, value.areaId, value.goalId),
+      title: value.title, detail: value.detail, checklist: value.checklist,
+      ...(value.scheduledFor !== (action.scheduledFor ?? "") && { scheduledFor: value.scheduledFor || null })
+    }, expectedVersion);
     notifySuccess(t("Zapisano zmiany w Działaniu."));
   });
   const today = localDateForTimeZone(new Date(), state.workspaceTimezone);
@@ -93,10 +102,13 @@ export function ActionDetailPage() {
   const project = projectId ? state.areas.find((candidate) => candidate.id === projectId) : undefined;
   const returnProjectPath = projectId ? `/projects/${encodeURIComponent(projectId)}` : undefined;
   const projectName = project?.name ?? (returnProjectPath && incomingNavigation?.returnTo.split(/[?#]/, 1)[0] === returnProjectPath && incomingNavigation.returnLabel.startsWith(t("Projekt:")) ? incomingNavigation.returnLabel.slice(t("Projekt:").length).trim() : undefined);
-  const fallbackBreadcrumbs: NavigationBreadcrumb[] = context.kind === "goal"
-    ? [{ label: t("Grupy działań"), to: "/goals" }, ...(projectName ? [{ label: projectName, to: returnProjectPath }] : []), { label: t("Grupa: {0}", context.name), to: context.to }]
-    : context.kind === "project" && projectName ? [{ label: t("Projekty"), to: "/projects" }, { label: projectName, to: context.to }]
-      : [{ label: t("Start"), to: "/" }];
+  const archived = Boolean(action.archivedAt);
+  const fallbackBreadcrumbs: NavigationBreadcrumb[] = archived
+    ? [{ label: t("Archiwum"), to: actionArchivePath }]
+    : context.kind === "goal"
+      ? [{ label: t("Grupy działań"), to: "/goals" }, ...(projectName ? [{ label: projectName, to: returnProjectPath }] : []), { label: t("Grupa: {0}", context.name), to: context.to }]
+      : context.kind === "project" && projectName ? [{ label: t("Projekty"), to: "/projects" }, { label: projectName, to: context.to }]
+        : [...(mobile ? [] : [{ label: t("Start"), to: "/" }]), { label: t("Działania"), to: "/actions" }];
   const actionRoute = focused ? locationAddress(location) : `/actions/${encodeURIComponent(action.id)}`;
   const toggleFocus = () => {
     const params = new URLSearchParams(location.search);
@@ -115,14 +127,13 @@ export function ActionDetailPage() {
   const currentBreadcrumb = { label: t("Działanie: {0}", action.title), to: actionRoute };
   const breadcrumbs = breadcrumbsForPage(location.state, fallbackBreadcrumbs, currentBreadcrumb);
   const parentLabel = context.kind === "goal" ? t("Grupa działań") : context.kind === "project" ? t("Projekt") : undefined;
-  const returnTo = incomingNavigation?.returnTo ?? readNavigationBreadcrumbs(location.state)?.at(-2)?.to ?? context.to;
-  const returningToParent = returnTo.split(/[?#]/, 1)[0] === context.to;
-  const parentInBreadcrumbs = breadcrumbs.slice(-3, -1).some((breadcrumb) => breadcrumb.to?.split(/[?#]/, 1)[0] === context.to);
+  const visibleParents = breadcrumbs.slice(-3, -1).map(crumb => crumb.to?.split(/[?#]/, 1)[0]);
+  const fallbackParent = fallbackBreadcrumbs.at(-1);
   const blocked = action.status === "blocked";
   const openEditor = () => setEditOpen(true);
-  const archived = Boolean(action.archivedAt);
   const readOnly = archived || contextVisibility === "archived";
   const visibilityBusy = visibility.isBusy(action.id);
+  const archivedGroup = state.goals.find(group => group.id === action.goalId && group.visibility === "archived");
   const actionForDisplay = readOnly ? { ...action, archivedContext: true } : action;
   const finishVisibilityChange = async (result: Promise<boolean | void> | undefined) => {
     if (await result) {
@@ -132,9 +143,22 @@ export function ActionDetailPage() {
     }
   };
 
-  return <AppShell appearance="focus-detail" addAction={{ label: t("Dodaj"), ariaLabel: t("Dodaj") }}>
+  const canAddSteps = !focused && !readOnly && isOpenAction(action);
+  const step = actionPrimaryStep(actionForDisplay);
+  const routine = state.recurringActionTemplates.find(series => series.id === action.recurringTemplateId && series.status !== "archived");
+  const openStatus = readOnly ? undefined : () => setStatusView("statuses");
+  const statusBusy = visibilityBusy || mutation.isBusy(statusKey);
+  const primary = step && <Button variant="secondary" disabled={statusBusy}
+    onClick={step === "resolve" ? openStatus : () => void changeStatus("ready")}>
+    {step === "resolve" ? t("Rozwiąż blokadę") : t("Wznów działanie")}
+  </Button>;
+  return <AppShell appearance="focus-detail">
     <PageHeading className="detail-surface-toolbar"
-      context={<ContextNavigation current={{ label: action.title, to: actionRoute }} fallbackBreadcrumbs={archived ? [{ label: t("Archiwum"), to: actionArchivePath }] : fallbackBreadcrumbs} fallbackReturnTo={archived ? actionArchivePath : context.to} fallbackReturnLabel={archived ? t("Archiwum") : parentLabel && context.name ? context.name : t("Start")} showBack="outside-trail" includeCurrent />}
+      context={<ContextNavigation current={{ label: action.title, to: actionRoute }}
+        fallbackBreadcrumbs={fallbackBreadcrumbs}
+        fallbackReturnTo={fallbackParent?.to ?? context.to}
+        fallbackReturnLabel={fallbackParent?.label ?? t("Start")}
+        showBack="outside-trail" compact={mobile} includeCurrent />}
       action={<div ref={toolbarRef} className="detail-surface-tools action-heading-tools">
         {focused ? <Button variant="ghost" data-focus-toggle aria-label={t("Wyjdź ze skupienia")} onClick={toggleFocus}>
           <Minimize2 aria-hidden="true" /><span>{t("Wyjdź ze skupienia")}</span>
@@ -151,6 +175,10 @@ export function ActionDetailPage() {
             <summary aria-label={t("Więcej opcji Działania")}><MoreHorizontal aria-hidden="true" /></summary>
             <div>
               <Button variant="ghost" data-focus-toggle onClick={toggleFocus}><Focus aria-hidden="true" />{t("Skupienie")}</Button>
+              {routine && <NavigationLink className="button button-ghost" to={`/routines?editSeries=${encodeURIComponent(routine.id)}&series=${encodeURIComponent(routine.id)}`}
+                breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={action.title}>
+                <Repeat2 aria-hidden="true" />{t("Ustawienia rutyny")}
+              </NavigationLink>}
               {state.actions.some((candidate) => candidate.id === action.id) ? <Button variant="ghost" disabled={mutation.isBusy(pinKey)} onClick={(event) => {
                 const menu = event.currentTarget.closest("details");
                 if (menu) {
@@ -187,25 +215,44 @@ export function ActionDetailPage() {
         </div>}
     />
     <DetailSurface title={action.title}
-      metadata={focused ? <div className="action-detail-metadata">
-        <Badge>{readOnly ? t("W Archiwum") : actionStatusLabels[action.status]}</Badge>
-        {!readOnly && ["ready", "in_progress", "testing", "blocked"].includes(action.status) &&
-          <Button variant="primary" loading={mutation.isBusy(statusKey)} onClick={() => void changeStatus("completed")}>{t("Ukończ")}</Button>}
-        {mutation.error(statusKey) && <p role="alert">{mutation.error(statusKey)}</p>}
-      </div> : <div className="action-detail-metadata">
-        <ActionSignals action={action} timeZone={state.workspaceTimezone} today={today} routineTitle={resolveRoutineTitle(action, state.recurringActionTemplates)} density="detail" showPriority disabled={visibilityBusy || mutation.isBusy(statusKey)} onOpenStatus={readOnly ? undefined : () => setStatusView("statuses")} />
-        {archived ? <Badge>{t("W Archiwum")}</Badge> : null}
-        {parentLabel && context.name && !parentInBreadcrumbs ? <NavigationLink aria-label={`${parentLabel}: ${context.name}`} className="action-parent-link" data-hide-mobile={returningToParent || undefined} to={context.to} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={currentBreadcrumb.label}>
-          {context.kind === "goal" ? <Flag aria-hidden="true" /> : <FolderKanban aria-hidden="true" />}
-          <span>{context.name}</span>
-        </NavigationLink> : null}
-        {contextVisibility === "archived" ? <p className="muted-copy action-missing-parent" role="status">{t("Projekt lub grupa tego Działania są w Archiwum.")}</p> : context.kind === "missing-project" ? <p className="muted-copy action-missing-parent" role="status">{t("Projekt tego Działania jest niedostępny.")}</p> : null}
+      titleAction={focused && readOnly ? <Badge>{t("W Archiwum")}</Badge> :
+        <ActionStatusTrigger action={action} density="detail" disabled={statusBusy} onClick={openStatus} />}
+      metadata={focused ? primary : <div className="action-detail-metadata">
+        <ActionSignals action={action} timeZone={state.workspaceTimezone} today={today} density="detail"
+          showStatus={false} showUnscheduled={false} showPriority />
+        {primary}
+        {action.occurrenceDate && action.occurrenceDate !== action.scheduledFor &&
+          <span className="action-signal">{t("Wystąpienie z {0}", formatActionDate(action.occurrenceDate, "UTC", { style: "detail" }))}</span>}
+        {archived && <Badge>{t("W Archiwum")}</Badge>}
+        {archived && action.scheduledFor && action.scheduledFor < today && <span>{t("Po przywróceniu miniony termin zostanie usunięty.")}</span>}
+        {archived && contextVisibility === "archived" && <span>{t("Po przywróceniu działanie pozostanie ukryte do czasu przywrócenia grupy lub projektu.")}</span>}
+        <div className="action-detail-context">
+          {mobile && context.kind === "goal" && projectName && returnProjectPath && !visibleParents.includes(returnProjectPath) ?
+            <NavigationLink className="action-parent-link" to={returnProjectPath} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={currentBreadcrumb.label}>
+              <FolderKanban aria-hidden="true" /><span>{projectName}</span>
+            </NavigationLink> : null}
+          {parentLabel && context.name && !visibleParents.includes(context.to) ? <NavigationLink aria-label={`${parentLabel}: ${context.name}`} className="action-parent-link" to={context.to} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={currentBreadcrumb.label}>
+            {context.kind === "goal" ? <Flag aria-hidden="true" /> : <FolderKanban aria-hidden="true" />}
+            <span>{context.name}</span>
+          </NavigationLink> : null}
+          <ActionOriginMarker action={action} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates, t("Rutyna"))} />
+        </div>
+        {contextVisibility === "archived" ? <p className="muted-copy action-missing-parent" role="status">
+          {archivedGroup ? <NavigationLink to={`/goals/${encodeURIComponent(archivedGroup.id)}`} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={currentBreadcrumb.label}>{t("Grupa w archiwum: {0}", archivedGroup.title)}</NavigationLink>
+            : project?.visibility === "archived" && returnProjectPath ? <NavigationLink to={returnProjectPath} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={currentBreadcrumb.label}>{t("Projekt w archiwum: {0}", project.name)}</NavigationLink>
+            : t("Projekt lub grupa tego Działania są w Archiwum.")}
+        </p> : context.kind === "missing-project" ? <p className="muted-copy action-missing-parent" role="status">{t("Projekt tego Działania jest niedostępny.")}</p> : null}
       </div>}
-      aside={<div className="action-detail-related">
-        <ActionKnowledgeRelations action={actionForDisplay} variant={focused ? "focus" : "detail"} onAddResult={readOnly ? undefined : () => setResultOpen(true)} navigation={{ breadcrumbs, returnTo: locationAddress(location), returnLabel: currentBreadcrumb.label }} />
-        {!focused && !readOnly ? <KnowledgeSuggestions projectId={projectId} target={{ actionId: action.id }} /> : null}
+      aside={<div key={action.id} className="action-detail-related">
+        <ActionKnowledgeRelations action={actionForDisplay} variant={focused ? "focus" : "detail"}
+          suggestions={projectId && !focused && !readOnly ? <KnowledgeSuggestions projectId={projectId} target={{ actionId: action.id }} /> : null}
+          onAddResult={readOnly ? undefined : () => setResultOpen(true)} navigation={{ breadcrumbs, returnTo: locationAddress(location), returnLabel: currentBreadcrumb.label }} />
+        {!focused && <ActionInformation action={action} />}
       </div>}
     >
+      {action.status === "completed" && !state.knowledgeLinks.some(link => link.actionId === action.id && link.meaning === "result") &&
+        <p className="muted-copy">{t("Brak zapisanego rezultatu.")}</p>}
+      {mutation.error(statusKey) && !statusView ? <p role="alert">{mutation.error(statusKey)}</p> : null}
       {blocked ? <section className="action-blocker-card" aria-labelledby="action-blocker-title">
         <div className="action-blocker-card-heading">
           <LockKeyhole aria-hidden="true" />
@@ -218,14 +265,12 @@ export function ActionDetailPage() {
       {mutation.error(priorityKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(priorityKey)} <button type="button" onClick={() => void mutation.retry(priorityKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
       {visibility.error(action.id) ? <p className="inline-mutation-error" role="alert">{visibility.error(action.id)} <button type="button" onClick={() => void finishVisibilityChange(visibility.retry(action))}>{t("Spróbuj ponownie")}</button></p> : null}
       {!focused && action.previousScheduledFor ? <p className="muted-copy">{t("Termin przed przywróceniem: {0}", formatActionDate(action.previousScheduledFor, "UTC", { style: "detail" }))}</p> : null}
-      {(!focused || action.detail) && <section className="action-description-block" aria-labelledby="action-description-title">
-        <h2 id="action-description-title">{t("Opis")}</h2>
-        {action.detail ? <p>{action.detail}</p> : !readOnly ? <Button variant="ghost" onClick={openEditor}>{t("Dodaj opis")}</Button> : null}
-      </section>}
-      {action.checklist.length ? <section className="action-checklist-block" aria-labelledby="action-checklist-title">
+      <ActionWorkingNote key={action.id} action={action} readOnly={readOnly || focused} />
+      {(action.checklist.length > 0 || canAddSteps) && <section className="action-checklist-block" aria-labelledby="action-checklist-title">
         <h2 id="action-checklist-title">{t("Lista kroków")}</h2>
-        <ActionChecklist key={action.id} action={actionForDisplay} busy={visibilityBusy || mutation.isBusy(statusKey) || mutation.isBusy(editKey)} />
-      </section> : null}
+        <ActionChecklist key={action.id} action={actionForDisplay} inline={!focused}
+          busy={visibilityBusy || mutation.isBusy(statusKey) || mutation.isBusy(editKey)} />
+      </section>}
     </DetailSurface>
     <ActionStatusDialog action={action} open={!readOnly && Boolean(statusView)} initialView={statusView} busy={mutation.isBusy(statusKey)} error={mutation.error(statusKey)} onClose={() => setStatusView(undefined)} onChange={changeStatus} />
     {!readOnly && editOpen && <ActionEditDialog key={action.id} action={action} open busy={mutation.isBusy(editKey)} error={mutation.error(editKey)} onClose={() => setEditOpen(false)} onSave={saveEdit} />}

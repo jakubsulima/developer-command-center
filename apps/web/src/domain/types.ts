@@ -115,7 +115,12 @@ export interface ActionChanges {
   priority?: ActionPriority;
 }
 
+export type ActionChangeEvent =
+  | { at: string; kind: "status"; from: ActionStatus; to: ActionStatus }
+  | { at: string; kind: "schedule"; date: string | null };
+
 export interface GoalAction {
+  changeHistory?: ActionChangeEvent[];
   id: string;
   version: number;
   title: string;

@@ -43,6 +43,7 @@ export interface HomeSummary {
   today: string;
   isPristineWorkspace: boolean;
   todayActions: GoalAction[];
+  planCompleted: boolean;
   dayPlan: GoalAction[];
   routines: GoalAction[];
   overdueActions: GoalAction[];
@@ -129,6 +130,11 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
     ...queue.map((item) => ({ id: `knowledge-${item.id}`, kind: "knowledge_queue" as const, title: item.content, detail: t("Element Skrzynki czeka na decyzję."), to: `/inbox?status=${item.status}&item=${encodeURIComponent(item.id)}`, inboxItemId: item.id }))
   ];
 
+  const planCompleted = !todayActions.length
+    && !allBlocked.some(action => isActionInTodayProjection(action, today))
+    && state.actions.some(action => action.status === "completed" && action.completedAt
+      && isActionInTodayProjection(action, today) && isVisibleWorkspaceAction(state, action)
+      && localDateForTimeZone(new Date(action.completedAt), state.workspaceTimezone) === today);
   const dayPlan = todayActions.filter(action => !action.recurringTemplateId || action.pinnedToToday);
   const routines = todayActions.filter(action => action.recurringTemplateId && !action.pinnedToToday);
   const planned = dayPlan.find(action => !action.scheduledFor || action.scheduledFor === today);
@@ -160,6 +166,7 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
     today,
     isPristineWorkspace: state.areas.length === 0 && state.goals.length === 0 && state.actions.length === 0 && state.knowledge.length === 0 && state.inbox.length === 0,
     todayActions,
+    planCompleted,
     dayPlan,
     routines,
     overdueActions: overdue,

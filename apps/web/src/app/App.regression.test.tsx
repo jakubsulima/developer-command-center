@@ -29,6 +29,56 @@ function renderAppWithRouterControls(path: string) {
 }
 
 describe("regresje nowego modelu grup działań", () => {
+  it("zapisuje i cofa wpis na Starcie bez zmiany strony", async () => {
+    const user = userEvent.setup();
+    renderAppWithRouterControls("/");
+    await user.click(await screen.findByRole("button", { name: "Zapisz myśl lub link" }));
+    const capture = within(await screen.findByRole("dialog", { name: "Szybki zapis" }));
+    await user.type(capture.getByRole("textbox"), "Pomysł do cofnięcia");
+    await user.click(capture.getByRole("button", { name: "Zapisz w Skrzynce" }));
+    const notice = within((await screen.findByText("Zapisano w Skrzynce.")).closest("section")!);
+    expect(notice.getByRole("button", { name: "Otwórz" })).toBeVisible();
+    await user.click(notice.getByRole("button", { name: "Cofnij" }));
+    expect(await screen.findByText("Przywrócono stan sprzed zmiany.")).toBeVisible();
+    expect(screen.getByTestId("router-location")).toHaveTextContent(/^\/$/);
+  });
+
+  it("oferuje dodanie materiału w menu działania bez pustego panelu", async () => {
+    const user = userEvent.setup();
+    renderApp("/goals/goal-budget");
+    const more = await screen.findByRole("button", { name: "Więcej opcji: Spisać stałe koszty" });
+    expect(screen.queryByRole("region", { name: "Wiedza Działania" })).toBeNull();
+    await user.click(more);
+    await user.click(await screen.findByRole("button", { name: "Dodaj materiał" }));
+    const library = await screen.findByRole("dialog", { name: "Dodaj do Biblioteki" });
+    expect(within(library).getByRole("radio", { name: /Materiał/ })).toBeChecked();
+    expect(library).toHaveTextContent("Spisać stałe koszty");
+  });
+
+  it("łączy wiedzę z działaniem przez menu grupy", async () => {
+    const user = userEvent.setup();
+    renderApp("/goals/goal-budget");
+    await user.click(await screen.findByRole("button", { name: "Więcej opcji: Spisać stałe koszty" }));
+    await user.click(await screen.findByRole("button", { name: "Połącz wiedzę" }));
+    const picker = await screen.findByRole("dialog", { name: "Połącz wiedzę" });
+    await user.selectOptions(within(picker).getByRole("combobox"), "know-book");
+    await user.click(within(picker).getByRole("button", { name: "Połącz" }));
+    await waitFor(() => expect(picker).not.toBeInTheDocument());
+    expect(await screen.findByRole("button", { name: "Wiedza · 1" })).toBeVisible();
+  });
+
+  it("pozwala połączyć istniejący materiał z pustą zakładką Wiedzy projektu", async () => {
+    const user = userEvent.setup();
+    renderApp("/projects/area-finanse?view=knowledge");
+    await user.click(await screen.findByRole("button", { name: "Połącz materiał" }));
+    const dialog = await screen.findByRole("dialog", { name: "Połącz materiał" });
+    const [link] = await within(dialog).findAllByRole("button", { name: "Połącz" });
+    await user.click(link);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.queryByText("Brak Wiedzy")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Połącz materiał" })).toBeNull();
+  });
+
   it("przypisuje kilka kategorii, filtruje projekty i zachowuje projekt po usunięciu kategorii", async () => {
     const user = userEvent.setup();
     renderApp("/projects/fintrack-api");
@@ -119,6 +169,10 @@ describe("regresje nowego modelu grup działań", () => {
       renderApp(path);
       await screen.findByRole("heading", { name: heading, level: 1 });
       await user.click(within(screen.getByRole("main")).getByRole("button", { name: trigger }));
+      if (path === "/goals/fintrack-api") {
+        expect(screen.getByLabelText("Nowe Działanie")).toHaveFocus();
+        await user.click(screen.getByRole("button", { name: "Więcej szczegółów" }));
+      }
       if (path.includes("/projects/fintrack-api")) {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         await user.click(screen.getByRole("menuitem", { name: path.includes("view=goals") ? "Grupa działań" : path.includes("view=knowledge") ? "Notatka" : "Działanie" }));
@@ -206,7 +260,7 @@ describe("regresje nowego modelu grup działań", () => {
     const user = userEvent.setup();
     renderApp("/settings");
     await screen.findByRole("heading", { name: "Ustawienia" });
-    await user.click(screen.getByText("Przegląd z AI", { exact: true }));
+    await user.click(within(screen.getByRole("main")).getByText("Przegląd AI", { exact: true }));
     expect(screen.getByLabelText("Zakres danych analizowanych przez AI")).toHaveValue("28");
     expect(screen.getByLabelText("Maksymalny czas ponownego użycia wyniku")).toHaveValue("72");
     await user.selectOptions(screen.getByLabelText("Zakres danych analizowanych przez AI"), "7");
@@ -290,8 +344,7 @@ describe("regresje nowego modelu grup działań", () => {
     const selected = within(today).getByText("Najważniejsze teraz").closest("li")!;
     expect(within(selected).getByText("Spisać stałe koszty")).toBeVisible();
     expect(within(selected).queryByText("To Działanie zostało przez Ciebie przypięte na dziś.")).toBeNull();
-    await user.click(within(screen.getByRole("main")).getByText("Więcej"));
-    const help = screen.getByText("Pomóż wybrać następny krok");
+    const help = within(screen.getByRole("main")).getByText("Plan i podpowiedzi");
     expect(help.closest("details")).not.toHaveAttribute("open");
     await user.click(help);
     const guidance = screen.getByRole("region", { name: "Kierunek od AI" });
@@ -310,12 +363,12 @@ describe("regresje nowego modelu grup działań", () => {
     expect(within(routine).getByText("Najbliższy termin")).toBeInTheDocument();
     await user.click(within(routine).getByText("Szczegóły"));
     expect(within(routine).getByText("Po przerwie")).toBeVisible();
-    await user.click(within(routine).getByRole("button", { name: "Wstrzymaj" }));
-    expect(await within(routine).findByRole("button", { name: "Wznów" })).toBeVisible();
+    await user.click(within(routine).getByRole("button", { name: "Wstrzymaj: Przegląd budżetu" }));
+    expect(await within(routine).findByRole("button", { name: "Wznów: Przegląd budżetu" })).toBeVisible();
     expect(within(routine).getByText("Wstrzymana")).toBeVisible();
     expect(within(routine).queryByText("Najbliższy termin")).not.toBeInTheDocument();
-    await user.click(within(routine).getByRole("button", { name: "Wznów" }));
-    expect(await within(routine).findByRole("button", { name: "Wstrzymaj" })).toBeVisible();
+    await user.click(within(routine).getByRole("button", { name: "Wznów: Przegląd budżetu" }));
+    expect(await within(routine).findByRole("button", { name: "Wstrzymaj: Przegląd budżetu" })).toBeVisible();
     await user.click(within(routine).getByRole("link", { name: "Edytuj ustawienia rutyny: Przegląd budżetu" }));
     expect(await screen.findByRole("dialog", { name: "Edytuj Rutynę" })).toBeInTheDocument();
   });
@@ -450,15 +503,48 @@ describe("regresje nowego modelu grup działań", () => {
   it("otwiera mobilny arkusz filtrów grup działań i ujawnia ich stan programowo", async () => {
     const user = userEvent.setup();
     renderApp("/goals");
-    await user.click(await screen.findByRole("button", { name: "Filtry (0)" }));
-    const dialog = screen.getByRole("dialog", { name: "Filtry grup działań (0)" });
+    await user.click(await screen.findByRole("button", { name: "Filtry grup działań" }));
+    const dialog = screen.getByRole("dialog", { name: "Filtry grup działań" });
     expect(within(dialog).getByRole("button", { name: "Aktywne" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(dialog).getByRole("button", { name: "Wstrzymane" }));
-    expect(dialog).toHaveAccessibleName("Filtry grup działań (1)");
+    expect(dialog).toHaveAccessibleName("Filtry grup działań");
     expect(within(dialog).getByRole("button", { name: "Wstrzymane" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(dialog).getByRole("button", { name: /^Pokaż/ }));
-    expect(screen.queryByRole("dialog", { name: "Filtry grup działań (1)" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Filtry (1)" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Filtry grup działań" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtry grup działań (1)" })).toBeInTheDocument();
+  });
+
+  it("anuluje filtry grup i rozróżnia brak wyników od pustej przestrzeni", async () => {
+    const user = userEvent.setup();
+    renderAppWithRouterControls("/goals?other=keep");
+    const trigger = await screen.findByRole("button", { name: "Filtry grup działań" });
+    await user.click(trigger);
+    await user.selectOptions(within(screen.getByRole("dialog")).getByLabelText("Typ grupy"), "category");
+    await user.keyboard("{Escape}");
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/goals?other=keep");
+    await user.click(trigger);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText("Typ grupy")).toHaveValue("");
+    await user.selectOptions(dialog.getByLabelText("Typ grupy"), "category");
+    await user.click(dialog.getByRole("button", { name: "Pokaż wyniki" }));
+    const empty = screen.getByText("Brak grup spełniających filtry").parentElement!;
+    await user.click(within(empty).getByRole("button", { name: "Wyczyść filtry" }));
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/goals?other=keep");
+    expect(screen.getAllByRole("link", { name: /^Otwórz grupę:/ })).toHaveLength(5);
+  });
+
+  it("anuluje wyczyszczenie zatwierdzonego filtra Skrzynki", async () => {
+    const user = userEvent.setup();
+    renderApp("/inbox");
+    await user.click(await screen.findByRole("button", { name: "Filtry Skrzynki" }));
+    await user.selectOptions(screen.getByLabelText("Rodzaj treści"), "voice");
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
+    await user.click(screen.getByRole("button", { name: /Filtry Skrzynki.*1/ }));
+    await user.click(screen.getByRole("button", { name: "Wyczyść" }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("Brak pasujących wpisów")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Filtry Skrzynki.*1/ }));
+    expect(screen.getByLabelText("Rodzaj treści")).toHaveValue("voice");
   });
 
   it("pokazuje walidację nowej grupy przy konkretnych polach", async () => {
@@ -498,6 +584,9 @@ describe("regresje nowego modelu grup działań", () => {
 
   it("edytuje treść i różnicę relacji Wiedzy w jednym zapisie", async () => {
     const user = userEvent.setup();
+    const state = structuredClone(demoState);
+    state.knowledgeLinks.push({ id: "test-budget", knowledgeItemId: "know-3", goalId: "goal-budget", meaning: "material", createdAt: "2026-08-01T08:00:00.000Z" });
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     renderApp("/knowledge/know-3");
     await screen.findByRole("heading", { name: "PostgreSQL: constraints and normalization" });
     await user.click(screen.getByRole("button", { name: "Edytuj" }));
@@ -525,6 +614,9 @@ describe("regresje nowego modelu grup działań", () => {
 
   it("łączy jeden element Wiedzy z wieloma Projektami i pokazuje transfer kontekstu", async () => {
     const user = userEvent.setup();
+    const state = structuredClone(demoState);
+    state.knowledgeLinks.push({ id: "test-budget", knowledgeItemId: "know-3", goalId: "goal-budget", meaning: "material", createdAt: "2026-08-01T08:00:00.000Z" });
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     renderApp("/knowledge/know-3");
     await screen.findByRole("heading", { name: "PostgreSQL: constraints and normalization" });
     const summary = screen.getByText(/^Powiązania/, { selector: "summary" });
@@ -597,7 +689,7 @@ describe("regresje nowego modelu grup działań", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Szybki zapis" })).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Co chcesz zapamiętać lub zrobić?"), "Pomysł zapisany przy grupy");
-    await user.click(within(dialog).getByRole("button", { name: "Zapisz" }));
+    await user.click(within(dialog).getByRole("button", { name: "Zapisz w Skrzynce" }));
     expect(await screen.findByRole("heading", { name: "FinTrack API" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Zapisano w Skrzynce.");
@@ -627,7 +719,7 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(within(dialog).getByText("Zmień", { exact: true }));
     await user.click(within(dialog).getByRole("button", { name: "Do Skrzynki" }));
     await user.type(within(dialog).getByLabelText("Co chcesz zapamiętać lub zrobić?"), "Wzorzec adaptera\nOddziela integrację od domeny.");
-    await user.click(within(dialog).getByRole("button", { name: "Zapisz" }));
+    await user.click(within(dialog).getByRole("button", { name: "Zapisz w Skrzynce" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Zapisano w Skrzynce.");
   });
 
@@ -788,7 +880,7 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(within(activity).getByRole("button", { name: "Zamknij" }));
     expect(completedMetric).toHaveFocus();
     expect(completedMetric).toHaveAttribute("aria-expanded", "false");
-    await user.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+    await user.click(screen.getByRole("button", { name: "Przejdź do zamknięcia tygodnia" }));
     expect(screen.getByRole("heading", { name: "Zamknięcie tygodnia" })).toHaveFocus();
   });
 
@@ -804,7 +896,7 @@ describe("regresje nowego modelu grup działań", () => {
     await user.type(note, "Najpierw zamknę najważniejszy krok.");
     await user.click(screen.getByRole("tab", { name: "Plan" }));
     await user.click(screen.getByRole("checkbox", { name: goal!.title }));
-    await user.click(screen.getByRole("link", { name: "Przejdź do zamknięcia tygodnia" }));
+    await user.click(screen.getByRole("link", { name: "Wróć do podsumowania" }));
     expect(screen.getByLabelText(/Najważniejsza decyzja/)).toHaveValue("Najpierw zamknę najważniejszy krok.");
     await user.click(screen.getByText("Podgląd zapisu"));
     const preview = screen.getByRole("region", { name: "Zamknięcie tygodnia" });
@@ -857,7 +949,7 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(screen.getByRole("button", { name: "Zapisz terminy" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Zapisz terminy" })).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Zapisz podsumowanie" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Przejdź do zamknięcia tygodnia" }));
+    await user.click(screen.getByRole("link", { name: "Wróć do podsumowania" }));
     await user.click(screen.getByRole("button", { name: "Zapisz podsumowanie" }));
     await user.click(screen.getByRole("tab", { name: "Historia" }));
     expect(await screen.findByText(`Kierunek: ${goal!.title}`)).toBeInTheDocument();
@@ -1013,11 +1105,11 @@ it("po zapisie notatki zachowuje listę, rozróżnia brak wyników i czyści fil
   expect(screen.queryByRole("dialog")).toBeNull();
   await user.click(screen.getByRole("button", {name: "Filtry Skrzynki"}));
   await user.selectOptions(screen.getByLabelText("Rodzaj treści"), "voice");
-  await user.click(screen.getByRole("button", {name: "Gotowe"}));
+  await user.click(screen.getByRole("button", {name: "Pokaż wyniki"}));
   expect(screen.getByText("Brak pasujących wpisów")).toBeVisible();
   expect(screen.queryByText("Zapisano notatkę")).toBeNull();
   expect(screen.queryByText("Zapisz do Skrzynki")).toBeNull();
-  expect(screen.queryByRole("button", {name:"Uporządkuj"})).toBeNull();
+  expect(screen.queryByRole("button", {name:"Uporządkuj wiele"})).toBeNull();
   await user.click(screen.getByRole("button", {name:"Wyczyść filtry"}));
   expect(within(screen.getByRole("list", {name: "Wpisy Skrzynki"})).getAllByRole("link")).toHaveLength(2);
 });
@@ -1025,7 +1117,7 @@ it("po zapisie notatki zachowuje listę, rozróżnia brak wyników i czyści fil
 it("w serii czeka na decyzję o przejściu do następnego wpisu", async () => {
   const user = userEvent.setup();
   renderApp("/inbox");
-  await user.click(await screen.findByRole("button", {name: "Uporządkuj"}));
+  await user.click(await screen.findByRole("button", {name: "Uporządkuj wiele"}));
   await user.click(screen.getByRole("menuitem", {name: "Przejrzyj 3 wpisy"}));
   await user.click(screen.getByRole("button", {name: /Zapisz notatkę/}));
   await user.click(screen.getByRole("button", {name: "Zapisz notatkę"}));

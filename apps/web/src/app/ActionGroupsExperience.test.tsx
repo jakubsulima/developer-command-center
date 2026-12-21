@@ -181,7 +181,10 @@ it("tworzy kategorię z samej nazwy i po ukończeniu Działania pozwala dodać k
   await user.click(await screen.findByRole("link", { name: "Otwórz grupę: Nowa kategoria" }));
   const actions = await screen.findByRole("region", { name: "Działania" });
   expect(screen.queryByRole("region", { name: "Kryteria sukcesu" })).not.toBeInTheDocument();
-  expect(screen.getByText("Powiązana Wiedza").closest("details")).toHaveAttribute("open");
+  const knowledge = screen.getByText("Powiązana Wiedza");
+  expect(knowledge.closest("details")).not.toHaveAttribute("open");
+  await user.click(knowledge);
+  expect(knowledge.closest("details")).toHaveAttribute("open");
   await user.type(within(actions).getByRole("textbox", { name: "Nowe Działanie" }), "Pierwsza poprawka");
   await user.click(within(actions).getByRole("button", { name: "Dodaj" }));
   await user.click(await within(actions).findByRole("button", { name: "Ukończ: Pierwsza poprawka" }));

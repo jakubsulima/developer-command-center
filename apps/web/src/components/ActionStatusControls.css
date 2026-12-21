@@ -179,7 +179,7 @@
   gap: var(--space-2);
   margin: 0 0 var(--space-2);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.4;
 }
 .action-status-hold-hint > svg { width: 14px; height: 14px; flex: none; }
@@ -214,12 +214,37 @@
   .action-list-row[data-status-holding] .action-status-icon:enabled .action-status-hold-ring { animation: none; }
 }
 
-.action-complete-hint {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 11px;
-  color: currentColor;
-  pointer-events: none;
+.action-signals.action-signals-detail {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.action-signals-detail .action-schedule {
+  flex-wrap: wrap;
+  color: var(--secondary-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+.action-signals-detail .action-schedule svg { width: 16px; height: 16px; color: var(--muted-foreground); }
+.action-signals-detail .action-schedule time { font-variant-numeric: tabular-nums; }
+.action-due-late, .action-due-soon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.action-due-late { color: #fca5a5; }
+.action-due-soon { color: var(--ring); }
+.action-due-late::before, .action-due-soon::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
 }

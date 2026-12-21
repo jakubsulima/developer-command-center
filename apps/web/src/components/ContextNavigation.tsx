@@ -1,5 +1,7 @@
+import { useState } from "react";
+import { Modal } from "./Modal";
 import { language, t } from "../i18n/language";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight, Route } from "lucide-react";
 import { Link, useLocation, useNavigate, type LinkProps } from "react-router-dom";
 import {
   breadcrumbsForPage,
@@ -10,14 +12,16 @@ import {
   type NavigationState
 } from "../domain/navigation";
 
-export function ContextNavigation({ current, fallbackBreadcrumbs, fallbackReturnTo, fallbackReturnLabel, showBack = false, includeCurrent = false }: {
+export function ContextNavigation({ current, fallbackBreadcrumbs, fallbackReturnTo, fallbackReturnLabel, showBack = false, compact = false, includeCurrent = false }: {
   current: NavigationBreadcrumb;
   fallbackBreadcrumbs: NavigationBreadcrumb[];
   fallbackReturnTo: string;
   fallbackReturnLabel: string;
   showBack?: boolean | "outside-trail";
   includeCurrent?: boolean;
+  compact?: boolean;
 }) {
+  const [pathOpen, setPathOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const navigation = readNavigationState(location.state);
@@ -36,6 +40,27 @@ export function ContextNavigation({ current, fallbackBreadcrumbs, fallbackReturn
   const showReturn = showBack === "outside-trail" ? !visible.some((breadcrumb) => breadcrumb.to === returnTo) : showBack;
 
   const goBack = () => navigate(returnTo, navigation ? { state: { language, navigationRestore: { sourceCardId: navigation.sourceCardId, scrollY: navigation.scrollY }, breadcrumbs: navigation.breadcrumbs } } : undefined);
+
+  if (compact) {
+    const parent = ancestors.at(-1);
+    const target = showReturn || !parent?.to ? { label: returnLabel, to: returnTo } : parent;
+    return <nav className="context-navigation compact-path" aria-label={t("Ścieżka kontekstu")}>
+      <Link className="compact-path-parent" to={target.to ?? returnTo}
+        state={{ language, breadcrumbs: showReturn ? navigation?.breadcrumbs : ancestors, navigationRestore: navigation ? { sourceCardId: navigation.sourceCardId, scrollY: navigation.scrollY } : undefined }}>
+        <ArrowLeft aria-hidden="true" /><span>{target.label}</span>
+      </Link>
+      {(trail.length > 2 || showReturn) && <button type="button" className="icon-button" aria-label={t("Pokaż pełną ścieżkę")} aria-haspopup="dialog" onClick={() => setPathOpen(true)}><Route aria-hidden="true" /></button>}
+      <Modal open={pathOpen} title={t("Ścieżka kontekstu")} onClose={() => setPathOpen(false)}>
+        <ol className="compact-path-list">
+          {trail.map((crumb, index) => <li key={index}>
+            {crumb.to && crumb.to !== current.to
+              ? <Link to={crumb.to} state={{ language, breadcrumbs: trail.slice(0, index + 1) }} onClick={() => setPathOpen(false)}>{crumb.label}</Link>
+              : <span aria-current={crumb.to === current.to ? "page" : undefined}>{crumb.label}</span>}
+          </li>)}
+        </ol>
+      </Modal>
+    </nav>;
+  }
 
   return <nav className={`context-navigation${showReturn ? " context-navigation-with-back" : ""}`} aria-label={t("Ścieżka kontekstu")}>
     {showReturn ? <button className="back-link context-navigation-back" type="button" onClick={goBack} aria-label={returnLabel}><ArrowLeft /><span>{returnLabel}</span></button> : null}

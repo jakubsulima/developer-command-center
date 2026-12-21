@@ -146,4 +146,6 @@
 
 @media (max-width: 767px) {
   .creation-dialog .creation-fields :is(input, textarea, select) { font-size: 16px; min-height: 44px; }
+  .capture-composer-actions .button { min-width: 0; white-space: normal; height: auto; }
+  .capture-composer-actions .button:not(.button-primary) { flex: 0 0 auto; }
 }

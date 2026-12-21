@@ -20,8 +20,8 @@ function LocationProbe() {
   return <output data-testid="location">{pathname}{search}{hash}</output>;
 }
 
-function renderCallback(path: string) {
-  return render(<StrictMode><MemoryRouter initialEntries={[path]}><LocationProbe /><AuthContext.Provider value={auth}>
+function renderCallback(path: string, context = auth) {
+  return render(<StrictMode><MemoryRouter initialEntries={[path]}><LocationProbe /><AuthContext.Provider value={context}>
     <AuthGate>Private workspace</AuthGate>
   </AuthContext.Provider></MemoryRouter></StrictMode>);
 }
@@ -54,6 +54,14 @@ describe("strona zmiany hasła", () => {
     expect(await screen.findByRole("heading", { name: "Hasło zostało zmienione" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Język aplikacji" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Wróć do logowania" })).toHaveAttribute("href", "/");
+  });
+
+  it("po wygaśnięciu linku przechodzi prosto do formularza bez wysyłania wiadomości", async () => {
+    const user = userEvent.setup();
+    renderCallback("/reset-password", { ...auth, user: null });
+    await user.click(await screen.findByRole("link", { name: "Poproś o nowy link" }));
+    expect(await screen.findByRole("heading", { name: "Odzyskaj dostęp" })).toBeVisible();
+    expect(screen.getByLabelText("Adres e-mail")).toHaveFocus();
   });
 
   it("z wygasłego linku pozwala wrócić po nowy link", async () => {

@@ -20,7 +20,7 @@ const store = vi.hoisted(() => ({
 vi.mock("../hooks/useWorkspaceInfinitePage", () => ({ useWorkspaceInfinitePage: () => ({ data: { items: [] }, hasNextPage: false, isError: false }) }));
 vi.mock("../app/useStore", () => ({ useStore: () => store }));
 vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ user: { id: "tester" }, mode: "demo" }) }));
-vi.mock("./action-feedback-context", () => ({ useActionFeedback: () => ({ notifySuccess: vi.fn() }) }));
+vi.mock("./action-feedback-context", () => ({ useActionFeedback: () => ({ notifySuccess: vi.fn(), notifyUndo: vi.fn() }) }));
 
 const render = (ui: ReactElement) => rtlRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
 
@@ -357,7 +357,7 @@ describe("Dodaj — formularze i kontekst", () => {
     ["project", "Jaki Projekt utworzyć?", "Utwórz Projekt", "createArea"],
     ["routine", "Co ma się powtarzać?", "Utwórz Rutynę", "createRecurringAction"],
     ["library", "Treść notatki", "Zapisz notatkę", "createKnowledge"],
-    ["inbox", "Co chcesz zapamiętać lub zrobić?", "Zapisz", "capture"]
+    ["inbox", "Co chcesz zapamiętać lub zrobić?", "Zapisz w Skrzynce", "capture"]
   ] as const)("zapisuje %s", async (mode, field, submit, command) => {
     const user = userEvent.setup();
     const close = vi.fn();
@@ -484,11 +484,11 @@ describe("Dodaj — formularze i kontekst", () => {
     const user = userEvent.setup();
     render(<QuickAdd open request={{ mode: "routine" }} onClose={vi.fn()} />);
     await user.type(screen.getByLabelText("Co ma się powtarzać?"), "Przegląd");
-    await user.clear(screen.getByLabelText("Co ile?"));
-    await user.type(screen.getByLabelText("Co ile?"), "100");
+    await user.clear(screen.getByLabelText("Co ile tygodni?"));
+    await user.type(screen.getByLabelText("Co ile tygodni?"), "100");
     await user.click(screen.getByRole("button", { name: "Utwórz Rutynę" }));
     expect(screen.getByRole("alert")).toHaveTextContent("od 1 do 99");
-    expect(screen.getByLabelText("Co ile?")).toHaveFocus();
+    expect(screen.getByLabelText("Co ile tygodni?")).toHaveFocus();
     expect(store.createRecurringAction).not.toHaveBeenCalled();
   });
 

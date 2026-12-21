@@ -1,9 +1,10 @@
+import { usePreviewHistory } from "../hooks/usePreviewHistory";
 import { t } from "../i18n/language";
 import { useAuth } from "../auth/useAuth";
 import { ActionFilterControl } from "../components/ActionFilterControl";
 import { SavedActionViews } from "../components/SavedActionViews";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
-import { Archive, CalendarDays, Check, Filter, ListTodo, Pin, PinOff, RefreshCw, SkipForward, X } from "lucide-react";
+import { Archive, CalendarDays, Check, Eye, Filter, ListTodo, Pin, PinOff, RefreshCw, SkipForward, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -173,7 +174,6 @@ function ActiveActionsPage() {
   const savingOverdueRef = useRef(false);
   const selectionToggleRef = useRef<HTMLButtonElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
-  const previewTriggerRef = useRef<HTMLElement | null>(null);
   const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
   const { view, priority, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
   const [filterDraft, setFilterDraft] = useState<{ baseQuery: string; params: URLSearchParams }>();
@@ -219,19 +219,8 @@ function ActiveActionsPage() {
   const previewId = params.get("preview");
   const previewAction = items.find((action) => action.id === previewId)
     ?? state.actions.find((action) => action.id === previewId && matchesActionListFilter(state, action, actionFilter));
-  const openPreview = (action: GoalAction, trigger: HTMLElement) => {
-    previewTriggerRef.current = trigger;
-    const next = new URLSearchParams(params);
-    next.set("preview", action.id);
-    setParams(next, { replace: true, state: location.state });
-  };
-  const closePreview = () => {
-    const next = new URLSearchParams(params);
-    next.delete("preview");
-    setParams(next, { replace: true, state: location.state });
-    const trigger = previewTriggerRef.current?.isConnected ? previewTriggerRef.current : previewAction ? rowRefs.current.get(previewAction.id)?.querySelector<HTMLElement>(".action-list-row-title") : undefined;
-    trigger?.focus({ preventScroll: true });
-  };
+  const { openPreview, closePreview } = usePreviewHistory(id =>
+    rowRefs.current.get(id)?.querySelector<HTMLElement>(".action-list-row-title"));
 
   useEffect(() => {
     if (!highlightId) return;
@@ -255,11 +244,12 @@ function ActiveActionsPage() {
       return;
     }
     focusAfterMutation.current = undefined;
+    if (pending.actionId === previewId) closePreview();
     if (document.activeElement !== document.body) return;
     const neighbor = pending.neighborIds.map((id) => rowRefs.current.get(id)).find(Boolean);
     const target = neighbor ?? document.querySelector<HTMLElement>("[data-actions-empty]");
     target?.focus({ preventScroll: true });
-  }, [actionsPage.isPending, mutation, orderedItems, selectionScope, statusTarget, visibility]);
+  }, [actionsPage.isPending, closePreview, mutation, orderedItems, previewId, selectionScope, statusTarget, visibility]);
 
   useEffect(() => {
     const row = focusRequest && rowRefs.current.get(focusRequest.actionId);
@@ -324,6 +314,7 @@ function ActiveActionsPage() {
   };
 
   const changeActionStatus = async (action: GoalAction, status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => {
+    if (status === "completed") return completeAction(action);
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
     const key = `actions-status:${action.id}`;
     return mutation.run(key, async () => {
@@ -446,8 +437,8 @@ function ActiveActionsPage() {
 
   return (
     <AppShell addAction={{ label: t("Dodaj Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj nowe Działanie"), quickAdd: { mode: "action", pinnedToToday: false, draftKey: "actions-list" } }}>
-      <PageHeading title={t("Działania")} className="actions-page-heading" action={
-        <Link className="button button-ghost" to={actionArchivePath}><Archive aria-hidden="true" />{t("Archiwum")}</Link>
+      <PageHeading mobileTitle={t("Działania")} title={t("Działania")} className="actions-page-heading" action={
+        <Link className="button button-ghost actions-archive-link" aria-label={t("Archiwum Działań")} to={actionArchivePath}><Archive aria-hidden="true" /><span>{t("Archiwum")}</span></Link>
       } />
       <section className="actions-toolbar" aria-label={t("Filtry Działań")}>
         <div className="actions-toolbar-topline">
@@ -461,8 +452,8 @@ function ActiveActionsPage() {
           <ActionFilterControl inline ariaLabel={hasFilters ? t("Filtry Działań, aktywne: {0}", filterCount) : t("Filtry Działań")} active={hasFilters} open={Boolean(draft)}
             onOpenChange={(open) => setFilterDraft(open ? { baseQuery: query, params } : undefined)}
             footer={<>
-              <Button variant="ghost" disabled={!draftSelection.count} onClick={() => updateDraft(clearFilterParams)}>{t("Wyczyść filtry")}</Button>
-              <Button variant="primary" onClick={() => { if (draft && draft.toString() !== query) applyFilters(draft); setFilterDraft(undefined); }}>{t("Gotowe")}</Button>
+              <Button variant="ghost" disabled={!draftSelection.count} onClick={() => updateDraft(clearFilterParams)}>{t("Wyczyść")}</Button>
+              <Button variant="primary" onClick={() => { if (draft && draft.toString() !== query) applyFilters(draft); setFilterDraft(undefined); }}>{t("Pokaż wyniki")}</Button>
             </>}>
             <label className="actions-filter-field">
               <span>Status</span>
@@ -545,19 +536,23 @@ function ActiveActionsPage() {
             className={`actions-list-row${highlightId === action.id ? " navigation-card-highlight" : ""}`}
             data-highlighted={highlightId === action.id || undefined} data-preview-selected={previewAction?.id === action.id || undefined}
             timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)}
-            showUnscheduled={!desktop || group.key !== "unscheduled"} showPriority
+            showUnscheduled={!desktop || group.key !== "unscheduled"} showPin={!group.label || group.key !== "pinned"} showPriority
             busy={busy} onOpenStatus={openStatus}
             onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action))}
             tools={<>
               {selectable ? <label className="actions-row-checkbox">
                 <input type="checkbox" aria-label={selectionLabel} checked={action.status !== "blocked" && (activeSelection?.ids.has(action.id) ?? false)} disabled={busy || action.status === "blocked"} onChange={() => toggleSelectedAction(action.id)} />
               </label> : null}
+              <button type="button" className="icon-button action-preview-trigger" aria-label={t("Podejrzyj działanie: {0}", action.title)}
+                aria-expanded={previewAction?.id === action.id} title={t("Podgląd")} onClick={event => openPreview(action, event.currentTarget)}>
+                <Eye aria-hidden="true" />
+              </button>
               {pinnable ? <button className="icon-button actions-row-pin" type="button" aria-label={`${pinLabel}: ${action.title}`} title={pinLabel} data-pinned={action.pinnedToToday || undefined} disabled={busy} onClick={(event) => void changePin(action, event.currentTarget)}>
                 {action.pinnedToToday ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
               </button> : null}
               <AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
                 items={[
-                  ...(desktop ? [{ label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus }] : []),
+                  { label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus },
                   ...actionPriorityMenuItems(action, (value) => void changeActionPriority(action, value, async (...args) => {
                     if (priority) rememberFocus(action, priorityKey);
                     await updateAction(...args);
@@ -566,13 +561,7 @@ function ActiveActionsPage() {
                   { label: t("Archiwizuj"), icon: <Archive aria-hidden="true" />, onClick: () => void visibility.change(action, "archived", () => rememberFocus(action, action.id)) }
                 ]} />
             </>}
-            context={context.kind === "standalone" ? undefined : { label: compactContextLabel(context), to: context.to === "/" ? undefined : context.to }}
-            onTitleClick={(event) => {
-              if (window.matchMedia("(min-width: 1440px)").matches && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                event.preventDefault();
-                openPreview(action, event.currentTarget);
-              }
-            }}>
+            context={context.kind === "standalone" ? undefined : { label: compactContextLabel(context), to: context.to === "/" ? undefined : context.to }}>
             {error ? <span className="inline-mutation-error" role="alert">{error} <button type="button" disabled={busy} onClick={(event) => {
               if (archiveError) void visibility.retry(action, () => rememberFocus(action, action.id));
               else if (!priorityError && pinError) void changePin(action, event.currentTarget);
@@ -584,7 +573,7 @@ function ActiveActionsPage() {
       {items.length && actionsPage.hasNextPage ? <div className="list-pagination"><Button loading={actionsPage.isFetchingNextPage} onClick={() => void actionsPage.fetchNextPage()}>{t("Pokaż więcej")}</Button></div> : null}
       {items.length && actionsPage.data && !actionsPage.hasNextPage ? <p className="muted-copy list-end">{t("To wszystkie Działania w tym widoku.")}</p> : null}
       </div>
-      {previewAction ? <ActionPreview action={previewAction} today={today} returnTo={listAddress} busy={savingOverdue || mutation.isBusy(`actions-status:${previewAction.id}`) || mutation.isBusy(`actions-pin:${previewAction.id}`)} error={mutation.error(`actions-status:${previewAction.id}`)} onClose={closePreview} onOpenStatus={() => setStatusTarget({ action: previewAction })} onComplete={() => void completeAction(previewAction)} onRetry={() => void mutation.retry(`actions-status:${previewAction.id}`)?.()} /> : null}
+      {previewAction ? <ActionPreview action={previewAction} today={today} returnTo={listAddress} busy={savingOverdue || mutation.isBusy(`actions-status:${previewAction.id}`) || mutation.isBusy(`actions-pin:${previewAction.id}`)} error={mutation.error(`actions-status:${previewAction.id}`)} onClose={closePreview} onOpenStatus={() => setStatusTarget({ action: previewAction })} onReopen={() => void changeActionStatus(previewAction, "ready")} onRetry={() => void mutation.retry(`actions-status:${previewAction.id}`)?.()} /> : null}
       </div>
       <Modal open={Boolean(dialog)} title={dialog?.operation === "skip" ? t("Pomiń zaległe wystąpienia rutyn") : t("Zmień termin zaległych działań")} initialFocus="input" closeDisabled={savingOverdue} onClose={() => setOverdueDialog(undefined)}>
         {dialog ? <form className="actions-overdue-form" onSubmit={(event) => { event.preventDefault(); void saveOverdue(); }}>
@@ -604,7 +593,7 @@ function ActiveActionsPage() {
           </div>
         </form> : null}
       </Modal>
-      {(() => { const action = items.find((candidate) => candidate.id === statusTarget?.action.id) ?? (statusTarget?.menu ? statusTarget.action : undefined); const statusKey = action ? `actions-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} compact busy={Boolean(statusKey && mutation.isBusy(statusKey))} error={statusKey ? mutation.error(statusKey) : undefined} onClose={() => setStatusTarget(undefined)} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
+      {(() => { const action = items.find((candidate) => candidate.id === statusTarget?.action.id) ?? statusTarget?.action; const statusKey = action ? `actions-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} compact busy={Boolean(statusKey && mutation.isBusy(statusKey))} error={statusKey ? mutation.error(statusKey) : undefined} onClose={() => setStatusTarget(undefined)} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
       <ActionResultDialog action={state.actions.find((candidate) => candidate.id === resultActionId)} open={Boolean(resultActionId)} onClose={() => setResultActionId(undefined)} />
     </AppShell>
   );

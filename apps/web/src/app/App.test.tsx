@@ -133,7 +133,7 @@ describe("goal-centric workspace", () => {
     renderApp("/knowledge?section=inbox&capture=true");
     const capture = await screen.findByPlaceholderText("Zapisz myśl, zadanie albo wklej link…");
     await user.type(capture, "Sprawdzić indeks na tabeli transakcji");
-    await user.click(screen.getByRole("button", { name: "Zapisz" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
     expect(await screen.findByText("Sprawdzić indeks na tabeli transakcji")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -509,7 +509,7 @@ describe("goal-centric workspace", () => {
     await screen.findByRole("heading", { name: "Start" });
     expect(screen.queryByRole("link", { name: "Zobacz wszystkie" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Przejdź do decyzji" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Zapisz do Skrzynki" })).toHaveAttribute("href", "/capture");
+    expect(screen.getByRole("button", { name: "Zapisz do Skrzynki" })).toBeEnabled();
     expect(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowe Działanie na Starcie" })).toBeInTheDocument();
     const today = within(screen.getByRole("region", { name: "Na dziś" }));
     expect(today.queryByRole("button", { name: "Przypnij istniejące" })).not.toBeInTheDocument();

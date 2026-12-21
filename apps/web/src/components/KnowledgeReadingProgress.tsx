@@ -1,3 +1,5 @@
+import { BookOpen, CalendarDays } from "lucide-react";
+import { DetailSummary } from "./DetailSurface";
 import { RevisitFields } from "./KnowledgeRevisit";
 import { t } from "../i18n/language";
 import { useState } from "react";
@@ -18,7 +20,7 @@ export function KnowledgeReadingProgress({ item }: { item: KnowledgeItem }) {
   const [error, setError] = useState("");
   if (!canRevisit(item)) return null;
   const isBook = item.resourceFormat === "book";
-  return <details className="knowledge-reading-progress"><summary>{isBook ? t("Pozycja czytania{0}", readingPositionLabel(item) ? ` · ${readingPositionLabel(item)}` : "") : t("Data powrotu")}{item.revisitOn ? t(" · powrót {0}", formatActionDate(item.revisitOn, state.workspaceTimezone, { style: "detail" })) : ""}</summary>
+  return <details className="knowledge-reading-progress"><DetailSummary icon={isBook ? BookOpen : CalendarDays}>{isBook ? t("Pozycja czytania{0}", readingPositionLabel(item) ? ` · ${readingPositionLabel(item)}` : "") : t("Data powrotu")}{item.revisitOn ? t(" · powrót {0}", formatActionDate(item.revisitOn, state.workspaceTimezone, { style: "detail" })) : ""}</DetailSummary>
     <form onSubmit={(event) => { event.preventDefault(); setBusy(true); setError(""); void (async () => {
       const previous = { revisitOn: item.revisitOn ?? null, ...(isBook ? { currentPage: item.currentPage ?? null, totalPages: item.totalPages ?? null, readingLocation: item.readingLocation ?? null } : {}) };
       try { await updateKnowledge(item.id, { revisitOn: revisitOn || null, ...(isBook ? { currentPage: currentPage === "" ? null : Number(currentPage), totalPages: totalPages === "" ? null : Number(totalPages), readingLocation: location.trim() || null } : {}) }, item.version); notifyUndo({ event: "saved", message: t("Zapisano pozycję i datę powrotu."), undo: () => updateKnowledge(item.id, previous, (item.version ?? 1) + 1) }); } catch (cause) { setError(cause instanceof Error ? cause.message : t("Nie udało się zapisać pozycji. Odśwież materiał i spróbuj ponownie.")); } finally { setBusy(false); }

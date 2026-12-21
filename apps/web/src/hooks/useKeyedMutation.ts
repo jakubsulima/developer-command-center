@@ -8,7 +8,7 @@ interface MutationState {
   retry?: () => Promise<boolean>;
 }
 
-export function useKeyedMutation() {
+export function useKeyedMutation({ inlineErrors = false } = {}) {
   const feedback = useContext(ActionFeedbackContext);
   const [states, setStates] = useState<Record<string, MutationState>>({});
   const running = useRef(new Set<string>());
@@ -25,12 +25,12 @@ export function useKeyedMutation() {
     } catch (caught) {
       const error = describeMutationError(caught);
       setStates((current) => ({ ...current, [key]: { busy: false, error, retry } }));
-      feedback?.notifyError(error);
+      if (!inlineErrors) feedback?.notifyError(error);
       return false;
     } finally {
       running.current.delete(key);
     }
-  }, [feedback]);
+  }, [feedback, inlineErrors]);
 
   return {
     run,

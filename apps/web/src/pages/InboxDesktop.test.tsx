@@ -147,6 +147,9 @@ it("pozostawia listę obok edytora i zachowuje parametry widoku", async () => {
   const user = userEvent.setup();
   start();
   expect(within(panel()).getByText("Pierwsza myśl")).toBeInTheDocument();
+  const more = within(panel()).getByText("Więcej możliwości");
+  expect(more.closest("details")).not.toHaveAttribute("open");
+  await user.click(more);
   expect(within(panel()).getByRole("button", { name: "Utwórz grupę" })).toBeVisible();
   expect(within(panel()).getByRole("button", { name: "Zaproponuj przez AI" })).toHaveAccessibleDescription(/AI otrzyma ten wpis/);
   expect(mocks.status).not.toHaveBeenCalled();
@@ -367,7 +370,7 @@ it("zachowuje poprawki podglądu i zapisuje tylko wskazany pomysł", async () =>
   const user = userEvent.setup();
   start();
   const open = async () => {
-    await user.click(screen.getByRole("button",{name:"Uporządkuj"}));
+    await user.click(screen.getByRole("button",{name:"Uporządkuj wiele"}));
     await user.click(screen.getByRole("menuitem",{name:"Uporządkuj z AI"}));
   };
   await open();

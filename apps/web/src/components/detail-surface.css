@@ -15,6 +15,15 @@
   gap: 16px;
 }
 .detail-surface-header { display: grid; gap: 8px; min-width: 0; }
+.detail-surface-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+.detail-surface-title-row h1 { flex: 1 1 auto; min-width: 0; }
 .detail-surface-header h1 {
   max-width: 38ch;
   margin: 0;
@@ -45,13 +54,47 @@
   .detail-surface-aside { padding: 0 0 0 24px; border-block-start: 0; border-inline-start: 1px solid var(--border); }
 }
 
+.detail-surface-toolbar .context-navigation { flex-wrap: nowrap; align-items: center; gap: 8px; }
+.detail-surface-toolbar .context-navigation-back { display: inline-flex; flex: none; min-width: 44px; min-height: 44px; justify-content: center; }
+.detail-surface-toolbar .context-navigation-back span { display: none; }
+.detail-surface-toolbar .context-breadcrumbs { flex: 1; flex-wrap: nowrap; }
+.detail-surface-toolbar .context-breadcrumbs li:has(> [aria-current="page"]) { flex: 1 1 40%; }
+
 @media (max-width: 767px) {
-  .detail-surface-toolbar .context-breadcrumbs li:has(> [aria-current="page"]),
-  .detail-surface-toolbar .context-navigation-with-back .context-breadcrumbs { display: none; }
-  .detail-surface-toolbar .context-navigation-back span { white-space: nowrap; text-overflow: ellipsis; }
+  .detail-surface-tools > .button:has(> svg + span) { min-width: 44px; }
+  .detail-surface-tools > .button > svg + span { display: none; }
 }
 
-@media (max-width: 360px) {
-  .detail-surface-tools > .button { width: 44px; padding: 0; }
-  .detail-surface-tools > .button > span { display: none; }
+.detail-summary {
+  display: flex;
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  color: var(--secondary-foreground);
 }
+.detail-summary::-webkit-details-marker { display: none; }
+.detail-summary svg:last-child { margin-inline-start: auto; }
+details[open] > .detail-summary svg:last-child { transform: rotate(180deg); }
+.detail-summary:hover { color: var(--foreground); }
+.detail-summary svg { width: 16px; height: 16px; flex: none; }
+
+.compact-path-parent {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  gap: 8px;
+  color: var(--secondary-foreground);
+  font-size: 14px;
+  text-decoration: none;
+}
+.compact-path-parent svg { width: 18px; height: 18px; flex: none; }
+.compact-path-parent span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.compact-path > .icon-button { flex: none; min-width: 44px; min-height: 44px; }
+.compact-path-list { margin: 0; padding-inline-start: 24px; list-style: decimal; overflow-wrap: anywhere; }
+.compact-path-list a, .compact-path-list span { display: flex; align-items: center; min-height: 44px; }

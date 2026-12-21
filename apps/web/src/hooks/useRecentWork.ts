@@ -15,31 +15,40 @@ function readRecent(key: string): Recent | undefined {
 export function useRecentWork() {
   const { user } = useAuth();
   const { state, mode } = useStore();
-  const key = `command-recent:${user?.id}:${state.workspaceId ?? "demo-workspace"}`;
-  const value = useMemo(() => readRecent(key), [key]);
-  const [checked, setChecked] = useState<{ key: string; recent?: Recent }>();
+  const key = user && (state.workspaceId || mode === "demo")
+    ? `command-recent:${user.id}:${state.workspaceId ?? "demo-workspace"}`
+    : undefined;
+  const value = useMemo(() => key ? readRecent(key) : undefined, [key]);
+  const [, kind, id] = value?.path.split("/") ?? [];
+  const action = kind === "actions" ? state.actions.find(item => item.id === id) : undefined;
+  const knowledge = kind === "knowledge" ? state.knowledge.find(item => item.id === id) : undefined;
+
+  // A paginated workspace may not include the last visited item.
+  const needsLookup = mode === "supabase" && kind !== "projects" && !action && !knowledge;
+  const [checked, setChecked] = useState<{ source: Recent; recent?: Recent }>();
   useEffect(() => {
-    if (!value) return;
+    if (!needsLookup || !value || !id) return;
     let active = true;
-    const id = value.path.split("/")[2]!;
     const check = async () => {
-      if (value.path.startsWith("/projects/")) {
-        return state.areas.find((item) => item.id === id && item.visibility === "active")?.name;
-      }
-      if (value.path.startsWith("/actions/")) {
-        const item = mode === "demo" ? state.actions.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadAction(id, state.workspaceId);
+      const repository = createSupabaseWorkspaceRepository();
+      if (kind === "actions") {
+        const item = await repository.loadAction(id, state.workspaceId);
         return item && isOpenAction(item) && isVisibleWorkspaceAction(state, item) ? item.title : undefined;
       }
-      const item = mode === "demo" ? state.knowledge.find((item) => item.id === id) : await createSupabaseWorkspaceRepository().loadKnowledgeItem(id);
+      const item = await repository.loadKnowledgeItem(id);
       return item && !item.archivedAt && !item.trashedAt ? item.title : undefined;
     };
-    void check().catch(() => undefined).then((title) => {
-      if (active) setChecked({ key, recent: title ? { path: value.path, title } : undefined });
-    });
+    void check().then((title) => {
+      if (active) setChecked({ source: value, recent: title ? { path: value.path, title } : undefined });
+    }).catch(() => { /* Keep the shortcut during temporary connection failures. */ });
     return () => { active = false; };
-  }, [key, mode, state, value]);
-  return {
-    recent: checked?.key === key ? checked.recent : undefined,
-    pending: Boolean(value && checked?.key !== key),
-  };
+  }, [needsLookup, value, kind, id, state]);
+
+  if (!value) return;
+  if (needsLookup) return checked?.source === value ? checked.recent : value;
+  let title: string | undefined;
+  if (kind === "projects") title = state.areas.find(item => item.id === id && item.visibility === "active")?.name;
+  if (action && isOpenAction(action) && isVisibleWorkspaceAction(state, action)) title = action.title;
+  if (knowledge && !knowledge.archivedAt && !knowledge.trashedAt) title = knowledge.title;
+  return title ? { path: value.path, title } : undefined;
 }

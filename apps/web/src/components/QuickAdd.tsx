@@ -6,7 +6,7 @@ import { CreationMaterialsContext } from "./CreationMaterialsContext";
 import { KnowledgeSuggestions } from "./KnowledgeSuggestions";
 import { ProjectCategoryPicker } from "./ProjectCategoryPicker";
 import { ProjectPresetPicker } from "./ProjectPresetPicker";
-import { BookMarked, CalendarClock, ChevronDown, Flag, FolderKanban, Library, ListPlus, Plus, Repeat2 } from "lucide-react";
+import { BookMarked, ChevronDown, Flag, FolderKanban, Library, ListPlus, Plus, Repeat2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "../app/useStore";
 import { normalizeQuickAddContext, normalizeQuickAddMode, parseQuickAddCommand, splitQuickAddContent, type QuickAddMode } from "../domain/quickAdd";
@@ -25,6 +25,7 @@ import { CreationDialog } from "./CreationForm";
 import { useNavigate } from "react-router-dom";
 import { useCreationReceipt } from "./useCreationReceipt";
 import { RoutineCreationFields } from "./RoutineCreationFields";
+import { useCaptureFeedback } from "./useCaptureFeedback";
 import { CaptureComposer } from "./CaptureComposer";
 import { creationScope, readLibraryDraftChoices, useCreationDraft, type LibraryDraftChoice } from "./useCreationDraft";
 import { restartRejectedDraft, type CreationReceipt, type QuickAddDraft, type QuickAddRequest } from "./creationDraft";
@@ -37,7 +38,8 @@ import { MultiCombobox } from "./MultiCombobox";
 import { nextOccurrenceDates } from "../domain/recurrence";
 import type { RecurringActionTemplate } from "../domain/types";
 import { categoryPresetSuggestion } from "../domain/projectPresets";
-import { describeActionSchedule } from "../domain/actionPresentation";
+import { shiftDate } from "../domain/activity";
+import { describeActionSchedule, scheduleChoiceFor, type ScheduleChoice } from "../domain/actionPresentation";
 import { prepareKnowledgeNote } from "../domain/knowledgeNote";
 import { KnowledgeNoteFields } from "./KnowledgeNoteFields";
 import { useAuth } from "../auth/useAuth";
@@ -62,7 +64,7 @@ const copy = {
   knowledge: { label: t("Co chcesz zachować?"), placeholder: t("Wklej link albo zapisz treść\nUporządkujesz później"), submit: t("Zapisz do Skrzynki"), detail: t("Zgodność ze starszą komendą — surowa treść trafi do Skrzynki") }
 } satisfies Record<QuickAddMode, { label: string; placeholder: string; submit: string; detail: string }>;
 
-const shiftDate = (value: string, amount: number) => { const result = new Date(`${value}T12:00:00Z`); result.setUTCDate(result.getUTCDate() + amount); return result.toISOString().slice(0, 10); };
+
 
 type QuickAddProps = { open: boolean; request?: QuickAddRequest; onClose: () => void };
 type LibrarySession = { id: string; current?: LibraryDraftChoice; choices: LibraryDraftChoice[]; resume: (choice: LibraryDraftChoice) => void };
@@ -89,6 +91,7 @@ function LibraryQuickAdd({ request, ...props }: QuickAddProps & { request: Quick
 function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps & { librarySession?: LibrarySession }) {
   const { state, createAction, createGoal, createArea, createRecurringAction, createKnowledge, capture, materializeRecurring, linkKnowledge } = useStore();
   const { notifySuccess } = useActionFeedback();
+  const notifyCapture = useCaptureFeedback();
   const currentDate = new Intl.DateTimeFormat("en-CA", { timeZone: state.workspaceTimezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const [activeMode, setActiveMode] = useState(request?.mode);
   const draftRequest = { ...request, mode: activeMode };
@@ -108,7 +111,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
   const captureCloseGuard = useRef<(() => boolean) | null>(null);
   const [typePickerOpen, setTypePickerOpen] = useState(!request?.mode);
   const [typeChosen, setTypeChosen] = useState(Boolean(request?.mode));
-  const [scheduleChoiceOverride, setScheduleChoiceOverride] = useState<"today" | "tomorrow" | "unscheduled" | "custom">();
+  const [scheduleChoiceOverride, setScheduleChoiceOverride] = useState<ScheduleChoice>();
   const modeCopy = copy[draft.value.mode] ?? copy.inbox;
   const libraryGuidance = draft.value.mode === "library" ? knowledgeKindGuidance[draft.value.libraryKind] : undefined;
   const resourceEntry = draft.value.mode === "library" && draft.value.libraryKind === "resource";
@@ -120,7 +123,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
   const compactLibrary = Boolean(librarySession);
   const scheduledFor = draft.value.scheduledFor ?? "";
   const tomorrowDate = shiftDate(currentDate, 1);
-  const scheduleChoice = scheduleChoiceOverride ?? (scheduledFor === currentDate ? "today" : scheduledFor === tomorrowDate ? "tomorrow" : scheduledFor ? "custom" : "unscheduled");
+  const scheduleChoice = scheduleChoiceOverride ?? scheduleChoiceFor(scheduledFor, currentDate, tomorrowDate);
   const activeGoals = useMemo(() => state.goals.filter((goal) => goal.visibility === "active" && (draft.value.mode === "library" || goal.status === "active")), [draft.value.mode, state.goals]);
   const activeAreas = useMemo(() => state.areas.filter((area) => area.visibility === "active"), [state.areas]);
   const selectedGoalId = draft.value.context.startsWith("goal:") ? draft.value.context.slice(5) : undefined;
@@ -258,7 +261,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
       if (!Number.isInteger(interval) || interval < 1 || interval > 99) { showFieldError(t("Interwał Rutyny musi być liczbą całkowitą od 1 do 99."), "quick-add-routine-interval"); return; }
       if (!draft.value.routineStartsOn) { showFieldError(t("Podaj datę początku Rutyny."), "quick-add-routine-start"); return; }
       if (draft.value.routineEndsOn && draft.value.routineEndsOn < draft.value.routineStartsOn) { showFieldError(t("Data końca nie może poprzedzać początku."), "quick-add-routine-end"); return; }
-      if (draft.value.routineUnit === "week" && !draft.value.routineWeekdays.length) { showFieldError(t("Wybierz co najmniej jeden dzień tygodnia."), "quick-add-weekday-1"); return; }
+      if (draft.value.routineUnit === "week" && !draft.value.routineWeekdays.length) { showFieldError(t("Wybierz co najmniej jeden dzień tygodnia."), "quick-add-routine-weekday-1"); return; }
     }
     if (mode === "library") {
       if (draft.value.libraryKind === "decision" && !detail) { showFieldError(t("Uzasadnienie decyzji jest wymagane."), "quick-add-detail"); return; }
@@ -348,11 +351,11 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
   const bookFields = resourceEntry ? <BookCreationFields value={draft.value} onChange={(changes) => draft.setValue((current) => ({ ...current, ...changes }))} /> : null;
   const typeChoices = typePickerOpen ? <div className="quick-add-type-picker" id="quick-add-type-choices"><div className="quick-add-modes" role="group" aria-label={t("Co chcesz dodać?")}>{modes.map(({ id, label, icon: Icon }) => <button type="button" disabled={saving || Boolean(receipt) || draft.value.attempted} aria-label={id === "inbox" ? t("Do Skrzynki") : label} aria-pressed={draft.value.mode === id} key={id} onClick={() => { if (draft.value.mode === "inbox" && captureCloseGuard.current && !captureCloseGuard.current()) return; setMode(id); }}><span><Icon /></span><small>{label}</small></button>)}</div></div> : null;
   if (!typeChosen && !draft.restored && !draft.dirty) return <CreationDialog open={open} title={t("Dodaj")} initialFocus="none" onClose={close}><div className="quick-add"><div className="quick-add-body" data-modal-scroll-body><p className="quick-add-context-summary">{t("Miejsce zapisu:")}{" "}{contextSummary}</p>{typeChoices}{error ? <p role="alert">{error}</p> : null}</div></div></CreationDialog>;
-  if (draft.value.mode === "inbox") return <CreationDialog open={open} title={t("Szybki zapis")} closeDisabled={saving} onClose={close} headingAction={request?.knowledgeEntry ? undefined : typeControl}>
-    <CaptureComposer id="quick-add-capture" draftKey="knowledge-capture" initialContent={draft.value.content} onContentChange={(content) => { if (content !== draft.value.content) draft.setValue((current) => ({ ...current, content })); }} onCleanup={draft.clear} onConfirmedChange={setCaptureConfirmed} header={typeChoices} closeGuard={captureCloseGuard} onSavingChange={(value) => { savingRef.current = value; setSaving(value); }} onSubmit={capture} onClose={close} onSuccess={(item) => { if (item) notifySuccess(t("Zapisano w Skrzynce."), { label: t("Otwórz"), onClick: () => navigate(`/inbox?status=${item.status}&item=${item.id}`) }); onClose(); }} />
+  if (draft.value.mode === "inbox") return <CreationDialog open={open} title={t("Szybki zapis")} initialFocusSelector="textarea" closeDisabled={saving} onClose={close} headingAction={request?.knowledgeEntry ? undefined : typeControl}>
+    <CaptureComposer id="quick-add-capture" draftKey="knowledge-capture" initialContent={draft.value.content} onContentChange={(content) => { if (content !== draft.value.content) draft.setValue((current) => ({ ...current, content })); }} onCleanup={draft.clear} onConfirmedChange={setCaptureConfirmed} header={typeChoices} closeGuard={captureCloseGuard} onSavingChange={(value) => { savingRef.current = value; setSaving(value); }} onSubmit={capture} onSuccess={(item) => { if (item) notifyCapture(item); onClose(); }} />
   </CreationDialog>;
 
-  return <CreationDialog open={open} title={compactLibrary ? libraryTitles[draft.value.libraryKind] : titleForMode} className={draft.value.mode === "action" ? "quick-add-action-modal" : libraryGuidance ? "quick-add-library-modal" : undefined} backdropClassName="quick-add-backdrop" exitDurationMs={180} initialFocus={typeChosen || request?.mode ? "first" : "none"} initialFocusSelector={compactLibrary ? "#quick-add-content, #quick-add-title" : undefined} onClose={close} closeDisabled={saving} headingAction={kindControl} onEscape={() => { if (!typePickerOpen) return false; setTypePickerOpen(false); typeSummaryRef.current?.focus({ preventScroll: true }); return true; }}>
+  return <CreationDialog open={open} title={compactLibrary ? libraryTitles[draft.value.libraryKind] : titleForMode} className={draft.value.mode === "action" ? "quick-add-action-modal" : libraryGuidance ? "quick-add-library-modal" : undefined} backdropClassName="quick-add-backdrop" exitDurationMs={180} initialFocus={typeChosen || request?.mode ? "first" : "none"} initialFocusSelector="#quick-add-content, #quick-add-title" onClose={close} closeDisabled={saving} headingAction={kindControl} onEscape={() => { if (!typePickerOpen) return false; setTypePickerOpen(false); typeSummaryRef.current?.focus({ preventScroll: true }); return true; }}>
     <form className="quick-add" noValidate onSubmit={(event) => void submit(event)}>
       <div className="quick-add-body" data-modal-scroll-body>
         {draft.value.actionId ? <p>{t("Działanie:")}{" "}{state.actions.find((item) => item.id === draft.value.actionId)?.title ?? t("Niedostępne Działanie")}</p> : null}
@@ -390,10 +393,9 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
             : (draft.value.mode !== "action" || draft.value.context || normalizedContext.unavailable) ? <p className={`quick-add-context-summary${normalizedContext.unavailable ? " is-invalid" : ""}`}><strong>{t("Miejsce zapisu:")}</strong> {normalizedContext.unavailable ? t("{0} — wybierz inne lub odłącz", normalizedContext.unavailable.label) : contextSummary}</p> : null}
           {normalizedContext.unavailable ? <Button type="button" variant="ghost" disabled={saving || Boolean(receipt) || draft.value.attempted} onClick={() => { setError(""); draft.setValue((current) => ({ ...current, context: "", goalIds: [], contexts: { ...current.contexts, [current.mode]: "" } })); }}>{t("Odłącz niedostępne powiązanie")}</Button> : null}
           {scheduleSummary && (draft.value.mode !== "action" || draft.value.pinnedToToday || scheduleChoice === "custom") ? <p className="quick-add-context-summary"><strong>{t("Termin:")}</strong> {scheduleSummary}</p> : null}
-          {draft.value.mode === "routine" ? <p className="quick-add-occurrence-preview" aria-live="polite"><CalendarClock />{t("Najbliższe:")}{" "}{routinePreview.length ? routinePreview.join(" · ") : t("brak przy wybranym harmonogramie")}</p> : null}
           {draft.value.mode === "action" ? <ActionCreationFields {...{ draft, saving, currentDate, tomorrowDate, scheduledFor, scheduleChoice, setScheduleChoiceOverride, contextExpanded, setContextExpanded, activeAreas, activeGoals }} /> : null}
           {draft.value.mode === "goal" ? <div className="quick-add-project-field"><label className="field-label" htmlFor="quick-add-context-secondary">{t("Projekt")}{" "}<span className="optional-label">{t("opcjonalnie")}</span></label><select id="quick-add-context-secondary" disabled={saving || Boolean(receipt) || draft.value.attempted} value={effectiveAreaId ? `area:${effectiveAreaId}` : ""} onChange={(event) => draft.setValue((current) => ({ ...current, context: event.target.value }))}><option value="">{t("Bez Projektu")}</option>{activeAreas.map((area) => <option key={area.id} value={`area:${area.id}`}>{area.name}</option>)}</select></div> : null}
-          {draft.value.mode === "routine" ? <RoutineCreationFields value={draft.value} onChange={draft.setValue} contextOptions={contextOptions} /> : null}
+          {draft.value.mode === "routine" ? <RoutineCreationFields today={currentDate} preview={routinePreview} timezone={state.workspaceTimezone} value={draft.value} onChange={draft.setValue} contextOptions={contextOptions} /> : null}
           {libraryGuidance && !shortNote ? <details className="quick-add-library-details" open={compactLibrary ? libraryDetailsOpen : undefined} onToggle={compactLibrary ? (event) => setLibraryDetailsOpen(event.currentTarget.open) : undefined}>
             <summary><span>{t("Szczegóły")}{compactLibrary && libraryContext ? <small className="knowledge-note-context">{libraryContext}</small> : null}</span></summary>
             <div className="quick-add-library-fields">

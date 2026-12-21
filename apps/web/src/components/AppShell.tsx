@@ -1,4 +1,4 @@
-import { useMobileLayout } from "../hooks/useDesktopLayout";
+import { useDesktopLayout, useMobileLayout } from "../hooks/useDesktopLayout";
 import { locale, t } from "../i18n/language";
 import { CreationDialog } from "./CreationForm";
 import { AddMenu, type AddMenuItem } from "./AddMenu";
@@ -50,6 +50,7 @@ const moreWorkspaceLinks = [
 ];
 
 export type AppShellAddAction = {
+  inline?: boolean;
   label: string;
   shortLabel?: string;
   ariaLabel: string;
@@ -87,6 +88,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
   const [quickAddRequest, setQuickAddRequest] = useState<AppShellQuickAddRequest | undefined>();
   const quickAddReturnFocus = useRef<HTMLElement | null>(null);
   const mobileLayout = useMobileLayout();
+  const desktop = useDesktopLayout();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [profileCenterOpen, setProfileCenterOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -257,8 +259,8 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
     <PageActionsContext.Provider value={
       addAction ? <>
         {(!addAction.menu || addAction.quickAdd) && <Button className={`page-add-button${addIsOpen ? " is-active" : ""}`}
-          disabled={loadingView} aria-label={addAction.quickAdd && addAction.menu ? t("Dodaj Działanie do Projektu") : addAction.ariaLabel}
-          title={addAction.label} aria-expanded={addIsOpen} aria-haspopup="dialog" onClick={triggerAdd}>
+          disabled={loadingView} aria-label={addAction.ariaLabel}
+          title={addAction.label} aria-expanded={addAction.inline ? undefined : addIsOpen} aria-haspopup={addAction.inline ? undefined : "dialog"} onClick={triggerAdd}>
           <Plus /><span>{addAction.label}</span>
         </Button>}
         {addAction.menu && <AddMenu iconOnly={Boolean(addAction.quickAdd)} label={addAction.label} ariaLabel={addAction.ariaLabel}
@@ -275,7 +277,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
         <nav className="side-nav" aria-label={t("Główna nawigacja")}>
           {navigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to === "/knowledge" && knowledgeInboxActive ? knowledgeSectionHref("library", knowledgeSearch) : to} end={to === "/"} aria-label={label} title={label} className={({ isActive }) => isActive && !(to === "/knowledge" && knowledgeInboxActive) ? "active" : ""} aria-current={to === "/knowledge" && knowledgeInboxActive ? false : undefined}>
-              <Icon aria-hidden="true" /><span>{label}</span>
+              <Icon aria-hidden="true" /><span>{to === "/review" && !desktop ? t("Tydzień") : label}</span>
             </NavLink>
           ))}
           <Link to={knowledgeSectionHref("inbox", knowledgeSearch)} className={knowledgeInboxActive ? "active" : ""} aria-current={knowledgeInboxActive ? "page" : undefined} title={t("Skrzynka")}><Inbox aria-hidden="true" /><span>{t("Skrzynka")}</span>{newInboxCount > 0 && <span className="nav-badge">{newInboxCount}<span className="sr-only"> {t("nowych wpisów")}</span></span>}</Link>
@@ -330,7 +332,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
       </nav>
       <CreationDialog open={captureOpen} closeDisabled={captureSaving} title={t("Szybki zapis")} className="quick-capture-modal" onClose={() => { if (!captureCloseGuard.current || captureCloseGuard.current()) setCaptureOpen(false); }}><QuickCapture onSavingChange={setCaptureSaving} closeGuard={captureCloseGuard} onClose={() => setCaptureOpen(false)} /></CreationDialog>
       {quickAddSession ? <Suspense fallback={<CreationDialog open={quickAddOpen} title={t("Dodaj")} initialFocus="none" onClose={closeQuickAdd}><p role="status">{t("Otwieranie formularza…")}</p></CreationDialog>}><QuickAdd key={quickAddSession} open={quickAddOpen} request={quickAddRequest} onClose={closeQuickAdd} /></Suspense> : null}
-      <Modal open={mobileSearchOpen} title={t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><PageSearchContext.Provider value={undefined}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></PageSearchContext.Provider></Modal>
+      <Modal open={mobileSearchOpen} title={t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocusSelector="#mobile-global-search" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><PageSearchContext.Provider value={undefined}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></PageSearchContext.Provider></Modal>
       <Sheet open={profileCenterOpen} title={t("Więcej")} onOpenChange={setProfileCenterOpen} className="mobile-more-sheet">
         <div className="mobile-more-content">
           <div className="mobile-more-tools" role="group" aria-label={t("Szybkie narzędzia")}>
