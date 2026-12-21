@@ -314,7 +314,7 @@ export function ReviewPage() {
 
   return (
     <AppShell navigationReady={!restoreKnowledge} addAction={{ label: t("Dodaj"), ariaLabel: t("Dodaj") }}>
-      <PageHeading title={t("Podsumowanie tygodnia")} />
+      <PageHeading mobileTitle={t("Podsumowanie")} title={t("Podsumowanie tygodnia")} />
       <div className="weekly-review-workspace">
         {!desktop ? <div className="weekly-review-tablist" role="tablist" aria-label={t("Widoki podsumowania tygodnia")}>
           {reviewTabs.map((tab, index) => {
@@ -344,7 +344,7 @@ export function ReviewPage() {
                 {latestThisWeek ? <Badge tone="success"><Check aria-hidden="true" />{t("Zapisano · rew.")}{" "}{latestThisWeek.revision ?? 1}</Badge> : <Badge tone="neutral">{t("Do zapisania")}</Badge>}
               </span>
               <Button className="weekly-overview-jump" variant="ghost" onClick={() => closeHeadingRef.current?.focus()}>
-                {t("Przejdź do zapisu")}<ArrowDown aria-hidden="true" />
+                {t("Przejdź do zamknięcia tygodnia")}<ArrowDown aria-hidden="true" />
               </Button>
             </header>
             <div className="weekly-overview-layout">
@@ -572,7 +572,7 @@ export function ReviewPage() {
               <WeeklyPlanPanel key={`${state.workspaceTimezone}/${nextWeek.startDate}`} state={state} week={nextWeek} today={today} value={planDraft.value} onChange={planDraft.setValue} updateAction={updateAction} setActionStatus={setActionStatus} createAction={createAction} />
             </div>
             {!desktop && <Link className="weekly-plan-text-link" to={tabHref("summary")}>
-              {t("Przejdź do zamknięcia tygodnia")}<ChevronRight aria-hidden="true" />
+              {t("Wróć do podsumowania")}<ChevronRight aria-hidden="true" />
             </Link>}
           </div>
 
@@ -622,7 +622,7 @@ export function ReviewPage() {
                   {reviewsPage.hasNextPage ? <div className="weekly-review-trend-more"><p>{t("Wczytano pierwszą stronę zapisów. Użyj przycisku poniżej, aby uzupełnić starsze tygodnie.")}</p></div> : null}
                   <p className="muted-copy">{t("Brak zapisu i inna strefa są oznaczone oddzielnie. Liczniki opisują aktywność, nie wartość ani skuteczność pracy.")}</p>
                 </section>
-              </> : <div className="review-history-empty"><p className="muted-copy">{t("Pierwsze zapisane podsumowanie pojawi się tutaj.")}</p>{!desktop && <Link className="button button-secondary" to={tabHref("summary")}>{t("Wróć do Tygodnia")}</Link>}</div>}
+              </> : <div className="review-history-empty"><p className="muted-copy">{t("Pierwsze zapisane podsumowanie pojawi się tutaj.")}</p>{!desktop && <Link className="button button-secondary" to={tabHref("summary")}>{t("Wróć do tygodnia")}</Link>}</div>}
               {reviewsPage.isError ? <div className="inline-mutation-error" role="alert">{t("Nie udało się pobrać")}{" "}{reviewHistory.length ? t("dalszej historii") : t("historii tygodni")}. <Button variant="ghost" onClick={() => void (reviewsPage.isFetchNextPageError ? fetchNextPage() : reviewsPage.refetch())}>{t("Spróbuj ponownie")}</Button></div> : null}
               {reviewsPage.hasNextPage && !missingRevision ? <Button loading={reviewsPage.isFetchingNextPage} onClick={() => void reviewsPage.fetchNextPage()}>{reviewHistory.length ? t("Załaduj starsze zapisy") : t("Wczytaj wcześniejsze tygodnie")}</Button> : null}
             </Panel>

@@ -1,3 +1,4 @@
+import { usePreviewHistory } from "../hooks/usePreviewHistory";
 import { thematicMatches } from "../domain/topicSearch";
 import { knowledgeMatch } from "../components/KnowledgeMatch";
 import { language, locale, t } from "../i18n/language";
@@ -178,14 +179,6 @@ function LibraryPage() {
   };
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const [openActions, setOpenActions] = useState<{ item: KnowledgeItem; trigger: HTMLButtonElement }>();
-  const previewTriggerRef = useRef<HTMLElement | null>(null);
-  const previewCloseFocusRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const target = previewCloseFocusRef.current;
-    if (previewId || !target) return;
-    previewCloseFocusRef.current = null;
-    (target.isConnected ? target : filterButtonRef.current)?.focus({ preventScroll: true });
-  }, [previewId]);
   const [previewCheck, setPreviewCheck] = useState<{ search: string; item: KnowledgeItem }>();
   const [createdItems, setCreatedItems] = useState<{ workspaceId: string | undefined; ids: string[]; listAddress?: string }>({ workspaceId: state.workspaceId, ids: [] });
 
@@ -322,21 +315,10 @@ function LibraryPage() {
   const lastCreatedId = createdItems.workspaceId === state.workspaceId && createdItems.listAddress === address ? createdItems.ids.at(-1) : undefined;
   const lastCreated = lastCreatedId ? state.knowledge.find((item) => item.id === lastCreatedId) : undefined;
   const createdOutsideView = lastCreated && !serverItemIds.has(lastCreated.id) && !matches(lastCreated);
-  const openPreview = (item: KnowledgeItem, trigger: HTMLElement) => {
-    previewTriggerRef.current = trigger;
-    const next = new URLSearchParams(params);
-    next.set("preview", item.id);
-    setParams(next, { replace: true });
-  };
-  const closePreview = () => {
-    const next = new URLSearchParams(params);
-    next.delete("preview");
-    const fallback = Array.from(document.querySelectorAll<HTMLElement>(".knowledge-title-link")).find((link) => link.closest("[data-navigation-card-id]")?.getAttribute("data-navigation-card-id") === (previewItem ? navigationCardId("knowledge", previewItem.id) : undefined));
-    previewCloseFocusRef.current = previewTriggerRef.current?.isConnected ? previewTriggerRef.current : fallback ?? filterButtonRef.current;
-    previewTriggerRef.current = null;
-    setParams(next, { replace: true });
-    setPreviewCheck(undefined);
-  };
+  const { openPreview, closePreview } = usePreviewHistory(id =>
+    Array.from(document.querySelectorAll<HTMLElement>(".knowledge-title-link")).find(link =>
+      link.closest("[data-navigation-card-id]")?.getAttribute("data-navigation-card-id") === navigationCardId("knowledge", id))
+      ?? filterButtonRef.current);
   const changeVisibility = async (item: KnowledgeItem, visibility: View) => {
     const previous = knowledgeVisibility(item);
     await setVisibility("knowledge", item.id, visibility);

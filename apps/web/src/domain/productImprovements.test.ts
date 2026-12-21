@@ -5,7 +5,7 @@ import { deriveHomeSummary } from "./homeSummary";
 import { executeDomainCommand } from "./commands";
 import { knowledgeUrlKey } from "./http-url";
 import { savedActionFilters,savedActionParams,type SavedActionView } from "./savedActionViews";
-import { applyReadingChanges,readingPositionLabel } from "./readingProgress";
+import { applyReadingChanges, normalizeReadingFields, readingPositionLabel } from "./readingProgress";
 import { createKnowledgeFilter } from "./knowledgeFilters";
 import type { GoalAction,KnowledgeItem } from "./types";
 const action = (id:string,changes:Partial<GoalAction>={}): GoalAction => ({id,version:1,title:id,detail:"",status:"ready",position:0,isNext:false,pinnedToToday:false,checklist:[],...changes});
@@ -60,6 +60,15 @@ describe("product improvements",()=>{
     expect(()=>executeDomainCommand(state,{type:"delete_action_view",id:"0",expectedVersion:1})).toThrow(/innym urządzeniu/);
     state=executeDomainCommand(state,{type:"delete_action_view",id:"0",expectedVersion:2});
     state=executeDomainCommand(state,{type:"save_action_view",view:view("0"),expectedVersion:0});expect(state.savedActionViews).toHaveLength(5);
+  });
+  it("accepts nullable reading fields without treating page zero as missing", () => {
+    const book = normalizeReadingFields({
+      id: "book", type: "resource", title: "Book", detail: "", resourceFormat: "book",
+      currentPage: 0, totalPages: null, readingLocation: null, revisitOn: null
+    });
+    expect(readingPositionLabel(book)).toBe("str. 0");
+    expect(book).toMatchObject({ totalPages: undefined, readingLocation: undefined, revisitOn: undefined });
+    expect(() => applyReadingChanges(book, { totalPages: 0 })).toThrow();
   });
   it("distinguishes unknown and page zero without completing a book or a Goal",()=>{
     const book:KnowledgeItem={id:"book",type:"resource",title:"Book",detail:"",resourceFormat:"book",readingStatus:"reading"};

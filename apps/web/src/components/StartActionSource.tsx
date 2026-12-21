@@ -39,8 +39,8 @@ export function StartActionSource({ action, navigation, recentPath }: {
   const { item, direct } = source.data;
   const to = routeForEntity({ type: "knowledge", id: item.id });
   if (to === recentPath || item.archivedAt || item.trashedAt) return null;
-  return <NavigationLink {...navigation} className="start-source" to={to} sourceCardId={navigationCardId("action", action.id)}>
-    <small>{t("Do tego Działania")} · {direct ? t("Powiązane bezpośrednio") : t("Jedyny Materiał w Projekcie")}</small>
+  return <NavigationLink {...navigation} className="start-source" data-suggestion={!direct || undefined} to={to} sourceCardId={navigationCardId("action", action.id)}>
+    <small>{direct ? t("Do tego Działania") : t("Z tego projektu")}</small>
     <strong>{item.title}</strong>
   </NavigationLink>;
 }

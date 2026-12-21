@@ -8,9 +8,10 @@ import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, ChevronDown, ListRestart, Pin, Ellipsis, ShieldAlert, Sparkles, SquarePen } from "lucide-react";
+import { CircleCheck, CalendarClock, ChevronDown, ListRestart, Pin, ShieldAlert, Sparkles, SquarePen } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
+import { requestAppQuickAdd } from "../components/appQuickAddRequest";
 import { AppShell, PageHeading } from "../components/AppShell";
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionListRow } from "../components/ActionListRow";
@@ -33,14 +34,15 @@ import { isOpenAction } from "../domain/weeklyReview";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import "./start-workspace.css";
 
-function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, focused, recentPath }: {
+function StartActionRow({ suggested, action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, focused, recentPath }: {
   recentPath?: string;
   focused: boolean;
+  suggested: boolean;
   action: GoalAction;
   context: ActionContext;
   knowledgeCount: number;
   openStatus: () => void;
-  onToggleComplete: () => void;
+  onToggleComplete: (keyboardTrigger?: HTMLButtonElement) => void;
   busy: boolean;
   error?: string;
   retry?: () => Promise<boolean>;
@@ -52,24 +54,27 @@ function StartActionRow({ action, context, knowledgeCount, openStatus, onToggleC
   showSchedule: boolean;
 }) {
   const navigation = { breadcrumbs, returnTo, returnLabel: t("Start") };
-  return <ActionListRow action={action} navigation={navigation} showPriority
+  const highlighted = focused && !suggested;
+  return <ActionListRow action={action} navigation={navigation} showPriority showPin={!highlighted}
     timeZone={timeZone} today={today} routineTitle={routineTitle} showUnscheduled={false} showSchedule={showSchedule}
     busy={busy} onOpenStatus={openStatus} onToggleComplete={onToggleComplete}
     context={context.kind === "standalone" ? undefined : { label: context.name ?? context.label, to: context.to === "/" ? undefined : context.to }}
     description={knowledgeCount ? t("Wiedza: {0}", knowledgeCount) : undefined}
-    eyebrow={focused && <strong className="start-focus-label">{t("Najważniejsze teraz")}</strong>}
-    indicator={action.isNext ? <span className="action-next-badge">{t("Następne")}</span> : null}>
+    eyebrow={highlighted && <strong className="start-focus-label">
+      {t("Najważniejsze teraz")}
+      {action.pinnedToToday && <Pin aria-label={t("Przypięte do Startu")} role="img" />}
+    </strong>}>
     {focused && <StartActionSource action={action} navigation={navigation} recentPath={recentPath} />}
     {error ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void retry?.()}>{t("Spróbuj ponownie")}</button></p> : null}
   </ActionListRow>;
 }
 
 export function StartPage() {
-  const { recent, pending: recentPending } = useRecentWork();
+  const recent = useRecentWork();
   const desktop = useDesktopLayout();
   const { state, mode, updateAction, setActionStatus, undoActionCompletion, materializeRecurring } = useStore();
   const { notifyActionStatus, notifyUndo } = useActionFeedback();
-  const mutation = useKeyedMutation();
+  const mutation = useKeyedMutation({ inlineErrors: true });
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const materializeOnMount = useRef(materializeRecurring);
@@ -97,7 +102,8 @@ export function StartPage() {
     await setActionStatus(action.id, status, blocker, action.version, reviewOn);
     notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null), action: status === "completed" && !state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result") ? { label: t("Dodaj rezultat"), onClick: () => setResultActionId(action.id) } : undefined });
   });
-  const completeAction = (action: GoalAction) => mutation.run(`start-status:${action.id}`, () => completeActionWithUndo({
+  const completeAction = (action: GoalAction, keyboardTrigger?: HTMLButtonElement) => mutation.run(`start-status:${action.id}`, () => completeActionWithUndo({
+    keyboardTrigger,
     action,
     setActionStatus,
     undoActionCompletion,
@@ -110,11 +116,11 @@ export function StartPage() {
   const choice = summary.recommendation.action;
   const renderAction = (action: GoalAction, showSchedule = true) => {
     const statusKey = `start-status:${action.id}`;
-    return <StartActionRow key={action.id} action={action} recentPath={recent?.path} focused={choice?.id === action.id} context={resolveActionContext(action, state)}
+    return <StartActionRow key={action.id} action={action} recentPath={recent?.path} focused={choice?.id === action.id} suggested={summary.recommendation.kind === "next_action"} context={resolveActionContext(action, state)}
       knowledgeCount={state.knowledgeLinks.filter((link) => link.actionId === action.id).length}
       openStatus={() => setStatusTarget({ action, menu: true })}
-      onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action))}
-      busy={mutation.isBusy(statusKey)} error={mutation.error(statusKey)} retry={mutation.retry(statusKey)}
+      onToggleComplete={keyboardTrigger => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action, keyboardTrigger))}
+      busy={mutation.isBusy(statusKey)} error={statusTarget?.action.id === action.id ? undefined : mutation.error(statusKey)} retry={mutation.retry(statusKey)}
       breadcrumbs={startBreadcrumbs} returnTo={startAddress} timeZone={state.workspaceTimezone} today={currentDate}
       routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} showSchedule={showSchedule} />;
   };
@@ -138,16 +144,17 @@ export function StartPage() {
     }
   };
 
+  const suggestion = summary.recommendation.kind === "next_action" ? choice : undefined;
   const showGuidance = showAll("attention") || showAll("upcoming");
 
   return <AppShell addAction={{ label: t("Dodaj Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj nowe Działanie na Starcie"), quickAdd: { mode: "action", scheduledFor: currentDate, draftKey: "start" } }}>
-    <PageHeading className="start-page-heading" title={t("Start")} eyebrow={new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: state.workspaceTimezone }).format(now)} />
+    <PageHeading className="start-page-heading" mobileTitle={t("Start")} title={t("Start")} eyebrow={new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: state.workspaceTimezone }).format(now)} />
 
     <div className="start-workspace">
-      <Link className="start-capture-link" to="/capture">
+      <button type="button" className="start-capture-link" onClick={() => requestAppQuickAdd({ mode: "inbox" })}>
         <SquarePen aria-hidden="true" />
         <strong>{summary.isPristineWorkspace ? t("Zapisz do Skrzynki") : t("Zapisz myśl lub link")}</strong>
-      </Link>
+      </button>
 
       <section className="start-layout" aria-labelledby="start-today-title">
         <header className="start-section-heading">
@@ -162,7 +169,8 @@ export function StartPage() {
             </Button>}
           </div>
         </header>
-        {choice && summary.recommendation.kind === "next_action" && <ul className="workspace-list" role="list">{renderAction(choice)}</ul>}
+        {summary.planCompleted && <p className="start-plan-complete" role="status"><CircleCheck aria-hidden="true" />{t("Plan na dziś wykonany")}</p>}
+        {!summary.planCompleted && !summary.todayActions.length && !summary.isPristineWorkspace && <p className="start-plan-hint">{t("Brak zaplanowanych działań na dziś")}</p>}
         {(summary.isPristineWorkspace || todayItems.length > 0) && <div className="start-plan">
           {summary.isPristineWorkspace && <p className="start-plan-hint">{t("Zacznij od jednego kroku")}</p>}
           {todayItems.length > 0 && <>
@@ -173,24 +181,26 @@ export function StartPage() {
         </div>}
         {summary.routines.length > 0 && <details className="start-routines">
           <summary><ListRestart aria-hidden="true" />{t("Rutyny")} · {summary.routines.length}<ChevronDown aria-hidden="true" /></summary>
-          {!todayItems.length && <ActionStatusHoldHint />}
+          {!todayItems.length && !suggestion && <ActionStatusHoldHint />}
           <ul className="workspace-list" role="list">{summary.routines.map(action => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul>
         </details>}
       </section>
 
       <div className="start-context">
-        {recentPending && <div className="start-recent-loading" aria-hidden="true" />}
+        {suggestion && <section className="start-suggestion" aria-labelledby="start-suggestion-title">
+          <h2 id="start-suggestion-title">{t("Propozycja poza planem")}</h2>
+          {!todayItems.length && <ActionStatusHoldHint />}
+          <ul className="workspace-list" role="list">{renderAction(suggestion)}</ul>
+          <Button variant="ghost" onClick={() => setPickId(suggestion.id)}><Pin aria-hidden="true" />{t("Przypnij na dziś")}</Button>
+        </section>}
         <ReturnToWork recent={recent} compact={!!choice && recent?.path === summary.recommendation.to} />
         {summary.recommendation.kind === "blocked" ? <Link className="start-context-link" to={summary.recommendation.to}><ShieldAlert aria-hidden="true" /><span>{summary.recommendation.title}</span></Link> : null}
         <details className="start-ai-help" open={showGuidance || undefined}>
-          <summary><Ellipsis aria-hidden="true" /><span>{t("Więcej")}</span><ChevronDown aria-hidden="true" /></summary>
+          <summary><Sparkles aria-hidden="true" /><span>{t("Plan i podpowiedzi")}</span><ChevronDown aria-hidden="true" /></summary>
           {recent && <RecentWorkReminder key={recent.path} path={recent.path} />}
           <CurrentWeekPlanNotice read={planRead} />
           <KnowledgeRevisitSignal now={now} />
-          <details className="start-ai-help" open={showGuidance || undefined}>
-            <summary><Sparkles aria-hidden="true" /><span>{t("Pomóż wybrać następny krok")}</span><ChevronDown aria-hidden="true" /></summary>
-            <AIStartGuidance homeSummary={summary} renderUpcomingAction={(action) => renderAction(action)} />
-          </details>
+          <AIStartGuidance homeSummary={summary} renderUpcomingAction={(action) => renderAction(action)} />
         </details>
       </div>
     </div>

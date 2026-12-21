@@ -84,3 +84,22 @@
     margin: 0;
   }
 }
+
+@media (max-width: 1199px) {
+  .action-list-row { --workspace-row-leading-width: 48px; }
+  .action-list-row-status > .action-status-icon,
+  .action-list-row-tools { margin-block-start: 0; }
+  .action-list-row-title, .action-list-row-context a {
+    display: flex;
+    align-items: center;
+    min-width: var(--action-row-touch-height);
+    min-height: var(--action-row-touch-height);
+  }
+  .action-list-row-copy:has(.action-list-row-context a) { gap: 0; }
+  .action-list-row-copy:has(.action-list-row-context a) > :is(.action-signals:not(:empty), .action-list-row-description, .start-source) { margin-top: 8px; }
+  .action-list-row :is(.action-list-row-context, .action-list-row-description),
+  .action-list-row .action-signals :is(.action-signal, .action-blocker-signal) {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}

@@ -1,3 +1,5 @@
+import type { GoalAction } from "../domain/types";
+
 export type AppQuickAddRequest = import("./QuickAdd").QuickAddRequest;
 
 export function requestAppQuickAdd(request?: AppQuickAddRequest) {
@@ -10,5 +12,12 @@ export function requestKnowledgeWork(id: string, projectId?: string, mode: "acti
   requestAppQuickAdd({
     mode, suggestedTitle, areaId: projectId || undefined, materialKnowledgeIds: [id], pinnedToToday: false,
     draftKey: `book-${id}-${mode}-${projectId || "global"}`
+  });
+}
+
+export function requestActionMaterial(action: GoalAction) {
+  requestAppQuickAdd({
+    mode: "library", libraryKind: "resource", actionId: action.id,
+    areaId: action.areaId, goalId: action.goalId, draftKey: `action-${action.id}-knowledge`
   });
 }

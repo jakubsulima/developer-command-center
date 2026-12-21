@@ -108,7 +108,7 @@ export function AIGoalReview() {
     <div className="ai-goal-review">
       <Panel className="ai-review-panel ai-review-overview" aria-labelledby="ai-review-overview-title">
         <header className="ai-review-header">
-          <h2 id="ai-review-overview-title">{t("Podsumowanie AI")}</h2>
+          <h2 id="ai-review-overview-title">{t("Wynik przeglądu")}</h2>
           <div className="ai-review-actions">
             <Button
               variant={aiGoalReview ? "secondary" : "primary"}

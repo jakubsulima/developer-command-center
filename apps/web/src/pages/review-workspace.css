@@ -256,3 +256,8 @@
 .weekly-decision-action, .weekly-decision .inline-create { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; }
 .weekly-decision-action small { display: block; color: var(--muted-foreground); }
 .weekly-decision-action a { text-decoration: underline; }
+
+@media (max-width: 479px) {
+  .weekly-overview-heading { grid-template-areas: "heading status" "dates status" "jump jump"; row-gap: 8px; }
+  .weekly-overview-heading .weekly-overview-jump { justify-self: start; padding: 0; white-space: normal; text-align: start; }
+}

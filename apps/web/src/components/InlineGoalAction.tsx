@@ -57,7 +57,7 @@ export function InlineGoalAction({ goal, inputRef, onWeeklyCreated }: { goal: Go
     <input ref={inputRef} aria-label={t("Nowe Działanie")} placeholder={t("Dodaj konkretny krok…")} disabled={saving || Boolean(completion.receipt) || draft.value.attempted} value={draft.value.title} onChange={(event) => draft.setValue((current) => ({ ...current, title: event.target.value }))} required />
     <input aria-label={t("Termin Działania")} type="date" disabled={saving || Boolean(completion.receipt) || draft.value.attempted} value={draft.value.scheduledFor} onChange={(event) => draft.setValue((current) => ({ ...current, scheduledFor: event.target.value }))} />
     <Button type="submit" loading={saving} disabled={!draft.value.title.trim() || Boolean(completion.receipt)}>{onWeeklyCreated ? t("Dodaj i ustaw jako następne") : t("Dodaj")}</Button>
-    <Button type="button" variant="ghost" disabled={saving} onClick={() => { if (draft.flush()) requestAppQuickAdd(request); }}>{t("Więcej szczegółów")}</Button>
+    <Button type="button" className="inline-create-details" variant="ghost" disabled={saving} onClick={() => { if (draft.flush()) requestAppQuickAdd(request); }}>{t("Więcej szczegółów")}</Button>
     <DraftStatus compact status={draft.status} restored={draft.restored} errorMessage={draft.errorMessage} onRetry={draft.retry} />
     <DraftRecovery alternatives={draft.alternatives} recover={draft.recover} disabled={saving || Boolean(completion.receipt) || draft.value.attempted} />
     {completion.receipt ? <Button type="button" onClick={() => { if (completion.finish(draft.clear)) setError(""); }}>{t("Usuń zapisany szkic")}</Button> : null}

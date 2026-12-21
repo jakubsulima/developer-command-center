@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReturnReminder } from "../data/returnReminders";
 import { ReturnReminderSettings } from "./ReturnReminderSettings";
 
 const mocks = vi.hoisted(() => ({
   mode: "supabase",
-  loadReturnReminder: vi.fn(async () => null)
+  loadReturnReminder: vi.fn(async (): Promise<ReturnReminder | null> => null)
 }));
 vi.mock("../app/useStore", () => ({
   useStore: () => ({ state: { workspaceId: "workspace", workspaceTimezone: "Europe/Warsaw" }, mode: mocks.mode })
@@ -63,8 +64,24 @@ describe("dostępność przypomnień w zwiniętej sekcji ustawień", () => {
     expect(screen.getByRole("group", { name: "Twój rytm" })).toBeDisabled();
   });
 
-  it("w trybie demo wskazuje konieczność zalogowania", () => {
+  it("pokazuje zapisaną godzinę bez rozwijania ustawień", async () => {
+    vi.stubEnv("VITE_WEB_PUSH_PUBLIC_KEY", "configured");
+    mockPushSupport("granted");
+    mocks.loadReturnReminder.mockResolvedValueOnce({
+      workspace_id: "workspace", device_id: "device", enabled: true, weekdays: [1],
+      local_time: "08:30:00", timezone: "Europe/Warsaw", destination: "/", subscription: {}
+    });
+    const summary = renderSettings();
+    expect(await screen.findByText("Harmonogram włączony · 08:30")).toBeVisible();
+    expect(summary?.parentElement).not.toHaveAttribute("open");
+  });
+
+  it("w trybie demo wskazuje konieczność zalogowania", async () => {
     mocks.mode = "demo";
-    expect(renderSettings()).toHaveTextContent("Przypomnienia są wyłączone w trybie demo.");
+    const user = userEvent.setup();
+    expect(renderSettings()).toHaveTextContent("Wyłączone w trybie demo");
+    await user.click(screen.getByText("Przypomnienia"));
+    expect(screen.getByText(/Zaloguj się, aby włączyć przypomnienia/)).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Twój rytm" })).toBeNull();
   });
 });

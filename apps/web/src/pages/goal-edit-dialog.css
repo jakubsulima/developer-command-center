@@ -46,3 +46,19 @@
     white-space: normal;
   }
 }
+
+.goal-edit-dialog .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.goal-edit-dialog .form-grid > div, .goal-edit-dialog .action-form-body { min-width: 0; }
+.goal-edit-dialog .field-label { display: block; margin: 16px 0 8px; }
+.goal-edit-dialog :is(select, textarea, input) { min-width: 0; max-width: 100%; }
+.goal-edit-dialog textarea { max-height: 40dvh; }
+.goal-edit-dialog .goal-edit-draft { max-height: 20dvh; overflow-y: auto; }
+@media (min-width: 600px) {
+  .goal-edit-dialog .form-grid:has(#edit-goal-date) { grid-template-columns: minmax(0, 1fr) 120px 168px; }
+}
+@media (max-width: 599px) {
+  .goal-edit-dialog #edit-goal-outcome { field-sizing: content; min-height: 96px; }
+}
+@media (max-width: 480px) {
+  .goal-edit-dialog .form-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

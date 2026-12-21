@@ -5,8 +5,19 @@ export function canRevisit(item: KnowledgeItem) {
 }
 
 export interface ReadingChanges { revisitOn?: string | null; currentPage?: number | null; totalPages?: number | null; readingLocation?: string | null }
+// The knowledge RPC includes explicit nulls for unused reading fields.
+export function normalizeReadingFields(item: Omit<KnowledgeItem, keyof ReadingChanges> & ReadingChanges): KnowledgeItem {
+  return {
+    ...item,
+    revisitOn: item.revisitOn ?? undefined,
+    currentPage: item.currentPage ?? undefined,
+    totalPages: item.totalPages ?? undefined,
+    readingLocation: item.readingLocation ?? undefined
+  };
+}
+
 export function applyReadingChanges(item: KnowledgeItem, changes: ReadingChanges): KnowledgeItem {
-  const next = { ...item };
+  const next = normalizeReadingFields(item);
   if (changes.revisitOn && !canRevisit(item)) throw new Error(t("Termin powrotu wymaga aktywnego Materiału lub Notatki."));
   for (const key of ["revisitOn", "currentPage", "totalPages", "readingLocation"] as const) {
     if (changes[key] !== undefined) Object.assign(next, { [key]: changes[key] === null ? undefined : changes[key] });

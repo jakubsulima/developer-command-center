@@ -11,6 +11,22 @@ const action = (id: string, changes: Partial<typeof emptyState.actions[number]> 
 describe("deriveHomeSummary", () => {
   const now = new Date("2026-08-21T09:00:00.000Z");
 
+  it("potwierdza tylko wykonany dzisiaj plan bez pozostałych kroków", () => {
+    const state = structuredClone(emptyState);
+    state.workspaceTimezone = "Europe/Warsaw";
+    const completed = () => deriveHomeSummary(state, now).planCompleted;
+    expect(completed()).toBe(false);
+    state.actions = [action("step", { status: "completed", completedAt: "2026-08-20T22:30:00Z" })];
+    expect(completed()).toBe(false);
+    state.actions[0]!.pinnedToToday = true;
+    expect(completed()).toBe(true);
+    expect(deriveHomeSummary(state, new Date("2026-08-22T09:00:00Z")).planCompleted).toBe(false);
+    state.actions.push(action("other", { scheduledFor: "2026-08-21" }));
+    expect(completed()).toBe(false);
+    state.actions[1]!.status = "blocked";
+    expect(completed()).toBe(false);
+  });
+
   it("oddziela decyzje od pracy i przelicza wybór po ukończeniu oraz cofnięciu", () => {
     const state = structuredClone(emptyState);
     state.actions = [

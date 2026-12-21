@@ -21,6 +21,21 @@ function renderApp(path: string) {
 }
 
 describe("codzienna pętla Działania na Starcie", () => {
+  it("oddziela propozycję od wykonanego planu i przenosi fokus na cofnięcie", async () => {
+    const user = userEvent.setup();
+    renderApp("/");
+    const complete = await screen.findByRole("button", { name: "Ukończ: Spisać stałe koszty" });
+    complete.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Plan na dziś wykonany")).toBeVisible();
+    expect(screen.queryByText("Najważniejsze teraz")).toBeNull();
+    expect(screen.getByRole("region", { name: "Propozycja poza planem" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cofnij" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("Najważniejsze teraz");
+    expect(screen.queryByText("Plan na dziś wykonany")).toBeNull();
+  });
+
   it("cofa ukończenie przypiętego wystąpienia bez modyfikacji serii", async () => {
     const state = structuredClone(demoState);
     const step = state.actions.find(item => item.id === "action-budget-today")!;
@@ -64,9 +79,13 @@ describe("codzienna pętla Działania na Starcie", () => {
   it("kończy w skupieniu, cofa i zapisuje jeden rezultat", async () => {
     const user = userEvent.setup();
     renderApp("/actions/action-budget-today?focus=1");
-    await user.click(await screen.findByRole("button", { name: "Ukończ" }));
+    expect(screen.queryByRole("button", { name: "Ukończ" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /^Zmień status:/ }));
+    await user.click(await screen.findByRole("button", { name: /^Ukończone/ }));
     await user.click(await screen.findByRole("button", { name: "Cofnij" }));
-    await user.click(await screen.findByRole("button", { name: "Ukończ" }));
+    expect(screen.queryByRole("button", { name: "Ukończ" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /^Zmień status:/ }));
+    await user.click(await screen.findByRole("button", { name: /^Ukończone/ }));
     await user.click(await screen.findByRole("button", { name: "Dodaj rezultat" }));
     const form = within(screen.getByRole("form", { name: "Utwórz rezultat" }));
     await user.dblClick(form.getByRole("button", { name: "Utwórz" }));

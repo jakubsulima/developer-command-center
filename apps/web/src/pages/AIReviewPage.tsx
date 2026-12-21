@@ -5,7 +5,7 @@ import { AppShell, PageHeading } from "../components/AppShell";
 export function AIReviewPage() {
   return (
     <AppShell>
-      <PageHeading title={t("Przegląd AI")} />
+      <PageHeading mobileTitle={t("Przegląd AI")} title={t("Przegląd AI")} />
       <AIGoalReview />
     </AppShell>
   );

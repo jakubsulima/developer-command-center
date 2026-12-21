@@ -685,6 +685,9 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       ...item,
       title: command.title?.trim() ?? item.title,
       detail: command.detail?.trim() ?? item.detail,
+      ...(command.scheduledFor !== undefined && (command.scheduledFor ?? undefined) !== item.scheduledFor ? {
+        changeHistory: [...(item.changeHistory ?? []), { kind: "schedule" as const, at: command.changedAt, date: command.scheduledFor }]
+      } : {}),
       scheduledFor: command.scheduledFor === null ? undefined : command.scheduledFor ?? item.scheduledFor,
       pinnedToToday: command.pinnedToToday ?? item.pinnedToToday,
       priority: command.priority ?? item.priority ?? "normal",
@@ -731,6 +734,9 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       ...state,
       actions: state.actions.map((item) => item.id === command.actionId ? {
         ...item,
+        ...(command.status !== item.status ? {
+          changeHistory: [...(item.changeHistory ?? []), { kind: "status" as const, at: command.changedAt, from: item.status, to: command.status }]
+        } : {}),
         status: command.status,
         blocker: command.status === "blocked" ? blocker : undefined,
         reviewOn,
@@ -785,6 +791,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       ...state,
       actions: state.actions.map((item) => item.id === command.actionId ? {
         ...item,
+        changeHistory: [...(item.changeHistory ?? []), { kind: "status" as const, at: command.changedAt, from: item.status, to: command.restoreStatus }],
         status: command.restoreStatus,
         blocker: restoredBlocker,
         reviewOn: restoredReviewOn,

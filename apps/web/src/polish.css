@@ -159,6 +159,9 @@ textarea { line-height: 1.6; }
   .desktop-capture-button kbd { display: none; }
 }
 @media (max-width: 767px) {
+  html:has(.bottom-nav) {
+    scroll-padding-bottom: calc(var(--mobile-nav-height) + max(16px, env(safe-area-inset-bottom)) + 8px);
+  }
   :root { --mobile-nav-height: 64px; --mobile-nav-space: calc(var(--mobile-nav-height) + var(--space-4)); --floating-action-filter-size: 48px; }
   .app-shell, .app-shell.with-aside { --mobile-page-inset: var(--space-4); --mobile-page-top: var(--space-5); padding-bottom: 0; }
   .app-shell .main-content {
@@ -313,25 +316,84 @@ textarea { line-height: 1.6; }
 .goal-detail-toolbar .page-actions { margin-left: auto; }
 
 /* Settings: scan three preferences, then open only the one being changed. */
-.settings-sections { max-width: 800px; display: grid; gap: var(--space-2); }
-.settings-section { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--card); }
-.settings-language { padding: 16px; }
-.settings-section > summary { display: flex; gap: 16px; align-items: center; padding: var(--space-5); list-style: none; cursor: pointer; }
+.settings-sections {
+  --settings-inset: 24px;
+  max-width: 760px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.settings-sections > .panel { padding: 0; margin: 0; overflow: clip; }
+.settings-sections > .settings-language, .settings-section > summary {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 16px var(--settings-inset);
+  min-height: 96px;
+}
+.settings-section + .settings-section::before {
+  content: "";
+  display: block;
+  margin-inline: calc(var(--settings-inset) + 56px) var(--settings-inset);
+  border-top: 1px solid var(--border);
+}
+.settings-section > summary > span { display: grid; gap: 8px; }
+.settings-icon {
+  color: var(--ring);
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  flex: none;
+}
+.settings-language .settings-icon { color: var(--secondary-foreground); }
+.settings-icon.lucide-bell { color: var(--warning); }
+.settings-icon.lucide-sparkles { color: #b6a2ff; }
+.settings-language .language-select { flex: 1; grid-template-columns: 1fr auto; align-items: center; }
+.settings-language .language-select p { grid-column: 1 / -1; margin: 0; }
+.settings-language label, .settings-section summary strong { font-size: 16px; font-weight: 550; color: var(--foreground); line-height: 1.4; }
+.language-control { display: grid; align-items: center; }
+.language-control select, .language-control > svg { grid-area: 1 / 1; }
+.language-control select {
+  appearance: none;
+  min-width: 128px;
+  min-height: 48px;
+  padding: 0 40px 0 16px;
+}
+.language-control > svg {
+  justify-self: end;
+  margin-right: 16px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.settings-section > summary { cursor: pointer; list-style: none; }
 .settings-section > summary::-webkit-details-marker { display: none; }
-.settings-section > summary > svg:first-child { color: var(--ring); width: 22px; height: 22px; flex-shrink: 0; }
-.settings-section > summary > svg:last-child { width: 18px; height: 18px; margin-left: auto; color: var(--muted-foreground); flex-shrink: 0; }
-.settings-section[open] > summary > svg:last-child { transform: rotate(180deg); }
-.settings-section summary strong, .settings-section summary small { display: block; }
-.settings-section summary strong { font-size: 16px; font-weight: 550; }
-.settings-section summary small { font-size: 13px; line-height: 1.5; color: var(--muted-foreground); margin-top: var(--space-2); }
-.settings-section-content { border-top: 1px solid var(--border); margin: 0 24px; padding-block: var(--space-5) var(--space-5); }
-.settings-section-content :is(#quick-capture, .return-reminder-settings, .ai-review-settings-panel) { padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
+.settings-section > summary:is(:hover, :focus-visible), .settings-section[open] > summary { background: var(--secondary); }
+.settings-section > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.settings-section > summary > svg:last-child { width: 18px; height: 18px; margin-left: auto; color: var(--muted-foreground); flex: none; }
+.settings-section[open] > summary > svg:last-child { transform: rotate(180deg); color: var(--ring); }
+.settings-section summary small { display: block; font-size: 14px; line-height: 1.5; color: var(--muted-foreground); }
+.settings-section-content { padding: 24px var(--settings-inset) 24px 80px; }
+.settings-section-content > p { margin: 0; color: var(--secondary-foreground); }
+.settings-section-content :is(#quick-capture, .return-reminder-settings) { padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
+.settings-section-content .ai-review-setting-field { padding: 0 0 16px; }
+.settings-section-content .ai-review-setting-field:last-child { padding: 0; }
+.settings-section-content .ai-review-settings-fields { gap: 16px; }
+.settings-section-content .ai-review-settings-actions { margin: 0; }
+.settings-section-content #quick-capture { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.settings-section-content #quick-capture > * { margin: 0; }
+.settings-section-content #quick-capture > .button { justify-self: start; }
 .settings-section-content h2 { font-size: 18px; }
-.settings-section-content :is(p, .ai-review-settings-note) { font-size: 13px; line-height: 1.65; }
+.settings-section-content :is(p, .ai-review-settings-note) { font-size: 14px; line-height: 1.5; }
 .return-reminder-settings fieldset { display: grid; gap: 16px; padding: 0; margin-top: var(--space-4); border: 0; }
 .return-reminder-settings fieldset > label { display: grid; gap: var(--space-2); font-size: 13px; }
-.reminder-days { display: flex; flex-wrap: wrap; gap: 8px; }
-.reminder-days label { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+.reminder-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.reminder-days label { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.reminder-days label:has(:checked) { background: var(--accent); border-color: var(--ring); }
+@media (max-width: 767px) {
+  .reminder-days label { flex-direction: column; padding-block: 8px; font-size: 13px; }
+}
 
 @media (max-width: 767px) {
   .app-shell, .app-shell.with-aside { grid-template-rows: 1fr; grid-template-areas: "main"; }
@@ -357,8 +419,20 @@ textarea { line-height: 1.6; }
   .knowledge-kind-filters { overflow-x: auto; padding-bottom: 0; }
   .knowledge-kind-filters button { min-height: 44px; padding-inline: var(--space-2); font-size: 13px; border-color: transparent; }
 
-  .settings-section > summary { padding: var(--space-5) var(--space-4); gap: var(--space-2); }
-  .settings-section-content { margin-inline: 16px; }
+  .settings-sections { --settings-inset: 16px; }
+  .settings-sections > .settings-language, .settings-section > summary { min-height: 88px; }
+  .language-control select { min-width: 0; }
+  .language-control > svg { margin-right: 8px; }
+  .settings-section-content { padding: 16px; }
+  .settings-section summary small { font-size: 13px; line-height: 1.4; }
+  .settings-section-content #quick-capture > .button { justify-self: stretch; }
+}
+
+@media (max-width: 359px) {
+  .settings-sections > .settings-language, .settings-section > summary { gap: 8px; }
+  .settings-section + .settings-section::before { margin-left: 64px; }
+  .settings-language label { font-size: 14px; }
+  .language-control select { padding-inline: 8px 32px; }
 }
 
 .page-heading.page-heading-with-context { align-items: center; flex-wrap: nowrap; gap: var(--space-2); min-height: 0; }
@@ -431,10 +505,9 @@ textarea { line-height: 1.6; }
   .creation-hub-modal .quick-add-action-options .quick-add-options-leading small { display: block; font-size: 12px; color: var(--muted-foreground); }
   .quick-add-action-options .quick-add-options-leading strong { font-size: 14px; font-weight: 500; }
   .creation-hub-modal .quick-add-context-summary { padding: 0; line-height: 1.5; }
-  .creation-hub-modal .quick-add-date-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); padding: 0; border-radius: var(--radius-panel); background: var(--card); }
-  .creation-hub-modal .quick-add-date-choices > label { min-height: 44px; padding: var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; font-size: 12px; color: var(--muted-foreground); }
-  .creation-hub-modal .quick-add-date-choices > label:has(input:checked) { background: #2a3b54; color: var(--foreground); }
-  .creation-hub-modal .quick-add-date-choices > label:last-child { grid-column: 1 / -1; min-height: 44px; }
+  :is(.creation-hub-modal, .action-edit-form) .quick-add-date-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; border-radius: var(--radius-panel); background: var(--card); }
+  :is(.creation-hub-modal, .action-edit-form) .quick-add-date-choices > label { min-height: 44px; padding: var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; font-size: 12px; color: var(--muted-foreground); }
+  :is(.creation-hub-modal, .action-edit-form) .quick-add-date-choices > label:has(input:checked) { background: #2a3b54; color: var(--foreground); }
   .creation-hub-modal .quick-add-footer { border: 0; padding-top: 16px; }
   .creation-hub-modal .quick-add-footer > .button-primary, .capture-composer-actions > .button-primary { min-height: 50px; border: 0; border-radius: var(--radius-control); color: var(--mobile-primary-foreground); background: var(--mobile-primary); font-size: 15px; font-weight: 600; }
   .creation-hub-modal .quick-add-footer > .button-primary:hover, .capture-composer-actions > .button-primary:hover { background: #83b0ff; }
@@ -596,4 +669,65 @@ textarea { line-height: 1.6; }
 @media (max-width: 767px) {
   .auth-story > div:nth-child(2) { display: none; }
   .auth-form-wrap { padding-block-start: 24px; }
+}
+
+.ai-consent, .ai-consent .modal-actions { min-width: 0; }
+.ai-consent .modal-actions .button { white-space: normal; height: auto; padding-block: 8px; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .ai-consent .modal-actions { display: flex; flex-direction: column-reverse; gap: 8px; }
+  .ai-consent .modal-actions .button { width: 100%; }
+}
+
+@media (min-width: 768px) {
+  .search-modal .mobile-global-search .search-results {
+    position: static;
+    margin-top: 8px;
+    width: 100%;
+    max-height: 56dvh;
+    overflow-y: auto;
+  }
+}
+:is(.action-edit-form, .quick-add) .action-custom-date-label { display: flex; align-items: center; gap: 8px; }
+
+.auth-form .auth-message + .button { margin-top: 16px; }
+.profile-menu-status strong, .profile-menu-status small, .profile-row small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profile-menu-status > span { min-width: 0; }
+.profile-menu-status { height: auto; gap: 8px; }
+
+.project-preset-field details > summary { cursor: pointer; color: var(--ring); padding-block: 8px; min-height: 44px; }
+.project-preset-field details > small { display: block; margin-bottom: 8px; }
+
+.routine-schedule { display: grid; gap: 24px; min-width: 0; margin-block: 8px; }
+.routine-schedule-cycle, .routine-schedule-start {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+}
+.creation-hub-modal .routine-schedule .field-label,
+.routine-schedule .field-label { display: grid; min-width: 0; gap: 8px; margin: 0; }
+.routine-schedule :is(input, select) { min-width: 0; margin: 0; }
+.routine-schedule .quick-add-weekdays { margin: 0; padding: 0; border: 0; min-width: 0; }
+.routine-schedule .quick-add-weekdays legend { font-size: 13px; margin-bottom: 8px; }
+.routine-schedule .quick-add-weekdays label { min-height: 44px; cursor: pointer; }
+.routine-schedule .quick-choice-row { margin: 0; gap: 8px; }
+.routine-schedule .quick-choice-row button { min-height: 44px; padding: 0 8px; }
+.routine-schedule .routine-preview {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  color: var(--secondary-foreground);
+  background: var(--secondary);
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.routine-preview svg { color: var(--ring); }
+@media (max-width: 560px) {
+  .routine-schedule-start { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .routine-schedule-cycle { gap: 8px; }
 }

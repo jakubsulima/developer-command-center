@@ -1,4 +1,4 @@
-import { knowledgeDisplayDetail } from "../domain/knowledgeNote";
+import { knowledgeListExcerpt } from "../domain/knowledgeNote";
 import { t } from "../i18n/language";
 import { GroupedProjectActions } from "../components/GroupedProjectActions";
 import { ProjectActionFilterPicker } from "../components/ProjectActionFilterPicker";
@@ -96,7 +96,7 @@ export function ProjectDetailPage() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
-  const { state, mode, linkKnowledge, updateArea, setAreaVisibility, setActionStatus, undoActionCompletion } = useStore();
+  const { state, loading, mode, linkKnowledge, updateArea, setAreaVisibility, setActionStatus, undoActionCompletion } = useStore();
   const mutation = useKeyedMutation();
   const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const project = projectProjection(state, projectId ?? "");
@@ -106,23 +106,23 @@ export function ProjectDetailPage() {
   const currentPlan = planRead.plan;
   const signal = project ? projectSignal(state, project.id, now, currentPlan?.snapshot?.plan.selectedGoals.map((goal) => goal.id)) : undefined;
   const [focusPreset, setFocusPreset] = useState(false);
-  const [dialog, setDialog] = useState<"existing-book" | "edit" | "archive" | "trash">();
+  const [dialog, setDialog] = useState<"existing-material" | "edit" | "archive" | "trash">();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const tabId = useId();
   const preset = normalizeProjectPreset(project?.preset);
-  const choosingBook = dialog === "existing-book" && preset === "reading" && project?.visibility === "active";
-  const existingBooksQuery = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, { resourceFormat: "book" }, choosingBook);
-  const availableBooks = useMemo(() => {
-    if (!choosingBook || !existingBooksQuery.data) return [];
+  const choosingMaterial = dialog === "existing-material" && project?.visibility === "active";
+  const materialsQuery = useWorkspaceInfinitePage<KnowledgeItem>("knowledge", 50, preset === "reading" ? { resourceFormat: "book" } : { knowledgeKind: "resource" }, choosingMaterial);
+  const availableMaterials = useMemo(() => {
+    if (!choosingMaterial || !materialsQuery.data) return [];
     const linked = new Set(projectKnowledgeQuery.ids);
-    const candidates = new Map(existingBooksQuery.data.items.map(item => [item.id, item]));
+    const candidates = new Map(materialsQuery.data.items.map(item => [item.id, item]));
     // Apply local edits only to loaded pages, preserving the cursor order.
     for (const item of state.knowledge) if (candidates.has(item.id)) candidates.set(item.id, item);
     return [...candidates.values()].filter(item =>
-      item.resourceFormat === "book" && !item.archivedAt && !item.trashedAt && !linked.has(item.id));
-  }, [choosingBook, existingBooksQuery.data, projectKnowledgeQuery.ids, state.knowledge]);
+      (preset === "reading" ? item.resourceFormat === "book" : item.type === "resource") && !item.archivedAt && !item.trashedAt && !linked.has(item.id));
+  }, [choosingMaterial, preset, materialsQuery.data, projectKnowledgeQuery.ids, state.knowledge]);
   const initialProjectForm = {
     name: project?.name ?? "",
     description: project?.description ?? "",
@@ -217,6 +217,7 @@ export function ProjectDetailPage() {
     ? displayedActions.filter((action) => action !== featuredAction)
       .sort((a, b) => Number(b.isNext) - Number(a.isNext) || (a.scheduledFor ?? "9999").localeCompare(b.scheduledFor ?? "9999") || a.position - b.position)
     : displayedActions;
+  if (!project && loading) return <AppShell navigationReady={false}><p role="status">{t("Ładowanie…")}</p></AppShell>;
   if (!project) return <AppShell><EmptyState icon={<FolderKanban />} title={t("Nie znaleziono Projektu")} detail={t("Ten Projekt nie istnieje albo nie jest już dostępny.")} action={<Button onClick={() => navigate("/projects")}>{t("Wróć do Projektów")}</Button>} /></AppShell>;
   const projectQuery = searchParams.toString();
   const projectUrl = `/projects/${encodeURIComponent(project.id)}${projectQuery ? `?${projectQuery}` : ""}`;
@@ -231,28 +232,31 @@ export function ProjectDetailPage() {
     finally { setSaving(false); }
   };
 
-  const linkExistingBook = (item: KnowledgeItem) => void run(() => linkKnowledge(item.id, { areaId: project.id }, "material"), () => undefined);
+  const linkMaterial = (item: KnowledgeItem) => void run(() => linkKnowledge(item.id, { areaId: project.id }, "material"), () => undefined);
   const closeStatusEditor = () => setStatusTarget(undefined);
   const renderAction = (action: typeof actions[number], { featured = false, description }: {
     featured?: boolean;
     description?: string;
   } = {}) => {
     const statusKey = `project-action-status:${action.id}`;
-    const readOnly = Boolean(action.archivedAt);
+    const readOnly = project.visibility !== "active" || Boolean(action.archivedAt || action.archivedContext);
     const error = mutation.error(statusKey);
     const group = action.goalId ? goals.find((goal) => goal.id === action.goalId) : undefined;
     const cardId = featured && !showAllSections ? "project-now-card" : undefined;
-    const indicator = featured ? (showAllSections ? t("Najbliższy ruch") : undefined) : action.isNext ? t("Następne") : undefined;
+    const indicator = featured ? (showAllSections ? t("Następne działanie") : undefined) : action.isNext ? t("Następne") : undefined;
     const hasBlocker = action.status === "blocked" && Boolean(action.blocker);
+    const signalDescription = hasBlocker || action.scheduledFor ? undefined : signal?.description;
     const rowDescription = showAllSections
-      ? action.detail || (featured && !hasBlocker ? signal?.description : undefined)
-      : hasBlocker ? undefined : description;
+      ? action.detail || (featured ? signalDescription : undefined)
+      : featured && action.scheduledFor ? action.detail : hasBlocker ? undefined : description;
     return <ActionListRow key={action.id} action={action} cardId={cardId} navigation={projectNavigation} showPriority
       className={featured ? "project-overview-featured-action" : undefined}
       linkLabel={showAllSections ? undefined : t("Otwórz Działanie: {0}", action.title)}
       timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} showUnscheduled={false}
-      busy={project.visibility !== "active" || mutation.isBusy(statusKey)} onOpenStatus={readOnly ? undefined : () => setStatusTarget({ action, menu: true })}
-      onToggleComplete={readOnly ? undefined : () => {
+      busy={readOnly || mutation.isBusy(statusKey)}
+      onOpenStatus={action.archivedAt ? undefined : () => { if (!readOnly) setStatusTarget({ action, menu: true }); }}
+      onToggleComplete={action.archivedAt ? undefined : () => {
+        if (readOnly) return;
         if (action.status === "completed") {
           void changeActionStatus(action, "ready");
         } else {
@@ -260,7 +264,8 @@ export function ProjectDetailPage() {
         }
       }}
       context={group ? { label: t("Grupa: {0}", group.title), to: `/goals/${encodeURIComponent(group.id)}` } : undefined}
-      indicator={indicator ? <span className="action-next-badge">{indicator}</span> : null}
+      indicator={featured && signal ? <span className="action-next-badge">{indicator ? `${indicator} · ` : ""}{signal.label}</span>
+        : indicator ? <span className="action-next-badge">{indicator}</span> : null}
       tools={featured ? <ChevronRight aria-hidden="true" /> : undefined}
       description={rowDescription}>
       {error && !readOnly ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void mutation.retry(statusKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
@@ -300,45 +305,48 @@ export function ProjectDetailPage() {
   const addAction: AppShellAddAction = {
     label: t("Dodaj"),
     ariaLabel: t("Dodaj w Projekcie {0}", project.name),
-    quickAdd: {mode:"action",areaId:project.id,pinnedToToday:false,draftKey:`project-${project.id}-actions`},
     menu: [
-      ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: bookRequest }] : []),
       { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
+      ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: bookRequest }] : []),
       { label: t("Grupa działań"), icon: <Flag />, request: { mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` } },
       ...([ [t("Notatka"), "note"], [t("Materiał"), "resource"], [t("Decyzja"), "decision"] ] as const).map(([label, libraryKind]) => ({ label, icon: <FileText />, request: { mode: "library" as const, libraryKind, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }))
     ]
   };
   const historyActionFilterOption = { value: "history" as const, label: projectActionFilterLabels.history, count: historicalActions.length, icon: <History /> };
-  const primarySection = view === "overview" ? "actions" : view;
+  const emptyKnowledge = !knowledge.length && !projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError;
+  const primarySection = view === "overview" || (view === "knowledge" && emptyKnowledge && preset !== "reading" && actions.length)
+    ? "actions" : view;
   const sectionClass = showAllSections ? "project-overview-card-section" : undefined;
   const sectionHeadingClass = showAllSections ? "project-list-heading" : "sr-only";
   const renderSection = {
     knowledge: () => <section key="knowledge" className={sectionClass} aria-labelledby="project-knowledge-title">
       <div className="project-detail-section-header">
-        <h2 id="project-knowledge-title" className={sectionHeadingClass}>{preset === "reading" ? t("Książki i Wiedza") : t("Wiedza")}</h2>
+        <h2 id="project-knowledge-title" className={sectionHeadingClass}>{preset === "reading" ? t("Książki i Wiedza") : t("Wiedza")}{!projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError && <span aria-hidden="true"> ({displayedKnowledge.length})</span>}</h2>
         {preset === "reading" ? <div className="project-list-toolbar reading-project-toolbar">
           <select aria-label={t("Status czytania")} value={readingStatusFilter ?? "all"} onChange={(event) => updateProjectParam("readingStatus", event.target.value, "all")}>
             <option value="all">{t("Wszystkie książki i materiały")}</option>
             {Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           {project.visibility === "active" && <Button onClick={() => requestAppQuickAdd(bookRequest)}><BookMarked aria-hidden="true" />{t("Dodaj książkę")}</Button>}
-          {project.visibility === "active" && <Button variant="ghost" onClick={() => setDialog("existing-book")}><BookOpen aria-hidden="true" />{t("Połącz książkę")}</Button>}
+          {project.visibility === "active" && <Button variant="ghost" onClick={() => setDialog("existing-material")}><BookOpen aria-hidden="true" />{t("Połącz książkę")}</Button>}
         </div> : null}
       </div>
       {projectKnowledgeQuery.isError ? <p className="inline-mutation-error" role="alert">{t("Nie udało się wczytać Wiedzy Projektu.")}{" "}<button type="button" onClick={() => void projectKnowledgeQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
       {showAllSections && projectKnowledgeQuery.isPending && !displayedKnowledge.length ? <p className="project-list-empty" role="status">{t("Ładowanie Wiedzy Projektu…")}</p> : null}
       {displayedKnowledge.length ? <ul className="workspace-list" role="list">{displayedKnowledge.map((item) => {
         const book = item.resourceFormat === "book";
-        const body = knowledgeDisplayDetail(item);
+        const body = knowledgeListExcerpt(item);
         const details = book ? [item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ") || body : body;
         return <WorkspaceListRow key={item.id} id={item.id} type="knowledge" title={item.title} navigation={projectNavigation} linkLabel={t("Otwórz Wiedzę: {0}", item.title)}
           leading={book ? <BookMarked aria-hidden="true" /> : <FileText aria-hidden="true" />}
           description={[book ? t("Książka") : knowledgeKindLabels[item.type], details].filter(Boolean).join(" · ")} />;
       })}</ul> : !projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError ? <p className="project-list-empty">{preset === "study" ? projectPresets.study.emptyState.title : readingStatusFilter ? t("Brak: {0}", readingStatusLabels[readingStatusFilter]) : preset === "reading" ? t("Czytelnia jest pusta") : t("Brak Wiedzy")}</p> : null}
+      {emptyKnowledge && preset !== "reading" && project.visibility === "active" &&
+        <Button onClick={() => setDialog("existing-material")}>{t("Połącz materiał")}</Button>}
     </section>,
     goals: () => <section key="goals" className={sectionClass} aria-labelledby="project-goals-title">
       <div className="project-detail-section-header">
-        <h2 id="project-goals-title" className={sectionHeadingClass}>{t("Grupy działań")}</h2>
+        <h2 id="project-goals-title" className={sectionHeadingClass}>{t("Grupy działań")}<span aria-hidden="true"> ({displayedGoals.length})</span></h2>
         {goalFilter === "history" || historicalGoals.length ? <div className="project-list-toolbar">
           <select aria-label={t("Widok grup działań")} value={goalFilter} onChange={(event) => setGoalFilter(event.target.value === "history" ? "history" : "current")}>
             <option value="current">{t("Bieżące grupy")}</option>
@@ -357,7 +365,7 @@ export function ProjectDetailPage() {
     </section>,
     actions: () => <section key="actions" className={showAllSections ? `${sectionClass} project-overview-actions` : "project-actions-section"} aria-labelledby="project-actions-title">
       <div className="project-detail-section-header">
-        <h2 id="project-actions-title" className={sectionHeadingClass}>{t("Działania")}</h2>
+        <h2 id="project-actions-title" className={sectionHeadingClass}>{t("Działania")}<span aria-hidden="true"> ({displayedActions.length})</span></h2>
         <div className="project-list-toolbar project-action-filter-bar">
           <ProjectActionFilterPicker value={actionFilter} label={projectActionFilterLabels[actionFilter]} active={actionFilter !== "open"} onChange={setActionFilter} groups={[
             { label: "Status", options: statusActionFilterOptions },
@@ -367,7 +375,7 @@ export function ProjectDetailPage() {
         </div>
       </div>
       {displayedActions.length && project.visibility === "active" ? <ActionStatusHoldHint /> : null}
-      {featuredAction ? <ul className="workspace-list" role="list">{renderAction(featuredAction, { featured: true })}</ul> : null}
+      {featuredAction ? <ul className="workspace-list" role="list">{renderAction(featuredAction, { featured: true, description: signal?.description })}</ul> : null}
       {listedActions.length ? <GroupedProjectActions actions={listedActions} className="workspace-list" listAs="ul" renderAction={(action) => renderAction(action)} /> : null}
       {!displayedActions.length ? <>
         <p className="project-list-empty">{actionFilter === "history" ? t("Historia Działań jest pusta") : actionFilter === "open" ? t("Brak otwartych Działań") : t("Brak Działań dla wybranego filtra")}</p>
@@ -405,7 +413,14 @@ export function ProjectDetailPage() {
         <div className="project-title-row"><h1>{project.name}</h1></div>
         {selectedProjectCategories.length ? <div className="project-title-categories">{selectedProjectCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}</div> : null}
         {project.description ? <p>{project.description}</p> : null}
-        {showAllSections && project.visibility !== "active" ? <p>{project.visibility === "archived" ? t("Projekt w Archiwum") : t("Projekt w Koszu")}</p> : null}
+        {project.visibility !== "active" && <>
+          <p role="status">{project.visibility === "archived" ? t("Projekt w Archiwum") : t("Projekt w Koszu")}</p>
+          <p>{t("Po przywróceniu projekt wróci na listę aktywnych projektów.")}</p>
+          <Button loading={saving} onClick={() => void run(() => setAreaVisibility(project.id, "active"), () => {
+            notifyUndo({ event: "changed", message: t("Przywrócono projekt."), undo: () => setAreaVisibility(project.id, project.visibility) });
+          })}>{t("Przywróć Projekt")}</Button>
+          {error && <p role="alert">{error}</p>}
+        </>}
       </div>
     </header>
     <div className="project-workspace-container">
@@ -429,20 +444,22 @@ export function ProjectDetailPage() {
             onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
             {value === "overview" ? t("Przegląd") : value === "goals" ? <><span className="project-tab-full-label">{t("Grupy działań")}</span><span className="project-tab-short-label" aria-hidden="true">{t("Grupy")}</span></> : value === "actions" ? t("Działania") : t("Wiedza")}
+            {value !== "overview" && !(value === "knowledge" && (projectKnowledgeQuery.isPending || projectKnowledgeQuery.isError)) &&
+              <small aria-hidden="true">{value === "goals" ? displayedGoals.length : value === "actions" ? displayedActions.length : displayedKnowledge.length}</small>}
           </button>)}
         </div>
         <div id={`${tabId}-panel-${view}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${view}`} tabIndex={0}>
           {view === "overview" ? <div className="project-overview-workspace">
             <section className="project-overview-priority" aria-labelledby="project-overview-title">
               <div className="project-overview-section-heading">
-                <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>{t("Co jest teraz najważniejsze")}</h2>
+                <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>{t("Następne działanie")}</h2>
               </div>
               {signalAction && signal ? <>
                 {project.visibility === "active" ? <ActionStatusHoldHint /> : null}
                 <ul className="workspace-list" role="list">{renderAction(signalAction, { featured: true, description: signal.description })}</ul>
               </> : <div className="project-overview-next-copy" data-navigation-card-id="project-now-card" tabIndex={-1}>
                 <div>
-                  <h3>{signal?.title ?? (project.visibility === "archived" ? t("Projekt w Archiwum") : t("Projekt w Koszu"))}</h3>
+                  {signal && <h3>{signal.title}</h3>}
                   <p>{signal?.description ?? t("Jego Działania pozostają zachowane w tym kontekście.")}</p>
                 </div>
                 {!signal ? <Button variant="secondary" onClick={() => setView("actions")}>{t("Pokaż Działania")}</Button>
@@ -462,25 +479,25 @@ export function ProjectDetailPage() {
           id={`${tabId}-panel-${value}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${value}`} hidden />)}
       </>}
     </div>
-    <Modal open={choosingBook} title={t("Połącz książkę z Biblioteki")} onClose={() => setDialog(undefined)} closeDisabled={saving}>
-      <p className="modal-intro">{t("Książka pozostaje tym samym elementem Wiedzy; Projekt dostaje wspólne powiązanie.")}</p>
-      {existingBooksQuery.isPending && <p role="status">{t("Ładowanie książek…")}</p>}
-      {existingBooksQuery.isError && <p className="auth-message error" role="alert">
-        {t("Nie udało się wczytać książek.")}{" "}
-        <button type="button" onClick={() => void (existingBooksQuery.isFetchNextPageError
-          ? existingBooksQuery.fetchNextPage() : existingBooksQuery.refetch())}>{t("Spróbuj ponownie")}</button>
+    <Modal open={choosingMaterial} title={preset === "reading" ? t("Połącz książkę z Biblioteki") : t("Połącz materiał")} onClose={() => setDialog(undefined)} closeDisabled={saving}>
+      {preset === "reading" && <p className="modal-intro">{t("Książka pozostaje tym samym elementem Wiedzy; Projekt dostaje wspólne powiązanie.")}</p>}
+      {materialsQuery.isPending && <p role="status">{preset === "reading" ? t("Ładowanie książek…") : t("Ładowanie Wiedzy")}</p>}
+      {materialsQuery.isError && <p className="auth-message error" role="alert">
+        {preset === "reading" ? t("Nie udało się wczytać książek.") : t("Nie udało się wczytać Wiedzy Projektu.")}{" "}
+        <button type="button" onClick={() => void (materialsQuery.isFetchNextPageError
+          ? materialsQuery.fetchNextPage() : materialsQuery.refetch())}>{t("Spróbuj ponownie")}</button>
       </p>}
-      {availableBooks.length > 0 && <div className="project-entity-list">
-        {availableBooks.map(item => <Panel className="entity-card" key={item.id}>
+      {availableMaterials.length > 0 && <div className="project-entity-list">
+        {availableMaterials.map(item => <Panel className="entity-card" key={item.id}>
           <BookMarked aria-hidden="true" />
           <span><strong>{item.title}</strong><small>{[item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ")}</small></span>
-          <Button loading={saving} onClick={() => linkExistingBook(item)}>{t("Połącz")}</Button>
+          <Button loading={saving} onClick={() => linkMaterial(item)}>{t("Połącz")}</Button>
         </Panel>)}
       </div>}
-      {existingBooksQuery.isSuccess && !availableBooks.length && !existingBooksQuery.hasNextPage &&
-        <EmptyState icon={<BookOpen />} title={t("Brak dostępnych książek")} detail={t("Dodaj książkę do Biblioteki albo zmień istniejący Materiał na książkę.")} />}
-      {existingBooksQuery.hasNextPage && !existingBooksQuery.isError && <div className="list-pagination">
-        <Button loading={existingBooksQuery.isFetchingNextPage} onClick={() => void existingBooksQuery.fetchNextPage()}>{t("Załaduj starsze")}</Button>
+      {materialsQuery.isSuccess && !availableMaterials.length && !materialsQuery.hasNextPage &&
+        <EmptyState icon={<BookOpen />} title={preset === "reading" ? t("Brak dostępnych książek") : t("Brak dostępnych materiałów")} detail={preset === "reading" ? t("Dodaj książkę do Biblioteki albo zmień istniejący Materiał na książkę.") : t("Dodaj materiał w sekcji Wiedza.")} />}
+      {materialsQuery.hasNextPage && !materialsQuery.isError && <div className="list-pagination">
+        <Button loading={materialsQuery.isFetchingNextPage} onClick={() => void materialsQuery.fetchNextPage()}>{t("Załaduj starsze")}</Button>
       </div>}
       {error && <p className="auth-message error" role="alert">{error}</p>}
       <div className="modal-actions"><Button disabled={saving} onClick={() => setDialog(undefined)}>{t("Zamknij")}</Button></div>

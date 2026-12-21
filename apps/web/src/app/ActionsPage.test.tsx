@@ -40,14 +40,58 @@ function renderApp(path = "/actions?view=open", withHistory = false, interceptSt
 }
 
 function enableDesktopPreview() {
+  matchLayout("(min-width: 1440px)");
+}
+
+function matchLayout(query: string) {
   vi.stubGlobal("matchMedia", vi.fn((media: string) => ({
-    matches: media === "(min-width: 1440px)", media, onchange: null,
+    matches: media === query, media, onchange: null,
     addListener: vi.fn(), removeListener: vi.fn(),
     addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn()
   })));
 }
 
 describe("lista wszystkich Działań", () => {
+  it("pokazuje błąd ukończenia na Starcie tylko raz i umożliwia ponowienie", async () => {
+    const user = userEvent.setup();
+    const setActionStatus = vi.fn().mockRejectedValueOnce(new Error("Brak połączenia")).mockResolvedValueOnce(undefined);
+    renderApp("/", false, store => ({ ...store, setActionStatus }));
+    await user.click(await screen.findByRole("button", { name: "Ukończ: Spisać stałe koszty" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Brak połączenia");
+    await user.click(within(alert).getByRole("button", { name: "Spróbuj ponownie" }));
+    expect(setActionStatus).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("na telefonie rozwija pełną ścieżkę z widoku bezpośredniego", async () => {
+    matchLayout("(max-width: 767px)");
+    const user = userEvent.setup();
+    renderApp("/actions/action-budget-today");
+    const trail = within(await screen.findByRole("navigation", { name: "Ścieżka kontekstu" }));
+    expect(trail.getByRole("link", { name: /Zbudować spokojny budżet domowy/ })).toBeVisible();
+    await user.click(trail.getByRole("button", { name: "Pokaż pełną ścieżkę" }));
+    const path = within(screen.getByRole("dialog", { name: "Ścieżka kontekstu" }));
+    expect(path.getByRole("link", { name: "Finanse" })).toHaveAttribute("href", "/projects/area-finanse");
+    expect(path.getByText("Spisać stałe koszty")).toHaveAttribute("aria-current", "page");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("na telefonie pokazuje tytuł tylko w nagłówku i wraca do listy z filtrami", async () => {
+    matchLayout("(max-width: 767px)");
+    const user = userEvent.setup();
+    const address = "/actions?view=overdue&project=area-finanse";
+    renderApp(address);
+    await user.click(await screen.findByRole("link", { name: "Pobrać historię transakcji" }));
+    const trail = within(await screen.findByRole("navigation", { name: "Ścieżka kontekstu" }));
+    expect(screen.getByRole("heading", { name: "Pobrać historię transakcji" })).toBeVisible();
+    expect(trail.queryByText("Pobrać historię transakcji")).toBeNull();
+    expect(trail.queryByRole("button")).toBeNull();
+    await user.click(trail.getByRole("link", { name: "Działania" }));
+    expect(screen.getByTestId("location-address").textContent).toBe(address);
+  });
+
   it("filtruje przed limitem i przenosi fokus po obniżeniu priorytetu", async () => {
     const user = userEvent.setup();
     const state = structuredClone(demoState);
@@ -66,8 +110,8 @@ describe("lista wszystkich Działań", () => {
     expect(app.store().state.actions.find(a => a.id === "40")).toMatchObject({ priority: "normal", status: "ready" });
     await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 3" }));
     const dialog = within(screen.getByRole("dialog"));
-    await user.click(dialog.getByText("Wyczyść filtry"));
-    await user.click(dialog.getByText("Gotowe"));
+    await user.click(dialog.getByText("Wyczyść"));
+    await user.click(dialog.getByText("Pokaż wyniki"));
     expect(screen.getByTestId("location-address")).toHaveTextContent(/^\/actions$/);
   });
 
@@ -97,7 +141,7 @@ describe("lista wszystkich Działań", () => {
     await screen.findByText("Zarchiwizowano Działanie.");
     expect(screen.queryByRole("link", { name: action.title })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Bieżący sąsiad" }).closest("section")).toHaveFocus();
-    await user.click(screen.getByRole("link", { name: "Archiwum" }));
+    await user.click(screen.getByRole("link", { name: "Archiwum Działań" }));
     expect(await screen.findByRole("heading", { name: "Archiwum Działań" })).toBeVisible();
     expect(screen.getByTestId("location-address")).toHaveTextContent("/actions?view=archived");
     list.unmount();
@@ -359,16 +403,16 @@ describe("lista wszystkich Działań", () => {
     await user.click(screen.getByRole("button", { name: "Filtry Działań" }));
     await user.selectOptions(screen.getByLabelText("Filtr Projektu"), "area-finanse");
     await user.selectOptions(screen.getByLabelText("Filtr grupy"), "");
-    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(await screen.findByRole("link", { name: "Spisać stałe koszty" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Samodzielny krok" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 1" }));
     await user.selectOptions(screen.getByLabelText("Filtr grupy"), "goal-budget");
-    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(await screen.findByText("Projekt i grupa muszą pasować jednocześnie.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 2" }));
     await user.selectOptions(screen.getByLabelText("Filtr Projektu"), "");
-    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(await screen.findByRole("link", { name: "Spisać stałe koszty" })).toBeInTheDocument();
   });
 
@@ -395,7 +439,7 @@ describe("lista wszystkich Działań", () => {
       expect(within(screen.getByLabelText("Status Działań")).getByRole("option", { name: label })).toBeInTheDocument();
     }
     await user.click(screen.getByRole("button", { name: "Bez terminu" }));
-    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByTestId("location-address")).toHaveTextContent("schedule=unscheduled");
     expect(await screen.findByRole("link", { name: "Krok bez terminu" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Krok na dziś" })).not.toBeInTheDocument();
@@ -403,14 +447,14 @@ describe("lista wszystkich Działań", () => {
     await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 1" }));
     expect(screen.getByRole("group", { name: "Termin Działań" })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Status Działań"), "blocked");
-    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByTestId("location-address")).toHaveTextContent("view=blocked");
     expect(await screen.findByRole("link", { name: "Krok zablokowany" })).toBeInTheDocument();
     expect(screen.getByTestId("location-address")).toHaveTextContent("schedule=unscheduled");
 
     await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 2" }));
     await user.selectOptions(screen.getByLabelText("Status Działań"), "cancelled");
-    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByTestId("location-address")).toHaveTextContent("view=cancelled");
     expect(await screen.findByRole("link", { name: "Krok anulowany" })).toBeInTheDocument();
   });
@@ -423,7 +467,7 @@ describe("lista wszystkich Działań", () => {
     expect(screen.getByLabelText("Aktywne filtry")).toHaveTextContent("Finanse");
     expect(screen.getByLabelText("Aktywne filtry")).toHaveTextContent("Zbudować spokojny budżet domowy");
     await user.click(filterToggle);
-    await user.click(within(screen.getByRole("dialog", { name: "Filtry Działań" })).getByRole("button", { name: "Gotowe" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Filtry Działań" })).getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByLabelText("Aktywne filtry")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
@@ -441,7 +485,7 @@ describe("lista wszystkich Działań", () => {
 
     await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 1" }));
     await user.selectOptions(screen.getByLabelText("Status Działań"), "blocked");
-    await user.click(within(screen.getByRole("dialog", { name: "Filtry Działań" })).getByRole("button", { name: "Gotowe" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Filtry Działań" })).getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByTestId("location-address")).toHaveTextContent("view=blocked&highlight=action-budget-overdue");
     expect(screen.getByLabelText("Aktywne filtry")).toHaveTextContent("Zablokowane");
     await user.click(screen.getByRole("button", { name: "Back test" }));
@@ -460,7 +504,7 @@ describe("lista wszystkich Działań", () => {
     await user.selectOptions(panel.getByLabelText("Status Działań"), "testing");
     await user.click(panel.getByRole("button", { name: "Bez terminu" }));
     await user.selectOptions(panel.getByLabelText("Filtr Projektu"), "area-finanse");
-    await user.click(panel.getByRole("button", { name: "Gotowe" }));
+    await user.click(panel.getByRole("button", { name: "Pokaż wyniki" }));
     initial.unmount();
 
     const directLink = renderApp("/actions?view=today");
@@ -474,8 +518,8 @@ describe("lista wszystkich Działań", () => {
     expect(restoredPanel.getByLabelText("Status Działań")).toHaveValue("testing");
     expect(restoredPanel.getByRole("button", { name: "Bez terminu", pressed: true })).toBeInTheDocument();
     expect(restoredPanel.getByLabelText("Filtr Projektu")).toHaveValue("area-finanse");
-    await user.click(restoredPanel.getByRole("button", { name: "Wyczyść filtry" }));
-    await user.click(restoredPanel.getByRole("button", { name: "Gotowe" }));
+    await user.click(restoredPanel.getByRole("button", { name: "Wyczyść" }));
+    await user.click(restoredPanel.getByRole("button", { name: "Pokaż wyniki" }));
     restored.unmount();
 
     renderApp("/actions");
@@ -695,9 +739,10 @@ describe("lista wszystkich Działań", () => {
     state.actions = [{ ...state.actions[1]!, id: "late-pinned", title: "Zaległy przypięty krok", pinnedToToday: true, scheduledFor: "2026-08-01" }];
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     const user = userEvent.setup();
+    sessionStorage.removeItem("command-status-discovered");
     renderApp("/actions?view=overdue");
     const title = await screen.findByRole("link", { name: "Zaległy przypięty krok" });
-    expect(screen.getByText("Przytrzymaj ikonę, aby zmienić status.")).toBeVisible();
+    expect(screen.getByText("Kliknij kółko, aby ukończyć. Przytrzymaj je lub użyj Shift+Enter, aby zmienić status.")).toBeVisible();
     const row = title.closest("section") as HTMLElement;
     expect(within(row).queryByRole("button", { name: "Więcej opcji: Zaległy przypięty krok" })).not.toBeInTheDocument();
     await user.pointer({ keys: "[MouseLeft>]", target: title });
@@ -707,13 +752,20 @@ describe("lista wszystkich Działań", () => {
     expect(within(dialog).getByRole("heading", { name: "Zmień status Działania" })).toBeVisible();
     expect(within(dialog).getByText("Zaległy przypięty krok")).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Zamknij okno" })).toBeEnabled();
-    expect(within(options).getByRole("button", { pressed: true })).toHaveTextContent("Aktualny");
+    const currentOption = within(options).getByRole("button", { pressed: true });
+    expect(currentOption).toHaveTextContent("Aktualny");
     await user.pointer("[/MouseLeft]");
     expect(screen.getByTestId("location-address")).toHaveTextContent("/actions?view=overdue");
     expect(screen.queryByText("Działanie ukończone.")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: /W trakcie testowania/ }));
+    await waitFor(() => expect(dialog.parentElement).toHaveClass("action-status-menu-closing"));
+    expect(currentOption).toHaveTextContent("Aktualny");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    expect(await screen.findByRole("button", { name: "Ukończ: Zaległy przypięty krok", description: /Status: W trakcie testowania\./ })).toBeInTheDocument();
+    const trigger = await screen.findByRole("button", { name: "Ukończ: Zaległy przypięty krok", description: /Status: W trakcie testowania\./ });
+    trigger.focus();
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    const reopened = await screen.findByRole("dialog", { name: "Zmień status Działania" });
+    expect(within(reopened).getByRole("button", { pressed: true })).toHaveTextContent("W trakcie testowania");
   });
 
   it("przywraca ukończone Działanie po kliknięciu ikony", async () => {
@@ -772,7 +824,8 @@ describe("lista wszystkich Działań", () => {
     const user = userEvent.setup();
     renderApp("/actions?view=overdue&project=area-finanse&other=keep");
     const title = await screen.findByRole("link", { name: "Pobrać historię transakcji" });
-    await user.click(title);
+    const trigger = screen.getByRole("button", { name: "Podejrzyj działanie: Pobrać historię transakcji" });
+    await user.click(trigger);
 
     const preview = await screen.findByRole("complementary", { name: "Pobrać historię transakcji" });
     expect(within(preview).getByText("Ostatnie trzy miesiące")).toBeInTheDocument();
@@ -782,7 +835,7 @@ describe("lista wszystkich Działań", () => {
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("complementary", { name: "Pobrać historię transakcji" })).not.toBeInTheDocument();
-    expect(title).toHaveFocus();
+    expect(trigger).toHaveFocus();
     expect(screen.getByTestId("location-address")).toHaveTextContent("/actions?view=overdue&project=area-finanse&other=keep");
   });
 
@@ -790,7 +843,7 @@ describe("lista wszystkich Działań", () => {
     enableDesktopPreview();
     const user = userEvent.setup();
     renderApp("/actions?view=overdue&project=area-finanse");
-    await user.click(await screen.findByRole("link", { name: "Pobrać historię transakcji" }));
+    await user.click(await screen.findByRole("button", { name: "Podejrzyj działanie: Pobrać historię transakcji" }));
     const preview = await screen.findByRole("complementary", { name: "Pobrać historię transakcji" });
     await user.click(within(preview).getByRole("link", { name: "Otwórz pełny widok" }));
     const contextNavigation = await screen.findByRole("navigation", { name: "Ścieżka kontekstu" });
@@ -803,7 +856,7 @@ describe("lista wszystkich Działań", () => {
     enableDesktopPreview();
     const user = userEvent.setup();
     renderApp("/actions?view=overdue");
-    await user.click(await screen.findByRole("link", { name: "Pobrać historię transakcji" }));
+    await user.click(await screen.findByRole("button", { name: "Podejrzyj działanie: Pobrać historię transakcji" }));
     const preview = await screen.findByRole("complementary", { name: "Pobrać historię transakcji" });
     await user.click(within(preview).getByRole("button", { name: "Zmień status: Do zrobienia — Pobrać historię transakcji" }));
     await user.keyboard("{Escape}");
@@ -821,12 +874,15 @@ describe("lista wszystkich Działań", () => {
     enableDesktopPreview();
     const user = userEvent.setup();
     renderApp("/actions?view=overdue");
-    await user.click(await screen.findByRole("link", { name: "Pobrać historię transakcji" }));
+    await user.click(await screen.findByRole("button", { name: "Podejrzyj działanie: Pobrać historię transakcji" }));
     const preview = await screen.findByRole("complementary", { name: "Pobrać historię transakcji" });
-    await user.click(within(preview).getByRole("button", { name: "Ukończ Działanie" }));
+    expect(within(preview).queryByRole("button", { name: "Ukończ Działanie" })).toBeNull();
+    await user.click(within(preview).getByRole("button", { name: /^Zmień status:/ }));
+    await user.click(await screen.findByRole("button", { name: /^Ukończone/ }));
     expect(await screen.findByText("Działanie ukończone.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Pobrać historię transakcji" })).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "Pobrać historię transakcji" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("location-address")).not.toHaveTextContent("preview="));
     await user.click(screen.getByRole("button", { name: "Cofnij" }));
     expect(await screen.findByRole("link", { name: "Pobrać historię transakcji" })).toBeInTheDocument();
   });

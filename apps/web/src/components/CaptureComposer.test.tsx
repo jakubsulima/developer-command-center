@@ -22,11 +22,11 @@ it("unlocks a rejected first attempt and gives the corrected content a new comma
   const submit = vi.fn().mockRejectedValueOnce(new OperationResponseError("Capture: workspace_access_denied", "P0001")).mockResolvedValueOnce(undefined);
   render(<CaptureComposer id="capture" draftKey="quick-capture" onSubmit={submit} />);
   await user.type(screen.getByRole("textbox"), "Myśl");
-  await user.click(screen.getByRole("button", { name: "Zapisz" }));
+  await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("odrzucony");
   expect(screen.getByRole("textbox")).not.toHaveAttribute("readonly");
   await user.type(screen.getByRole("textbox"), " poprawiona");
-  await user.click(screen.getByRole("button", { name: "Zapisz" }));
+  await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
   expect(submit.mock.calls[1][0]).toBe("Myśl poprawiona");
   expect(submit.mock.calls[1][2]).not.toBe(submit.mock.calls[0][2]);
 });
@@ -35,7 +35,7 @@ it("keeps an uncertain earlier attempt locked even when a retry is rejected", as
   const submit = vi.fn().mockRejectedValueOnce(new Error("connection_lost")).mockRejectedValueOnce(new OperationResponseError("Capture: access denied", "42501"));
   render(<CaptureComposer id="capture" draftKey="quick-capture" onSubmit={submit} />);
   await user.type(screen.getByRole("textbox"), "Myśl");
-  await user.click(screen.getByRole("button", { name: "Zapisz" }));
+  await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
   await screen.findByRole("alert");
   await user.click(screen.getByRole("button", { name: "Ponów zapis" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Nie potwierdzono zapisu");
@@ -47,7 +47,7 @@ it("restores a failed attempt and retries the same payload and command after reo
   const submit = vi.fn().mockRejectedValueOnce(new Error("connection_lost")).mockResolvedValueOnce({ id: "server-receipt" });
   const first = render(<CaptureComposer id="capture" draftKey="quick-capture" onSubmit={submit} />);
   await user.type(screen.getByRole("textbox"), "https://example.com/test");
-  await user.click(screen.getByRole("button", { name: "Zapisz" }));
+  await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Nie potwierdzono zapisu");
   expect(JSON.parse(localStorage.getItem(key)!).value.attempted).toBe(true);
   const command = submit.mock.calls[0][2];
@@ -71,7 +71,7 @@ it("keeps unsent text across closing and does not send when persisting the draft
   expect(screen.getByRole("textbox")).toHaveValue("Myśl bez klasyfikacji");
   const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
   try {
-    await user.click(screen.getByRole("button", { name: "Zapisz" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
     expect(submit).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox")).not.toHaveAttribute("readonly");
   } finally { storage.mockRestore(); }
@@ -81,11 +81,11 @@ it("retains a different payload after a cross-tab key conflict and creates a new
   const submit = vi.fn().mockRejectedValueOnce(new Error("Capture: capture_payload_conflict")).mockResolvedValueOnce(undefined);
   render(<CaptureComposer id="capture" draftKey="quick-capture" onSubmit={submit} />);
   await user.type(screen.getByRole("textbox"), "Different text in second tab");
-  await user.click(screen.getByRole("button", { name: "Zapisz" }));
+  await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("innym oknie");
   expect(screen.getByRole("textbox")).toHaveValue("Different text in second tab");
   expect(screen.getByRole("textbox")).not.toHaveAttribute("readonly");
-  await user.click(screen.getByRole("button", { name: "Zapisz" }));
+  await user.click(screen.getByRole("button", { name: "Zapisz w Skrzynce" }));
   expect(submit.mock.calls[0][2]).not.toBe(submit.mock.calls[1][2]);
 });
 

@@ -2,8 +2,10 @@ import { t } from "../i18n/language";
 import type { ReactNode } from "react";
 import { Button } from "./ui";
 
-export function KnowledgeRelationPicker({ label, placeholder, options, value, onChange, submitLabel, icon, onSubmit, saving, loading, loadMore, retry, loadingMore, actions }: {
+export function KnowledgeRelationPicker({ label, placeholder, options, value, onChange, submitLabel, icon, onSubmit, saving, loading, loadMore, retry, loadingMore, actions, beforeSubmit, hideSubmitUntilSelected }: {
   actions?: boolean;
+  hideSubmitUntilSelected?: boolean;
+  beforeSubmit?: ReactNode;
   label: string;
   placeholder: string;
   options: { id: string; label: string; disabled?: boolean }[];
@@ -25,7 +27,8 @@ export function KnowledgeRelationPicker({ label, placeholder, options, value, on
         <option value="">{placeholder}</option>
         {options.map((option) => <option disabled={option.disabled} key={option.id} value={option.id}>{option.label}</option>)}
       </select>
-      <Button loading={saving} disabled={!selected} onClick={onSubmit}>{icon}{submitLabel}</Button>
+      {beforeSubmit}
+      {(!hideSubmitUntilSelected || selected) && <Button loading={saving} disabled={!selected} onClick={onSubmit}>{icon}{submitLabel}</Button>}
     </div>
     {loading ? <p className="muted-copy" role="status">{actions ? t("Ładowanie Działań") : t("Ładowanie Wiedzy")}</p> : null}
     {loadMore && !retry ? <Button variant="ghost" loading={loadingMore} onClick={loadMore}>{t("Wczytaj więcej")}</Button> : null}

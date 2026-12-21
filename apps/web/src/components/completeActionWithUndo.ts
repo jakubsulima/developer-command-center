@@ -10,6 +10,7 @@ export async function completeActionWithUndo({
   notifyActionStatus,
   hasResult,
   onAddResult,
+  keyboardTrigger,
 }: {
   action: GoalAction;
   setActionStatus: AppStore["setActionStatus"];
@@ -17,6 +18,7 @@ export async function completeActionWithUndo({
   notifyActionStatus: ActionFeedbackValue["notifyActionStatus"];
   hasResult?: boolean;
   onAddResult?: () => void;
+  keyboardTrigger?: HTMLButtonElement;
 }) {
   const previous = { goalId: action.goalId, status: action.status, blocker: action.blocker, reviewOn: action.reviewOn, isNext: action.isNext };
   const undoCommandId = crypto.randomUUID();
@@ -25,6 +27,7 @@ export async function completeActionWithUndo({
   let undoInFlight: Promise<void> | undefined;
   notifyActionStatus({
     status: "completed",
+    focusUndo: !!keyboardTrigger && (document.activeElement === document.body || document.activeElement === keyboardTrigger),
     message: t("Działanie ukończone."),
     undo: async () => {
       if (undoCommitted) return;

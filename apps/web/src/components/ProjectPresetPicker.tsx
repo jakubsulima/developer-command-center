@@ -17,12 +17,14 @@ export function ProjectPresetPicker({ value, categories, categoryIds, onChange, 
       {Object.values(projectPresets).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
     </select>
     <small id="project-preset-description" aria-live="polite">
-      {projectPresets[value].description}{" "}
       {projectPresets[value].defaultView === "overview" ? t("Najpierw otworzy się Przegląd.") : t("Najpierw otworzy się Wiedza.")}
     </small>
-    <small>{t("Kategoria opisuje temat. Szablon ustala układ Projektu. Zmiana układu zachowuje wpisy i powiązania.")}</small>
-    <small role={suggestion.conflict ? "status" : undefined}>{suggestion.conflict
-      ? t("Różne kategorie sugerują różne szablony. Wybierz układ Projektu.")
-      : t("Sugerowany szablon: {0}. Możesz wybrać inny szablon.", suggestedLabel)}</small>
+    <details>
+      <summary>{t("Jak wybrać szablon?")}</summary>
+      <small>{projectPresets[value].description}</small>
+      <small>{t("Kategoria opisuje temat. Szablon ustala układ Projektu. Zmiana układu zachowuje wpisy i powiązania.")}</small>
+      {!suggestion.conflict && <small>{t("Sugerowany szablon: {0}. Możesz wybrać inny szablon.", suggestedLabel)}</small>}
+    </details>
+    {suggestion.conflict && <small role="status">{t("Różne kategorie sugerują różne szablony. Wybierz układ Projektu.")}</small>}
   </div>;
 }

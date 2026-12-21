@@ -1,5 +1,6 @@
 import { language, t } from "../i18n/language";
 import type { FocusSessionRecord, GoalAction, InboxItem, KnowledgeItem } from "../domain/types";
+import { normalizeReadingFields } from "../domain/readingProgress";
 import { isFilterableKnowledgeKind } from "../domain/knowledge-kinds";
 import type { EntityRoute } from "../domain/routes";
 import { isProjectPreset, normalizeProjectPreset } from "../domain/projectPresets";
@@ -286,13 +287,13 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       if (!isUuid(id)) return undefined;
       const { data, error } = await getSupabase().rpc("get_knowledge_item", { target_item_id: id });
       if (error) throw new Error(`KnowledgeItem: ${error.message}`);
-      return (data ?? undefined) as KnowledgeItem | undefined;
+      return data == null ? undefined : normalizeReadingFields(data as KnowledgeItem);
     },
     async loadKnowledgeItems(ids): Promise<KnowledgeItem[]> {
       if (!ids.length) return [];
       const { data, error } = await getSupabase().rpc("get_knowledge_items", { target_item_ids: ids });
       if (error) throw new Error(`KnowledgeItems: ${error.message}`);
-      return arrayPayload<KnowledgeItem>(data, "KnowledgeItems");
+      return arrayPayload<KnowledgeItem>(data, "KnowledgeItems").map(normalizeReadingFields);
     },
     async loadAction(id, workspaceId): Promise<GoalAction | undefined> {
       const client = getSupabase();

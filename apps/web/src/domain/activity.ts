@@ -25,7 +25,7 @@ export function isActionInTodayProjection(action: AppState["actions"][number], t
   return action.scheduledFor === today || action.pinnedToToday;
 }
 
-function shiftDate(value: string, amount: number) {
+export function shiftDate(value: string, amount: number) {
   const result = new Date(`${value}T12:00:00Z`);
   result.setUTCDate(result.getUTCDate() + amount);
   return result.toISOString().slice(0, 10);

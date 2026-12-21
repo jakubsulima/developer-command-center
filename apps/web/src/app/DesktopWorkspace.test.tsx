@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import DemoAuthProvider from "../auth/DemoAuthProvider";
 import { emptyState } from "../data/empty";
@@ -53,7 +53,8 @@ function setDesktop(enabled: boolean, width = 1440) {
 function renderWorkspace(path: string) {
   function LocationProbe() {
     const location = useLocation();
-    return <output data-testid="address">{location.pathname}{location.search}</output>;
+    const navigate = useNavigate();
+    return <><output data-testid="address">{location.pathname}{location.search}</output><button onClick={() => navigate(-1)}>Historia wstecz</button></>;
   }
   return render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DemoAuthProvider><StoreProvider><App /><LocationProbe /></StoreProvider></DemoAuthProvider></QueryClientProvider></MemoryRouter>);
 }
@@ -270,8 +271,9 @@ it("honoruje adres sekcji i zachowuje filtry w jednym widoku Projektu", async ()
 it("menu Projektu otwiera właściwy formularz, zapisuje opis i przywraca fokus", async () => {
   const user = userEvent.setup();
   renderWorkspace("/projects/one");
-  const trigger = await screen.findByRole("button", { name: "Dodaj Działanie do Projektu" });
+  const trigger = await screen.findByRole("button", { name: /^Dodaj w Projekcie/ });
   await user.click(trigger);
+  await user.click(screen.getByRole("menuitem", { name: "Działanie" }));
   const dialog = await screen.findByRole("dialog", { name: "Nowe Działanie" });
   await user.type(within(dialog).getByLabelText("Co chcesz zrobić?"), "Nowy krok Projektu");
   await user.type(within(dialog).getByLabelText("Opis"), "Opis bez rozwijania");
@@ -378,7 +380,7 @@ it("zamyka podgląd wpisu wykluczonego przez filtry i pokazuje metadane książk
 it("na telefonie zachowuje kontekst Projektu i skrót do Działań pod Przeglądem", async () => {
   setDesktop(false);
   renderWorkspace("/projects/one");
-  await screen.findByRole("region", { name: "Co jest teraz najważniejsze" });
+  await screen.findByRole("region", { name: "Następne działanie" });
   expect(screen.getByRole("tablist", { name: "Zawartość Projektu" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Działania" })).not.toBeInTheDocument();
   expect(screen.getByRole("complementary", { name: "Kontekst Projektu" })).toHaveTextContent("Bieżący rezultat");
@@ -419,12 +421,14 @@ it("otwiera Grupa działań klawiaturą i wraca do pełnej listy z jej filtrami"
   expect(goal.tabIndex).toBe(0);
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("heading", { name: "Bieżący rezultat", level: 1 })).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Wszystkie grupy" }));
+  const trail = within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" }));
+  expect(trail.getByText("Bieżący rezultat")).toHaveAttribute("aria-current", "page");
+  await user.click(trail.getByRole("link", { name: "Grupy działań" }));
   await screen.findByRole("link", { name: "Otwórz grupę: Bieżący rezultat" });
   await waitFor(() => expect(screen.getByRole("link", { name: "Otwórz grupę: Bieżący rezultat" })).toHaveFocus());
   expect(screen.getByTestId("address")).toHaveTextContent("/goals?status=all&kind=project&other=keep");
   await user.selectOptions(screen.getByRole("combobox", { name: "Rodzaj zadania" }), "learning");
-  expect(await screen.findByText("Nie ma tu jeszcze grup działań")).toBeInTheDocument();
+  expect(await screen.findByText("Brak grup spełniających filtry")).toBeInTheDocument();
   await user.click(screen.getAllByRole("button", { name: "Wyczyść filtry" })[0]!);
   expect(await screen.findByRole("link", { name: "Otwórz grupę: Bieżący rezultat" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Otwórz grupę: Dawny rezultat" })).not.toBeInTheDocument();
@@ -437,7 +441,7 @@ it("przywraca Grupa działań bez Projektu z archiwum do aktywnej listy", async 
   const user = userEvent.setup();
   renderWorkspace("/goals?status=archived");
   await user.click(await screen.findByRole("button", { name: "Przywróć" }));
-  expect(await screen.findByText("Nie ma tu jeszcze grup działań")).toBeInTheDocument();
+  expect(await screen.findByText("Brak grup spełniających filtry")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Aktywne" }));
   const restored = await screen.findByRole("link", { name: "Otwórz grupę: Wznawiany rezultat" });
   expect(within(restored).getByText("Bez Projektu")).toBeInTheDocument();
@@ -515,4 +519,18 @@ it("na mobile zachowuje opcje Projektów w dotychczasowym menu", async () => {
   const options = screen.getByRole("menu", { name: "Opcje widoku projektów" });
   await user.click(within(options).getByRole("menuitemradio", { name: "Archiwum" }));
   expect(await screen.findByText("Brak projektów pasujących do tego widoku.")).toBeInTheDocument();
+});
+
+it.each([
+  ["/knowledge?kind=note", "Podejrzyj Wiedzę: Notatka Projektu"],
+  ["/actions?view=open", "Podejrzyj działanie: Bieżący krok"]
+])("Wstecz zamyka podgląd i zachowuje adres %s", async (path, name) => {
+  const user = userEvent.setup();
+  renderWorkspace(path);
+  const trigger = await screen.findByRole("button", { name });
+  await user.click(trigger);
+  expect(screen.getByTestId("address")).toHaveTextContent("preview=");
+  await user.click(screen.getByRole("button", { name: "Historia wstecz" }));
+  await waitFor(() => expect(screen.getByTestId("address").textContent).toBe(path));
+  expect(trigger).toHaveFocus();
 });

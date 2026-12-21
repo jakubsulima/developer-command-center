@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeActionSchedule, formatActionDate, resolveRoutineTitle } from "./actionPresentation";
+import { actionPrimaryStep, describeActionSchedule, formatActionDate, resolveRoutineTitle } from "./actionPresentation";
 
 describe("prezentacja Działania", () => {
   it.each(["Europe/Warsaw", "America/Los_Angeles"])("traktuje ISO jako datę kalendarzową w %s", (timeZone) => {
@@ -19,4 +19,12 @@ describe("prezentacja Działania", () => {
     expect(resolveRoutineTitle({ recurringTemplateId: "missing" }, [])).toBe("Z Rutyny");
     expect(resolveRoutineTitle({}, [])).toBeUndefined();
   });
+});
+
+it("wymaga decyzji dla blokady i nie oferuje ukończenia w archiwum", () => {
+  expect(actionPrimaryStep({ status: "blocked" })).toBe("resolve");
+  expect(actionPrimaryStep({ status: "testing" })).toBeNull();
+  expect(actionPrimaryStep({ status: "ready", archivedContext: true })).toBeNull();
+  expect(actionPrimaryStep({ status: "ready", archivedAt: "2026-12-19" })).toBeNull();
+  expect(actionPrimaryStep({ status: "completed" })).toBe("reopen");
 });

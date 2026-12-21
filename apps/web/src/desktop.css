@@ -43,7 +43,7 @@
 
   /* One shared column definition aligns headings and every group of Actions. */
   .actions-workspace {
-    --actions-columns: 44px minmax(200px, 1fr) minmax(140px, .5fr) 120px;
+    --actions-columns: 44px minmax(200px, 1fr) minmax(160px, .65fr) 120px;
     --actions-gap: var(--space-4);
     --actions-list-inset: var(--space-2);
     display: grid;
@@ -72,7 +72,7 @@
   }
   .actions-groups { gap: 16px; }
   .actions-collection .actions-group { gap: 8px; }
-  .actions-group > h2 { padding: 8px var(--actions-list-inset) 0; border-inline: 1px solid transparent; }
+  .actions-group > h2 { padding: 8px var(--actions-list-inset) 0; font-size: 14px; border-inline: 1px solid transparent; }
   .actions-collection .actions-list {
     --actions-list-border: 1px;
     --actions-row-radius: calc(var(--radius-panel) - var(--actions-list-border));
@@ -102,12 +102,23 @@
   .actions-collection .actions-list-row > .action-list-row-copy,
   .actions-collection .actions-list-row .action-list-row-copy > .action-signals { display: contents; }
   .actions-collection .action-list-row-status { grid-column: 1; grid-row: 1; }
-  .actions-collection .action-list-row-title { grid-column: 2; grid-row: 1; padding-block: 8px; }
-  .actions-collection .action-list-row-title strong { font-weight: 500; }
-  .actions-collection :is(.action-list-row-context, .action-schedule) { padding-block-start: var(--space-2); line-height: var(--workspace-row-line-height); }
+  .actions-collection .action-list-row-title { grid-column: 2; grid-row: 1; }
+  .actions-collection .action-list-row-title,
+  .actions-collection .action-list-row-context a {
+    display: flex;
+    align-items: center;
+    min-height: var(--action-row-touch-height);
+    min-width: var(--action-row-touch-height);
+  }
+  .actions-collection .action-list-row-title strong { font-size: 15px; font-weight: 500; }
+  .actions-collection .actions-list-row .action-signals .action-schedule { font-size: 13px; line-height: 20px; }
+  .actions-collection :is(.action-list-row-title, .action-list-row-context, .action-schedule) {
+    align-self: center;
+    line-height: var(--workspace-row-line-height);
+  }
   .actions-collection .action-schedule { align-items: start; white-space: normal; overflow-wrap: anywhere; }
   .actions-collection .action-schedule > svg { height: var(--workspace-row-line-height); }
-  .actions-collection .action-list-row-context { grid-column: 3; grid-row: 1; white-space: normal; overflow: visible; font-size: 12px; }
+  .actions-collection .action-list-row-context { grid-column: 3; grid-row: 1; white-space: normal; overflow: visible; font-size: 13px; }
   .actions-collection .action-schedule { grid-column: 4; grid-row: 1; font-size: 13px; }
   .actions-collection .action-pin-signal { grid-column: 2; font-size: 13px; }
   .actions-collection .action-routine-signal { grid-column: 2 / 4; grid-row: 2; font-size: 11px; }
@@ -164,7 +175,7 @@
 }
 
 @media (min-width: 1680px) {
-  .actions-workspace.has-preview { --actions-columns: 44px minmax(200px, 1fr) minmax(140px, .5fr) 120px; --actions-gap: var(--space-4); }
+  .actions-workspace.has-preview { --actions-columns: 44px minmax(200px, 1fr) minmax(160px, .65fr) 120px; --actions-gap: var(--space-4); }
   .has-preview .actions-list-columns > span:nth-child(3) { display: block; }
   .has-preview .actions-list-row .action-list-row-context { grid-column: 3; grid-row: 1; }
   .has-preview .actions-list-row .action-schedule { grid-column: 4; }
@@ -184,8 +195,6 @@
   .app-shell :is(.project-card-grid, .goal-grid, .review-layout, .weekly-review-workspace, .weekly-review-tabpanel) { gap: var(--space-5); }
   .app-shell :is(.goal-card, .review-main, .review-side > .panel, .weekly-history-grid > .panel) { padding: var(--space-5); }
   .app-shell .project-category-section { margin-bottom: var(--space-5); }
-  .app-shell .settings-section { margin: 0; }
-  .app-shell .settings-sections { gap: var(--space-5); }
   .app-shell .page-lead { margin: 0 0 var(--space-5); }
   .app-shell .list-pagination { margin-top: var(--space-5); }
   .app-shell .list-end { margin: var(--space-5) 0 0; }

@@ -28,9 +28,9 @@ function AccountRecoveryHelp() {
   );
 }
 
-export function AuthPage({ unavailableReset = false }: { unavailableReset?: boolean }) {
+export function AuthPage({ unavailableReset = false, recover = false }: { unavailableReset?: boolean; recover?: boolean }) {
   const { mode: authMode, signIn, signUp, continueInDemo } = useAuth();
-  const [mode, setMode] = useState<"sign-in" | "sign-up" | "recover">("sign-in");
+  const [mode, setMode] = useState<"sign-in" | "sign-up" | "recover">(recover ? "recover" : "sign-in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");

@@ -60,7 +60,7 @@ export function ProjectsPage() {
   const viewSummary = t("Projekty w widoku: {0}{1}{2}", filteredProjects.length, grouped && groups.reduce((sum, group) => sum + group.projects.length, 0) > filteredProjects.length ? " (unikatowe)" : "", selectedCategory ? ` · ${selectedCategory}` : "");
 
   return <AppShell addAction={{ label: t("Nowy Projekt"), shortLabel: t("Projekt"), ariaLabel: t("Dodaj nowy Projekt"), quickAdd: { mode: "project", pinnedToToday: false, draftKey: "projects-list", projectCategoryIds: categoryFilter && categoryFilter !== "uncategorized" ? [categoryFilter] : [] } }}>
-    <PageHeading className="project-page-heading" title={t("Projekty")} eyebrow={viewSummary} action={!desktop ? <div className="project-heading-actions">
+    <PageHeading className="project-page-heading" mobileTitle={t("Projekty")} title={t("Projekty")} eyebrow={viewSummary} action={!desktop ? <div className="project-heading-actions">
       <span className={`project-view-status project-view-status-${view}`} aria-label={t("Widok: {0}", viewLabel)}><span aria-hidden="true" />{viewLabel}</span>
       <details className="project-category-menu">
         <summary aria-label={t("Więcej opcji widoku")} title={t("Więcej opcji widoku")}><MoreHorizontal /><span className="sr-only">{t("Więcej opcji widoku")}</span></summary>
@@ -114,7 +114,7 @@ export function ProjectsPage() {
         </div> : null}
         {view !== "active" && project.description?.trim() ? <p className="project-row-description">{project.description.trim()}</p> : null}
         <div className="project-row-metrics">
-          <span><small>{t("Grupy działań")}</small><strong>{counts.goals}</strong></span>
+          <span><small>{t("Grupy")}</small><strong>{counts.goals}</strong></span>
           <span><small>{t("Działania")}</small><strong>{counts.actions}</strong></span>
           <span><small>{t("Wiedza")}</small><strong>{counts.knowledge}</strong></span>
         </div>

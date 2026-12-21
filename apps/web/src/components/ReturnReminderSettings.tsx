@@ -1,7 +1,8 @@
 import { t } from "../i18n/language";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronDown } from "lucide-react";
+import { SettingsSection } from "./SettingsSection";
+import { Bell } from "lucide-react";
 import { useStore } from "../app/useStore";
 import { useAuth } from "../auth/useAuth";
 import { Button, Panel } from "./ui";
@@ -37,8 +38,14 @@ export function ReturnReminderSettings() {
     return () => window.removeEventListener("focus", update);
   }, [supported]);
   const enabled = Boolean(query.data?.enabled);
-  const unavailable = mode === "demo" ? t("Przypomnienia są wyłączone w trybie demo. Na koncie można je włączyć dla tego urządzenia.")
-    : !publicKey ? t("Powiadomienia nie są dostępne w tym wdrożeniu.")
+  if (mode === "demo") {
+    return (
+      <SettingsSection icon={Bell} title={t("Przypomnienia")} description={t("Wyłączone w trybie demo")}>
+        <p>{t("Zaloguj się, aby włączyć przypomnienia na tym urządzeniu.")}</p>
+      </SettingsSection>
+    );
+  }
+  const unavailable = !publicKey ? t("Powiadomienia nie są dostępne w tym wdrożeniu.")
     : !supported ? t("Użyj przeglądarki obsługującej powiadomienia. Na iPhonie dodaj Command do ekranu początkowego i otwórz go stamtąd.")
     : permission === "denied" ? permissionDenied
     : null;
@@ -72,33 +79,29 @@ export function ReturnReminderSettings() {
     catch (error) { setFailed(true); setMessage(error instanceof Error ? error.message : t("Nie udało się wyłączyć przypomnienia.")); }
     finally { setBusy(false); }
   };
+  const description = unavailable ?? (enabled && query.data
+    ? t("Harmonogram włączony · {0}", query.data.local_time.slice(0, 5))
+    : t("Wybierz dni i porę powrotu do aplikacji"));
+
   return (
-    <details className="settings-section">
-      <summary>
-        <Bell aria-hidden="true" />
-        <span><strong>{t("Przypomnienia")}</strong><small>{unavailable ?? t("Wybierz dni i porę powrotu do aplikacji")}</small></span>
-        <ChevronDown aria-hidden="true" />
-      </summary>
-      <div className="settings-section-content">
-        <Panel className="return-reminder-settings">
-          <h2>{t("Przypomnienie o Command")}</h2>
-          <p>{t("Jedna krótka zachęta o wybranej porze. Bez nadrabiania pominiętych dni.")}</p>
-          {mode !== "demo" && query.isPending ? <p>{t("Sprawdzanie ustawień…")}</p> : null}
-          {query.isSuccess ? <p>{enabled ? t("Harmonogram włączony") : t("Harmonogram wyłączony")}</p> : null}
-          {query.isError ? <p role="alert">{query.error.message} <button onClick={() => void query.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
-          <fieldset disabled={busy || Boolean(unavailable) || query.isPending || query.isError}>
-            <legend>{t("Twój rytm")}</legend>
-            <div className="reminder-days">{[[1,t("Pn")],[2,t("Wt")],[3,t("Śr")],[4,t("Cz")],[5,t("Pt")],[6,t("So")],[0,t("Nd")]].map(([day,label]) => <label key={day}><input type="checkbox" checked={days.includes(Number(day))} onChange={(event) => { setDirty(true); setDays((current) => event.target.checked ? [...current, Number(day)] : current.filter((value) => value !== day)); }} />{label}</label>)}</div>
-            <label>{t("Godzina")}<input type="time" value={time} onChange={(event) => { setDirty(true); setTime(event.target.value); }} /></label>
-            <label>{t("Strefa czasowa")}<input value={zone} onChange={(event) => { setDirty(true); setZone(event.target.value); }} /></label>
-            <label>{t("Po otwarciu")}<select value={destination} onChange={(event) => { setDirty(true); setDestination(event.target.value as "/" | "/capture"); }}><option value="/capture">{t("Szybki zapis")}</option><option value="/">{t("Wybierz działanie na dziś")}</option></select></label>
-            {dirty ? <small>{t("Niezapisane zmiany")}</small> : null}
-            <Button disabled={!time || !days.length} loading={busy} onClick={() => void save()}>{enabled ? t("Zapisz na tym urządzeniu") : t("Włącz na tym urządzeniu")}</Button>
-          </fieldset>
-          {enabled ? <Button variant="ghost" loading={busy} onClick={() => void disable()}>{t("Wyłącz przypomnienie")}</Button> : null}
-          {message ? <p role={failed ? "alert" : "status"}>{message}</p> : null}
-        </Panel>
-      </div>
-    </details>
+    <SettingsSection icon={Bell} title={t("Przypomnienia")} description={description}>
+      <Panel className="return-reminder-settings">
+        <p>{t("Jedna krótka zachęta o wybranej porze. Bez nadrabiania pominiętych dni.")}</p>
+        {query.isPending ? <p>{t("Sprawdzanie ustawień…")}</p> : null}
+        {query.isSuccess ? <p>{enabled ? t("Harmonogram włączony") : t("Harmonogram wyłączony")}</p> : null}
+        {query.isError ? <p role="alert">{query.error.message} <button onClick={() => void query.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
+        <fieldset disabled={busy || Boolean(unavailable) || query.isPending || query.isError}>
+          <legend>{t("Twój rytm")}</legend>
+          <div className="reminder-days">{[[1,t("Pn")],[2,t("Wt")],[3,t("Śr")],[4,t("Cz")],[5,t("Pt")],[6,t("So")],[0,t("Nd")]].map(([day,label]) => <label key={day}><input type="checkbox" checked={days.includes(Number(day))} onChange={(event) => { setDirty(true); setDays((current) => event.target.checked ? [...current, Number(day)] : current.filter((value) => value !== day)); }} />{label}</label>)}</div>
+          <label>{t("Godzina")}<input type="time" value={time} onChange={(event) => { setDirty(true); setTime(event.target.value); }} /></label>
+          <label>{t("Strefa czasowa")}<input value={zone} onChange={(event) => { setDirty(true); setZone(event.target.value); }} /></label>
+          <label>{t("Po otwarciu")}<select value={destination} onChange={(event) => { setDirty(true); setDestination(event.target.value as "/" | "/capture"); }}><option value="/capture">{t("Szybki zapis")}</option><option value="/">{t("Wybierz działanie na dziś")}</option></select></label>
+          {dirty ? <small>{t("Niezapisane zmiany")}</small> : null}
+          <Button disabled={!time || !days.length} loading={busy} onClick={() => void save()}>{enabled ? t("Zapisz na tym urządzeniu") : t("Włącz na tym urządzeniu")}</Button>
+        </fieldset>
+        {enabled ? <Button variant="ghost" loading={busy} onClick={() => void disable()}>{t("Wyłącz przypomnienie")}</Button> : null}
+        {message ? <p role={failed ? "alert" : "status"}>{message}</p> : null}
+      </Panel>
+    </SettingsSection>
   );
 }

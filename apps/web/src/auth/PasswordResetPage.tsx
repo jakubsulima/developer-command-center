@@ -80,7 +80,7 @@ export default function PasswordResetPage() {
     <AuthLayout showLanguageSelect={status === "invalid" || status === "saved"}>
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <div className="auth-heading">
-          <h2 ref={heading} tabIndex={-1}>{status === "saved" ? t("Hasło zostało zmienione") : t("Ustaw nowe hasło")}</h2>
+          <h2 ref={heading} tabIndex={-1}>{status === "saved" ? t("Hasło zostało zmienione") : status === "invalid" ? t("Link jest nieważny") : t("Ustaw nowe hasło")}</h2>
           {status === "ready" && <p>{t("Wpisz nowe hasło. Użyj co najmniej 8 znaków.")}</p>}
           {status === "saved" && <p>{t("Zaloguj się do Command przy użyciu nowego hasła.")}</p>}
         </div>
@@ -94,6 +94,7 @@ export default function PasswordResetPage() {
           {error && <p className="auth-message error" role="alert">{error}</p>}
           <Button type="submit" variant="primary" className="auth-submit" loading={busy}>{t("Zapisz nowe hasło")}</Button>
         </>}
+        {status === "invalid" && <Link className="button button-primary" to="/" state={{ recover: true }} replace>{t("Poproś o nowy link")}</Link>}
         {status !== "opening" && <Link className="auth-help" to="/" replace>{t("Wróć do logowania")}</Link>}
       </form>
     </AuthLayout>

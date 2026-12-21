@@ -9,10 +9,12 @@ import { KnowledgeSuggestions } from "../components/KnowledgeSuggestions";
 import "./focus-detail.css";
 import "./goal-edit-dialog.css";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Archive, ArrowDown, ArrowUp, Ban, Check, ChevronDown, Circle, Flag, FolderKanban, History, Link2, LockKeyhole, MoreHorizontal, Pencil, Plus, RotateCcw, SkipForward, Trash2 } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Archive, ArrowDown, ArrowUp, Ban, Check, Circle, Flag, FolderKanban, History, Link2, LockKeyhole, MoreHorizontal, Pencil, Plus, RotateCcw, SkipForward, Trash2 } from "lucide-react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
-import { AppShell, PageActions } from "../components/AppShell";
+import { DetailSurface, DetailSummary } from "../components/DetailSurface";
+import "../components/action-form-dialog.css";
+import { AppShell, PageHeading } from "../components/AppShell";
 import { ActionOverflowButton } from "../components/ActionOverflowButton";
 import { completeActionWithUndo } from "../components/completeActionWithUndo";
 import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
@@ -27,6 +29,7 @@ import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { actionStatusLabels, goalKindLabels, progressKindLabels } from "../domain/labels";
 import { routeForEntity } from "../domain/routes";
 import { ActionResultDialog } from "../components/ActionResultDialog";
+import { requestActionMaterial } from "../components/appQuickAddRequest";
 import { ActionKnowledgeRelations } from "../components/ActionKnowledgeRelations";
 import { ContextNavigation, NavigationLink } from "../components/ContextNavigation";
 import { breadcrumbsForPage, locationAddress, navigationCardId, type NavigationBreadcrumb } from "../domain/navigation";
@@ -42,7 +45,7 @@ import { resolveCompactRoutineTitle } from "../domain/actionPresentation";
 import { isOpenAction } from "../domain/weeklyReview";
 
 export function GoalDetailPage() {
-  const { state, updateAction, setActionStatus, undoActionCompletion, setNextAction, addProgress, updateGoal, setGoalStatus, setGoalVisibility, linkKnowledge, unlinkKnowledge } = useStore();
+  const { state, loading, updateAction, setActionStatus, undoActionCompletion, setNextAction, addProgress, updateGoal, setGoalStatus, setGoalVisibility, linkKnowledge, unlinkKnowledge } = useStore();
   const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const actionMutation = useKeyedMutation();
   const { goalId } = useParams();
@@ -82,6 +85,7 @@ export function GoalDetailPage() {
   const goalDraft = usePersistentDraft("goal-edit", initialGoalForm, 450, { targetId: goalId ?? "new", baseVersion: goal?.version, enabled: Boolean(goalId) });
   const goalForm = goalDraft.value;
   const setGoalForm = goalDraft.setValue;
+  const [materialActionId, setMaterialActionId] = useState<string>();
   const [actionMenuId, setActionMenuId] = useState<string>();
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
@@ -97,6 +101,7 @@ export function GoalDetailPage() {
   const progressContentRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (progressDraft.restored) setProgressOpen(true); }, [progressDraft.restored]);
   useEffect(() => { const id = searchParams.get("action"); if (id) requestAnimationFrame(() => { const target = document.querySelector<HTMLElement>(`[data-action-id="${CSS.escape(id)}"]`); target?.scrollIntoView?.({ block: "center", behavior: "auto" }); target?.focus(); }); }, [searchParams, state.actions]);
+  if (!goal && loading) return <AppShell navigationReady={false}><p role="status">{t("Ładowanie…")}</p></AppShell>;
   if (!goal) return <AppShell><EmptyState icon={<Flag />} title={t("Nie znaleziono grupy")} detail={t("Grupa nie istnieje albo nie jest dostępna w tej przestrzeni pracy.")} action={<Button onClick={() => navigate("/goals")}>{t("Wróć do grup działań")}</Button>} /></AppShell>;
   const isCategory = actionGroupType(goal) === "category";
   const conversionBlocker = isCategory ? undefined : categoryConversionBlocker(state, goal);
@@ -172,11 +177,15 @@ export function GoalDetailPage() {
     if (!current || !adjacent) return;
     await Promise.all([updateAction(current.id, { position: adjacent.position }), updateAction(adjacent.id, { position: current.position })]);
   };
-  const changeGoalVisibility = async (visibility: "archived" | "trashed") => {
+  const changeGoalVisibility = async (visibility: "archived" | "trashed" | "active") => {
     if (visibilitySaving) return;
     setVisibilitySaving(true); setVisibilityError("");
     try {
       await setGoalVisibility(goal.id, visibility);
+      if (visibility === "active") {
+        notifyUndo({ event: "changed", message: t("Przywrócono grupę."), undo: () => setGoalVisibility(goal.id, goal.visibility) });
+        return;
+      }
       notifyUndo({ event: visibility === "archived" ? "archived" : "changed", message: visibility === "archived" ? t("Grupa zarchiwizowana.") : t("Grupa przeniesiona do Kosza."), undo: () => setGoalVisibility(goal.id, "active") });
       setTrashOpen(false);
       navigate(`/goals?status=${visibility}`);
@@ -206,9 +215,10 @@ export function GoalDetailPage() {
     }
   };
 
+  const inactive = goal.visibility === "archived" || goal.visibility === "trashed" || (project && (project.visibility === "archived" || project.visibility === "trashed"));
   const actionNavigation = { breadcrumbs, returnTo: locationAddress(location), returnLabel: t("Grupa: {0}", goal.title) };
   const renderAction = (action: GoalAction, featured = false) => {
-    const readOnly = !isActiveAction(action);
+    const readOnly = Boolean(inactive) || !isActiveAction(action);
     const actionKey = `goal-action:${action.id}`;
     const statusKey = `goal-action-status:${action.id}`;
     const error = actionMutation.error(actionKey) ?? actionMutation.error(statusKey);
@@ -220,7 +230,7 @@ export function GoalDetailPage() {
       indicator={featured || action.isNext ? <span className="action-next-badge">{t("Następne")}</span> : null}
       description={action.detail || undefined}
       tools={!readOnly ? <ActionOverflowButton action={action} busy={actionMutation.isBusy(actionKey)} onClick={() => setActionMenuId(action.id)} /> : undefined}>
-      {!featured && action.checklist.length ? <ActionChecklist action={action} busy={actionMutation.isBusy(actionKey) || actionMutation.isBusy(statusKey) || actionMutation.isBusy(`goal-action-edit:${action.id}`)} collapsible /> : null}
+      {!featured && action.checklist.length ? <ActionChecklist action={readOnly ? { ...action, archivedContext: true } : action} busy={actionMutation.isBusy(actionKey) || actionMutation.isBusy(statusKey) || actionMutation.isBusy(`goal-action-edit:${action.id}`)} collapsible /> : null}
       {error && !readOnly ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void (actionMutation.retry(actionKey) ?? actionMutation.retry(statusKey))?.()}>{t("Spróbuj ponownie")}</button></p> : null}
       {!featured && !readOnly ? <>
         <div className="action-menu">
@@ -235,8 +245,9 @@ export function GoalDetailPage() {
           {!['completed', 'cancelled'].includes(action.status) && <Button variant="danger" loading={actionMutation.isBusy(`goal-action:${action.id}`)} onClick={() => { const previous = action.status; void actionMutation.run(`goal-action:${action.id}`, async () => { await setActionStatus(action.id, "cancelled"); notifyActionStatus({ status: "cancelled", message: t("Działanie anulowane."), undo: () => setActionStatus(action.id, previous, action.blocker) }); }); }}><Ban />{t("Anuluj Działanie")}</Button>}
         </div>
         <KnowledgeSuggestions projectId={goal.areaId} target={{ goalId: goal.id }} />
-        <ActionKnowledgeRelations action={action} navigation={actionNavigation} />
       </> : null}
+      {!readOnly && <ActionKnowledgeRelations action={action} navigation={actionNavigation}
+        onClosePicker={materialActionId === action.id ? () => setMaterialActionId(undefined) : undefined} />}
     </ActionListRow>;
   };
 
@@ -260,61 +271,110 @@ export function GoalDetailPage() {
     });
   };
 
-  return <AppShell appearance="focus-detail" addAction={{ label: t("Nowe Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj Działanie do grupy {0}", goal.title), quickAdd: { mode: "action", goalId: goal.id, areaId: goal.areaId, pinnedToToday: false, draftKey: `goal-${goal.id}` } }}>
-    <div className="goal-detail-toolbar"><ContextNavigation current={currentBreadcrumb} fallbackBreadcrumbs={fallbackBreadcrumbs} fallbackReturnTo={project ? `/projects/${encodeURIComponent(project.id)}` : "/goals"} fallbackReturnLabel={project ? t("Projekt: {0}", project.name) : t("Wszystkie grupy")} showBack /><PageActions /><details className="goal-more-menu"><summary aria-label={t("Opcje grupy")} title={t("Opcje grupy")}><MoreHorizontal /><span className="sr-only">{t("Opcje grupy")}</span></summary><div>
-      <div className="goal-menu-context"><span>{actionGroupTypeLabels[actionGroupType(goal)]} · {goalKindLabels[goal.kind]}</span><strong>{project?.name ?? t("Bez Projektu")}</strong><small>{priorityLabel} · {goal.targetDate ? t("Termin {0}", new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${goal.targetDate}T12:00:00Z`))) : t("Bez daty docelowej")}</small></div>
+  if (inactive) return <AppShell appearance="focus-detail">
+    <PageHeading className="detail-surface-toolbar" context={<ContextNavigation current={{ label: goal.title, to: goalRoute }}
+      fallbackBreadcrumbs={fallbackBreadcrumbs} fallbackReturnTo="/goals" fallbackReturnLabel={t("Wszystkie grupy")} showBack="outside-trail" includeCurrent />} />
+    <section className="detail-surface"><header className="detail-surface-header"><h1>{goal.title}</h1></header>
+    {project && project.visibility !== "active" && <NavigationLink {...actionNavigation} to={`/projects/${encodeURIComponent(project.id)}`}>{t("Projekt: {0}", project.name)}</NavigationLink>}
+    <p role="status">{goal.visibility === "trashed" ? t("W Koszu") : goal.visibility === "archived" ? t("W Archiwum") : t("Projekt jest nieaktywny.")}</p>
+    {goal.visibility !== "active" && <p>{project && project.visibility !== "active"
+      ? t("Aby pracować w grupie, przywróć także projekt.") : t("Po przywróceniu grupa wróci na listę grup.")}</p>}
+    {goal.outcome && <p>{goal.outcome}</p>}
+    {(goal.visibility === "archived" || goal.visibility === "trashed") && <Button loading={visibilitySaving} onClick={() => void changeGoalVisibility("active")}>{t("Przywróć")}</Button>}
+    {visibilityError && <p role="alert">{visibilityError}</p>}
+    {criteria.length > 0 && <section><h2>{t("Kryteria sukcesu")}</h2><ul>{criteria.map(item => <li key={item.id}>{item.title}</li>)}</ul></section>}
+    <div role="list" aria-label={t("Działania")}>{groupActions.map(action => renderAction(action))}</div>
+    {linkedKnowledge.map(({ link, item }) => item && <NavigationLink key={link.id} {...actionNavigation} to={`/knowledge/${encodeURIComponent(item.id)}`}>{item.title}</NavigationLink>)}
+    </section>
+  </AppShell>;
+  return <AppShell appearance="focus-detail" addAction={{ label: t("Nowe Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj Działanie do grupy {0}", goal.title), inline: true, onClick: () => {
+    const input = newActionInputRef.current;
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView?.({ block: "center" });
+  } }}>
+    <PageHeading className="detail-surface-toolbar"
+      context={<ContextNavigation current={{ label: goal.title, to: goalRoute }} fallbackBreadcrumbs={fallbackBreadcrumbs} fallbackReturnTo={project ? `/projects/${encodeURIComponent(project.id)}` : "/goals"} fallbackReturnLabel={project ? t("Projekt: {0}", project.name) : t("Wszystkie grupy")} showBack="outside-trail" includeCurrent />}
+      action={<div className="detail-surface-tools">
+      <Button variant="ghost" aria-label={t("Edytuj grupę")} onClick={openGoalEditor}><Pencil aria-hidden="true" /><span>{t("Edytuj")}</span></Button>
+      <details className="goal-more-menu"><summary aria-label={t("Opcje grupy")} title={t("Opcje grupy")}><MoreHorizontal /><span className="sr-only">{t("Opcje grupy")}</span></summary><div>
+      <div className="goal-menu-context"><span>{actionGroupTypeLabels[actionGroupType(goal)]} · {goalKindLabels[goal.kind]}</span><strong>{project?.name ?? t("Bez Projektu")}</strong>{!isCategory && <small>{priorityLabel} · {goal.targetDate ? t("Termin {0}", new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${goal.targetDate}T12:00:00Z`))) : t("Bez daty docelowej")}</small>}</div>
       <label className="goal-menu-field" htmlFor="goal-status"><span>{t("Stan grupy")}</span><select id="goal-status" value={goal.status} disabled={goalStatusSaving} aria-busy={goalStatusSaving} onChange={(event) => { const status = event.target.value as typeof goal.status; closeGoalMenu(event.currentTarget); if (status === "achieved" || status === "abandoned") { setGoalStatusError(""); setPendingGoalStatus(status); } else void changeGoalStatus(status); }}><option value="active">{t("Aktywny")}</option><option value="paused">{t("Wstrzymany")}</option>{!isCategory ? <><option value="achieved">{t("Ukończone")}</option><option value="abandoned">{t("Porzucone")}</option></> : null}</select></label>
-      <AIContextExport target={{ type: "goal", id: goal.id }} /><Button onClick={(event) => { closeGoalMenu(event.currentTarget); openGoalEditor(); }}><Pencil />{t("Edytuj grupę")}</Button>
+      {!isCategory && goal.status === "active" && historicalActions.length > 0 && !openActions.length && (
+        <Button onClick={event => {
+          closeGoalMenu(event.currentTarget);
+          setGoalStatusError("");
+          setPendingGoalStatus("achieved");
+        }}><Check />{t("Zamknij zadanie")}</Button>
+      )}
+      <AIContextExport target={{ type: "goal", id: goal.id }} />
       <Button loading={visibilitySaving} onClick={() => void changeGoalVisibility("archived")}><Archive />{t("Archiwizuj")}</Button>
       <Button variant="danger" disabled={visibilitySaving} onClick={(event) => { closeGoalMenu(event.currentTarget); setVisibilityError(""); setTrashOpen(true); }}><Trash2 />{t("Przenieś do kosza")}</Button>
-    </div></details></div>
-    <section className="goal-overview">
-      <div className="goal-overview-main"><h1>{goal.title}</h1>{project ? <NavigationLink className="goal-project-link" to={`/projects/${encodeURIComponent(project.id)}`} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={t("Grupa: {0}", goal.title)}><FolderKanban />{project.name}<ChevronDown /></NavigationLink> : null}
+    </div></details></div>} />
+    <DetailSurface title={goal.title} metadata={<>
         <div className="goal-overview-metadata">
-          <span className="badge">{actionGroupTypeLabels[actionGroupType(goal)]}</span>
-          {!isCategory && goal.visibility === "active" ? <Button variant="ghost" aria-label={t("Zmień ważność: {0}", priorityLabel)} onClick={openGoalEditor}><Pencil aria-hidden="true" />{priorityLabel}</Button> : null}
+          {project && !breadcrumbs.slice(-3, -1).some(crumb => crumb.to?.split(/[?#]/, 1)[0] === `/projects/${encodeURIComponent(project.id)}`) ?
+            <NavigationLink className="goal-project-link" to={`/projects/${encodeURIComponent(project.id)}`} {...actionNavigation}>
+              <FolderKanban aria-hidden="true" />{project.name}
+            </NavigationLink> : null}
+          <span className="group-status" data-status={goal.status}>{({ active: t("Aktywna"), paused: t("Wstrzymana"), achieved: t("Ukończona"), abandoned: t("Porzucona") })[goal.status]}</span>
+          {!isCategory && goal.targetDate && <time dateTime={goal.targetDate}>{t("Termin {0}", new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${goal.targetDate}T12:00:00Z`)))}</time>}
+          {!isCategory && (goal.priority === "high" || goal.priority === "low") ? <Button variant="ghost" data-priority={goal.priority} aria-label={t("Zmień ważność: {0}", priorityLabel)} onClick={openGoalEditor}><Pencil aria-hidden="true" />{priorityLabel}</Button> : null}
         </div>
-        {goal.outcome ? <p><span className="goal-outcome-label">{isCategory ? t("Opis") : t("Opis i rezultat")}</span>{goal.outcome}</p> : null}
-      </div>
-    </section>
+        {openActions.length > 5 && <div className="group-section-links">
+          {!isCategory && criteria.length > 0 && <a href="#goal-criteria-title">{t("Kryteria sukcesu")}</a>}
+          <a href="#group-progress">{t("Historia postępu")}</a>
+        </div>}
     {goalStatusError && !pendingGoalStatus ? <p className="inline-mutation-error" role="alert">{goalStatusError}</p> : null}
     {visibilityError && !trashOpen ? <p className="inline-mutation-error" role="alert">{visibilityError} <button type="button" onClick={() => void changeGoalVisibility("archived")}>{t("Spróbuj ponownie")}</button></p> : null}
-    <div className="goal-detail-body">
-    <Panel className="goal-next-step group-actions-surface" aria-labelledby="group-actions-title">
-      <div className="section-heading"><div><h2 id="group-actions-title">{t("Działania")}</h2><span>{openActions.length} {t("otwartych ·")}{" "}{historicalActions.filter((action) => action.status === "completed").length} {t("ukończonych")}</span></div></div>
-      {actions.length ? <ActionStatusHoldHint /> : null}
-      <div ref={actionsSectionRef} className="action-list" role="list">{openActions.map((action) => renderAction(action, action.id === nextAction?.id))}</div>
-      <InlineGoalAction goal={goal} inputRef={newActionInputRef} />
-      {historicalActions.length ? <details className="goal-action-history"><summary><History />{t("Historia Działań")}{" "}<span>{historicalActions.length}</span></summary><div className="action-list" role="list">{historicalActions.map((action) => renderAction(action))}</div></details> : null}
-      {!isCategory && goal.status === "active" && historicalActions.length > 0 && !openActions.length ? <div className="group-completion-notice"><p>{t("Nie ma już otwartych Działań. Jeśli cała praca jest gotowa, zamknij zadanie nadrzędne.")}</p><Button onClick={() => { setGoalStatusError(""); setPendingGoalStatus("achieved"); }}>{t("Zamknij zadanie")}</Button></div> : null}
-    </Panel>
-    {!isCategory ? <section className="goal-criteria-surface" aria-labelledby="goal-criteria-title"><div className="goal-section-heading"><div><h2 id="goal-criteria-title">{t("Kryteria sukcesu")}</h2></div><strong>{criteria.length ? t("{0} z {1}", completedCriteria, criteria.length) : ""}</strong></div>{criteria.length ? <><ul className="plain-list">{visibleCriteria.map((item) => { const key = `criterion:${item.id}`; return <li key={item.id}><label className="criterion-check"><input type="checkbox" checked={item.completed} disabled={actionMutation.isBusy(key)} onChange={() => void actionMutation.run(key, () => updateGoal(goal.id, { criteria: criteria.map((criterion) => criterion.id === item.id ? { ...criterion, completed: !criterion.completed } : criterion) }))} />{item.completed ? <Check /> : <Circle />}<span>{item.title}</span></label>{actionMutation.error(key) ? <p className="inline-mutation-error" role="alert">{actionMutation.error(key)} <button type="button" onClick={() => void actionMutation.retry(key)?.()}>{t("Spróbuj ponownie")}</button></p> : null}</li>; })}</ul>{criteria.length > 3 ? <button type="button" className="show-more-link" onClick={() => setCriteriaExpanded((current) => !current)}>{criteriaExpanded ? t("Pokaż mniej") : t("Pokaż wszystkie ({0})", criteria.length)}</button> : null}</> : <div className="criteria-empty"><p className="muted-copy">{t("Nie określono jeszcze kryteriów sukcesu.")}</p><Button variant="ghost" onClick={openGoalEditor}><Plus />{t("Dodaj kryteria")}</Button></div>}</section> : null}
+      </>}
+      aside={(
     <Panel className="goal-secondary" aria-label={t("Szczegóły grupy")}>
-      <div className="goal-secondary-list">
-        <details className="goal-secondary-section" open={searchParams.has("progress") || undefined}>
-          <summary><span className="goal-secondary-icon"><History /></span><span className="goal-secondary-label"><strong>{t("Historia postępu")}</strong><small>{t("Decyzje, rezultaty i wcześniejsze aktualizacje")}</small></span><span className="goal-secondary-count">{updates.length}{progressPage.hasNextPage ? "+" : ""}</span><ChevronDown /></summary>
-          <div className="goal-secondary-content"><div className="timeline">{updates.map((entry) => <div key={entry.id} tabIndex={-1} ref={node => { if (node && searchParams.get("progress") === entry.id && !node.dataset.visited) { node.dataset.visited = "true"; node.focus(); } }}><span>{progressKindLabels[entry.kind]}</span><p>{entry.content}</p><time>{new Date(entry.createdAt).toLocaleString(locale)}</time></div>)}{!updates.length && <p className="muted-copy">{t("Pierwsza krótka aktualizacja zbuduje historię postępu.")}</p>}</div>{progressPage.isError && updates.length ? <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać dalszej historii postępu.")}</p> : null}{updates.length && progressPage.hasNextPage ? <div className="list-pagination"><Button loading={progressPage.isFetchingNextPage} onClick={() => void progressPage.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}</div>
-        </details>
-        <details className="goal-secondary-section" open={isCategory || undefined}>
-          <summary><span className="goal-secondary-icon"><Link2 /></span><span className="goal-secondary-label"><strong>{t("Powiązana Wiedza")}</strong><small>{t("Materiały wspierające tę grupę")}</small></span><span className="goal-secondary-count">{linkedKnowledge.length}</span><ChevronDown /></summary>
-          <div className="goal-secondary-content">{linkedKnowledge.map(({ link, item }) => <div className="linked-knowledge" key={link.id} data-navigation-card-id={navigationCardId("knowledge", item!.id)} tabIndex={-1}><NavigationLink to={routeForEntity({ type: "knowledge", id: item!.id })} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={t("Grupa: {0}", goal.title)} sourceCardId={navigationCardId("knowledge", item!.id)}>{item!.title}</NavigationLink><Button variant="ghost" aria-label={t("Odłącz {0}", item!.title)} onClick={() => void unlinkKnowledge(link.id)}>×</Button></div>)}<div className="inline-link"><select aria-label={t("Element Wiedzy")} value={knowledgeId} onChange={(event) => setKnowledgeId(event.target.value)}><option value="">{t("Wybierz materiał…")}</option>{state.knowledge.filter((item) => !links.some((link) => link.knowledgeItemId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><Button disabled={!knowledgeId} onClick={() => void linkKnowledge(knowledgeId, { goalId: goal.id }, "material").then(() => setKnowledgeId(""))}>{t("Połącz")}</Button></div></div>
-        </details>
-        {legacySessions.length > 0 ? <details className="goal-secondary-section"><summary><span className="goal-secondary-icon"><History /></span><span className="goal-secondary-label"><strong>{t("Historia pracy")}</strong><small>{t("Dawne sesje tylko do odczytu")}</small></span><span className="goal-secondary-count">{legacySessions.length}</span><ChevronDown /></summary><div className="goal-secondary-content">{legacySessions.map((session) => <Link className="history-link" key={session.id} to={`/history/focus/${session.id}`}>{new Date(session.startedAt).toLocaleString(locale)}<span>{session.endedAt ? t("Zakończona") : t("Historyczna")}</span></Link>)}</div></details> : null}
+      <div className="goal-secondary-list" id="group-progress" tabIndex={-1}>
+        <details className="group-disclosure" open={searchParams.has("progress") || progressDraft.restored || undefined}>
+          <DetailSummary icon={History}><span>{t("Historia postępu")}</span>{updates.length > 0 && <span>({updates.length}{progressPage.hasNextPage ? "+" : ""})</span>}</DetailSummary>
         <h3 className="sr-only">{t("Szybki wpis postępu")}</h3>
-        <details className="goal-secondary-section goal-progress-section" open={progressOpen} onToggle={(event) => { const open = event.currentTarget.open; setProgressOpen(open); if (open) progressContentRef.current?.focus(); }}>
-          <summary><span className="goal-secondary-icon"><Plus /></span><span className="goal-secondary-label"><strong>{t("Dodaj wpis postępu")}</strong><small>{progressDraft.restored ? t("Odtworzono niezapisany szkic") : t("Zachowaj ważną zmianę przy tej grupie")}</small></span><ChevronDown /></summary>
+        <details className="goal-progress-section" open={progressOpen} onToggle={(event) => { const open = event.currentTarget.open; setProgressOpen(open); if (open) progressContentRef.current?.focus(); }}>
+          <DetailSummary icon={Plus}>{t("Dodaj wpis postępu")}</DetailSummary>
           <div className="goal-secondary-content"><form className="progress-form" onSubmit={saveProgress}><label className="progress-form-field" htmlFor="goal-progress-kind"><span>{t("Rodzaj aktualizacji")}</span><select disabled={actionMutation.isBusy("goal-progress") || Boolean(progressCompletion.receipt)} id="goal-progress-kind" aria-label={t("Rodzaj aktualizacji")} value={progress.kind} onChange={(event) => setProgress((current) => ({ ...current, kind: event.target.value as typeof current.kind }))}>{Object.entries(progressKindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="progress-form-field progress-form-content" htmlFor="goal-progress-content"><span>{t("Treść aktualizacji")}</span><textarea ref={progressContentRef} disabled={actionMutation.isBusy("goal-progress") || Boolean(progressCompletion.receipt)} id="goal-progress-content" aria-label={t("Treść aktualizacji")} placeholder={t("Co się zmieniło?")} rows={3} value={progress.content} onChange={(event) => setProgress((current) => ({ ...current, content: event.target.value }))} required /></label><div className="progress-form-feedback"><DraftStatus status={progressDraft.status} errorMessage={progressDraft.errorMessage} onRetry={() => void progressDraft.retry()} onCopy={() => void navigator.clipboard?.writeText(progress.content)} />{actionMutation.error("goal-progress") && !progressCompletion.receipt ? <p className="inline-mutation-error" role="alert">{actionMutation.error("goal-progress")} <button type="button" onClick={() => void actionMutation.retry("goal-progress")?.()}>{t("Spróbuj ponownie")}</button></p> : null}</div>{progressCompletion.receipt ? <Button type="button" onClick={() => progressCompletion.finish(() => progressDraft.clear({ kind: "note", content: "", commandId: crypto.randomUUID(), receipt: undefined }))}>{t("Usuń zapisany szkic")}</Button> : null}<Button type="submit" loading={actionMutation.isBusy("goal-progress")} disabled={!progress.content.trim() || Boolean(progressCompletion.receipt)}>{t("Zapisz postęp")}</Button></form></div>
         </details>
+          <div className="goal-secondary-content"><div className="timeline">{updates.map((entry) => <div key={entry.id} tabIndex={-1} ref={node => { if (node && searchParams.get("progress") === entry.id && !node.dataset.visited) { node.dataset.visited = "true"; node.focus(); } }}><span>{progressKindLabels[entry.kind]}</span><p>{entry.content}</p><time>{new Date(entry.createdAt).toLocaleString(locale)}</time></div>)}{!updates.length && <p className="muted-copy">{t("Pierwsza krótka aktualizacja zbuduje historię postępu.")}</p>}</div>{progressPage.isError && updates.length ? <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać dalszej historii postępu.")}</p> : null}{updates.length && progressPage.hasNextPage ? <div className="list-pagination"><Button loading={progressPage.isFetchingNextPage} onClick={() => void progressPage.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}</div>
+        </details>
+        <details className="group-disclosure" open={(isCategory && linkedKnowledge.length > 0) || undefined}>
+          <DetailSummary icon={Link2}><span>{t("Powiązana Wiedza")}</span>{linkedKnowledge.length > 0 && <span>({linkedKnowledge.length})</span>}</DetailSummary>
+          <div className="goal-secondary-content">{linkedKnowledge.map(({ link, item }) => <div className="linked-knowledge" key={link.id} data-navigation-card-id={navigationCardId("knowledge", item!.id)} tabIndex={-1}><NavigationLink to={routeForEntity({ type: "knowledge", id: item!.id })} breadcrumbs={breadcrumbs} returnTo={locationAddress(location)} returnLabel={t("Grupa: {0}", goal.title)} sourceCardId={navigationCardId("knowledge", item!.id)}>{item!.title}</NavigationLink><Button variant="ghost" aria-label={t("Odłącz {0}", item!.title)} onClick={() => void unlinkKnowledge(link.id)}>×</Button></div>)}<div className="inline-link"><select aria-label={t("Element Wiedzy")} value={knowledgeId} onChange={(event) => setKnowledgeId(event.target.value)}><option value="">{t("Wybierz materiał…")}</option>{state.knowledge.filter((item) => !links.some((link) => link.knowledgeItemId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><Button disabled={!knowledgeId} onClick={() => void linkKnowledge(knowledgeId, { goalId: goal.id }, "material").then(() => setKnowledgeId(""))}>{t("Połącz")}</Button></div></div>
+        </details>
+        {legacySessions.length > 0 ? <details className="group-disclosure"><DetailSummary icon={History}>{t("Historia pracy")} ({legacySessions.length})</DetailSummary><div className="goal-secondary-content">{legacySessions.map((session) => <NavigationLink {...actionNavigation} className="history-link" key={session.id} to={`/history/focus/${session.id}`}>{new Date(session.startedAt).toLocaleString(locale)}<span>{session.endedAt ? t("Zakończona") : t("Historyczna")}</span></NavigationLink>)}</div></details> : null}
       </div>
     </Panel>
-    </div>
-    <Modal open={Boolean(actionMenuId)} closeDisabled={Boolean(actionMenuId && actionMutation.isBusy(`goal-action:${actionMenuId}`))} title={t("Działanie — więcej opcji")} onClose={() => setActionMenuId(undefined)}>{(() => { const action = actions.find((candidate) => candidate.id === actionMenuId); if (!action) return null; const key = `goal-action:${action.id}`; return <div className="mobile-action-sheet"><Button disabled={actionMutation.isBusy(key)} onClick={() => { setActionMenuId(undefined); openActionEditor(action); }}><Pencil />{t("Edytuj")}</Button>{action.id !== actions[0]?.id ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await move(action.id, -1); setActionMenuId(undefined); })}><ArrowUp />{t("Przesuń wyżej")}</Button> : null}{action.id !== actions.at(-1)?.id ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await move(action.id, 1); setActionMenuId(undefined); })}><ArrowDown />{t("Przesuń niżej")}</Button> : null}{["ready", "in_progress"].includes(action.status) && !action.isNext ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await setNextAction(goal.id, action.id); setActionMenuId(undefined); })}>{t("Ustaw jako następne")}</Button> : null}<Button loading={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await updateAction(action.id, { pinnedToToday: !action.pinnedToToday }); setActionMenuId(undefined); })}>{action.pinnedToToday ? t("Odepnij od Startu") : t("Przypnij do Startu")}</Button>{["ready", "in_progress", "testing"].includes(action.status) ? <Button disabled={actionMutation.isBusy(key)} onClick={() => { setActionMenuId(undefined); setDialogError(""); setBlockActionId(action.id); }}><LockKeyhole />{t("Zablokuj")}</Button> : null}{action.status === "blocked" ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await setActionStatus(action.id, "ready"); setActionMenuId(undefined); })}><RotateCcw />{t("Odblokuj")}</Button> : null}{action.recurringTemplateId ? <Button loading={actionMutation.isBusy(key)} onClick={() => { const previous = action.status; void actionMutation.run(key, async () => { await setActionStatus(action.id, "skipped"); setActionMenuId(undefined); notifyActionStatus({ status: "skipped", message: t("Działanie pominięte."), undo: () => setActionStatus(action.id, previous, action.blocker) }); }); }}><SkipForward />{t("Pomiń")}</Button> : null}{!["completed", "cancelled"].includes(action.status) ? <Button variant="danger" loading={actionMutation.isBusy(key)} onClick={() => { const previous = action.status; void actionMutation.run(key, async () => { await setActionStatus(action.id, "cancelled"); setActionMenuId(undefined); notifyActionStatus({ status: "cancelled", message: t("Działanie anulowane."), undo: () => setActionStatus(action.id, previous, action.blocker) }); }); }}><Ban />{t("Anuluj Działanie")}</Button> : null}{actionMutation.error(key) ? <p className="inline-mutation-error" role="alert">{actionMutation.error(key)} <button type="button" onClick={() => void actionMutation.retry(key)?.()}>{t("Spróbuj ponownie")}</button></p> : null}</div>; })()}</Modal>
+      )}>
+      {goal.outcome && <p className="goal-description">{goal.outcome}</p>}
+    <Panel className="goal-next-step group-actions-surface" aria-labelledby="group-actions-title">
+      <div className="section-heading"><h2 id="group-actions-title">{t("Działania")}</h2><span>{t("Otwarte")} ({openActions.length}) · {t("Ukończone")} ({historicalActions.filter((action) => action.status === "completed").length})</span></div>
+      {openActions.length ? <ActionStatusHoldHint /> : null}
+      <div ref={actionsSectionRef} className="action-list" role="list">{openActions.map((action) => renderAction(action, action.id === nextAction?.id))}</div>
+      <InlineGoalAction goal={goal} inputRef={newActionInputRef} />
+      {historicalActions.length ? <details className="goal-action-history"><DetailSummary icon={History}><span>{t("Historia Działań")}</span> ({historicalActions.length})</DetailSummary><div className="action-list" role="list">{historicalActions.map((action) => renderAction(action))}</div></details> : null}
+
+    </Panel>
+    {!isCategory && criteria.length > 0 ? <section className="goal-criteria-surface" aria-labelledby="goal-criteria-title"><div className="goal-section-heading"><div><h2 id="goal-criteria-title" tabIndex={-1}>{t("Kryteria sukcesu")}</h2></div><strong>{t("{0} z {1}", completedCriteria, criteria.length)}</strong></div><ul className="plain-list">{visibleCriteria.map((item) => { const key = `criterion:${item.id}`; return <li key={item.id}><label className="criterion-check"><input type="checkbox" checked={item.completed} disabled={actionMutation.isBusy(key)} onChange={() => void actionMutation.run(key, () => updateGoal(goal.id, { criteria: criteria.map((criterion) => criterion.id === item.id ? { ...criterion, completed: !criterion.completed } : criterion) }))} />{item.completed ? <Check /> : <Circle />}<span>{item.title}</span></label>{actionMutation.error(key) ? <p className="inline-mutation-error" role="alert">{actionMutation.error(key)} <button type="button" onClick={() => void actionMutation.retry(key)?.()}>{t("Spróbuj ponownie")}</button></p> : null}</li>; })}</ul>{criteria.length > 3 ? <button type="button" className="show-more-link" onClick={() => setCriteriaExpanded((current) => !current)}>{criteriaExpanded ? t("Pokaż mniej") : t("Pokaż wszystkie ({0})", criteria.length)}</button> : null}</section> : null}
+    </DetailSurface>
+    <Modal open={Boolean(actionMenuId)} closeDisabled={Boolean(actionMenuId && actionMutation.isBusy(`goal-action:${actionMenuId}`))} title={t("Działanie — więcej opcji")} onClose={() => setActionMenuId(undefined)}>{(() => { const action = actions.find((candidate) => candidate.id === actionMenuId); if (!action) return null; const key = `goal-action:${action.id}`; return <div className="mobile-action-sheet"><Button disabled={actionMutation.isBusy(key)} onClick={() => { setActionMenuId(undefined); setStatusTarget({ action, menu: true }); }}><Circle />{t("Zmień status")}</Button><Button disabled={actionMutation.isBusy(key)} onClick={() => { setActionMenuId(undefined); openActionEditor(action); }}><Pencil />{t("Edytuj")}</Button>
+      <Button onClick={() => {
+        setActionMenuId(undefined);
+        requestActionMaterial(action);
+      }}><Plus />{t("Dodaj materiał")}</Button>
+      <Button onClick={() => {
+        setActionMenuId(undefined);
+        setMaterialActionId(action.id);
+      }}><Link2 />{t("Połącz wiedzę")}</Button>
+      {action.id !== actions[0]?.id ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await move(action.id, -1); setActionMenuId(undefined); })}><ArrowUp />{t("Przesuń wyżej")}</Button> : null}{action.id !== actions.at(-1)?.id ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await move(action.id, 1); setActionMenuId(undefined); })}><ArrowDown />{t("Przesuń niżej")}</Button> : null}{["ready", "in_progress"].includes(action.status) && !action.isNext ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await setNextAction(goal.id, action.id); setActionMenuId(undefined); })}>{t("Ustaw jako następne")}</Button> : null}<Button loading={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await updateAction(action.id, { pinnedToToday: !action.pinnedToToday }); setActionMenuId(undefined); })}>{action.pinnedToToday ? t("Odepnij od Startu") : t("Przypnij do Startu")}</Button>{["ready", "in_progress", "testing"].includes(action.status) ? <Button disabled={actionMutation.isBusy(key)} onClick={() => { setActionMenuId(undefined); setDialogError(""); setBlockActionId(action.id); }}><LockKeyhole />{t("Zablokuj")}</Button> : null}{action.status === "blocked" ? <Button disabled={actionMutation.isBusy(key)} onClick={() => void actionMutation.run(key, async () => { await setActionStatus(action.id, "ready"); setActionMenuId(undefined); })}><RotateCcw />{t("Odblokuj")}</Button> : null}{action.recurringTemplateId ? <Button loading={actionMutation.isBusy(key)} onClick={() => { const previous = action.status; void actionMutation.run(key, async () => { await setActionStatus(action.id, "skipped"); setActionMenuId(undefined); notifyActionStatus({ status: "skipped", message: t("Działanie pominięte."), undo: () => setActionStatus(action.id, previous, action.blocker) }); }); }}><SkipForward />{t("Pomiń")}</Button> : null}{!["completed", "cancelled"].includes(action.status) ? <Button variant="danger" loading={actionMutation.isBusy(key)} onClick={() => { const previous = action.status; void actionMutation.run(key, async () => { await setActionStatus(action.id, "cancelled"); setActionMenuId(undefined); notifyActionStatus({ status: "cancelled", message: t("Działanie anulowane."), undo: () => setActionStatus(action.id, previous, action.blocker) }); }); }}><Ban />{t("Anuluj Działanie")}</Button> : null}{actionMutation.error(key) ? <p className="inline-mutation-error" role="alert">{actionMutation.error(key)} <button type="button" onClick={() => void actionMutation.retry(key)?.()}>{t("Spróbuj ponownie")}</button></p> : null}</div>; })()}</Modal>
     {(() => { const action = actions.find((candidate) => candidate.id === statusTarget?.action.id); const statusKey = action ? `goal-action-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} compact busy={Boolean(statusKey && actionMutation.isBusy(statusKey))} error={statusKey ? actionMutation.error(statusKey) : undefined} onClose={() => setStatusTarget(undefined)} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
-    <Modal open={editGoal} closeDisabled={dialogSaving} className="action-form-dialog goal-edit-dialog" title={t("Edytuj grupę działań")} onClose={() => setEditGoal(false)}>
+    <Modal open={editGoal} initialFocus="none" closeDisabled={dialogSaving} className="action-form-dialog goal-edit-dialog" title={t("Edytuj grupę działań")} onClose={() => setEditGoal(false)}>
       <form className="action-edit-form" onSubmit={saveGoal}>
         <div className="action-form-body" data-modal-scroll-body>
           <label className="field-label" htmlFor="edit-goal-title">{t("Nazwa")}</label>
-          <input id="edit-goal-title" disabled={dialogSaving} value={goalForm.title} onChange={(event) => setGoalForm((current) => ({ ...current, title: event.target.value }))} required />
+          <textarea id="edit-goal-title" rows={1} disabled={dialogSaving} value={goalForm.title}
+            onChange={(event) => setGoalForm((current) => ({ ...current, title: event.target.value.replace(/\n/g, " ") }))} required />
           <label className="field-label" htmlFor="edit-goal-outcome">{editedGroupIsTask ? t("Opis i rezultat") : t("Opis")}</label>
           <textarea id="edit-goal-outcome" disabled={dialogSaving} rows={3} value={goalForm.outcome} onChange={(event) => setGoalForm((current) => ({ ...current, outcome: event.target.value }))} />
           <ActionGroupTypePicker value={editedGroupType} disabled={dialogSaving} conversionBlocker={conversionBlocker} onChange={(groupType) => setGoalForm((current) => ({ ...current, groupType }))} />
@@ -337,11 +397,11 @@ export function GoalDetailPage() {
                 <option value="low">{t("Niska")}</option><option value="normal">{t("Normalna")}</option><option value="high">{t("Wysoka")}</option>
               </select>
             </div>
+            {editedGroupIsTask ? <div>
+              <label className="field-label" htmlFor="edit-goal-date">{t("Data docelowa")}</label>
+              <input id="edit-goal-date" disabled={dialogSaving} type="date" value={goalForm.targetDate} onChange={(event) => setGoalForm((current) => ({ ...current, targetDate: event.target.value }))} />
+            </div> : null}
           </div>
-          {editedGroupIsTask ? <>
-            <label className="field-label" htmlFor="edit-goal-date">{t("Data docelowa")}</label>
-            <input id="edit-goal-date" disabled={dialogSaving} type="date" value={goalForm.targetDate} onChange={(event) => setGoalForm((current) => ({ ...current, targetDate: event.target.value }))} />
-          </> : null}
           {dialogError ? <p className="auth-message error" role="alert">{dialogError}</p> : null}
           {goalConflict ? <DraftConflictNotice onCopy={() => void navigator.clipboard?.writeText(`${goalForm.title}\n${goalForm.outcome}\n${goalForm.criteria}`)} onOpenCurrent={() => { goalDraft.clear(); setGoalConflict(false); setEditGoal(false); }} /> : null}
         </div>
@@ -358,7 +418,7 @@ export function GoalDetailPage() {
       </form>
     </Modal>
     <Modal open={Boolean(blockActionId)} closeDisabled={dialogSaving} title={t("Co blokuje Działanie?")} onClose={() => setBlockActionId(undefined)}><textarea aria-label={t("Powód blokady")} rows={3} value={blocker} onChange={(event) => blockerDraft.setValue((current) => ({ ...current, content: event.target.value }))} /><label className="field-label" htmlFor="goal-blocker-review-on">{t("Sprawdź ponownie")}{" "}<span className="optional-label">{t("opcjonalnie")}</span></label><input id="goal-blocker-review-on" type="date" value={blockerReviewOn} onChange={(event) => blockerDraft.setValue((current) => ({ ...current, reviewOn: event.target.value }))} /><p className="muted-copy">{t("Data powrotu do blokady nie zmienia terminu wykonania Działania.")}</p>{dialogError ? <p className="auth-message error" role="alert">{dialogError}</p> : null}<div className="modal-actions"><DraftStatus status={blockerDraft.status} errorMessage={blockerDraft.errorMessage} onRetry={() => void blockerDraft.retry()} onCopy={() => void navigator.clipboard?.writeText(blocker)} />{blockerDraft.dirty ? <Button type="button" variant="ghost" onClick={blockerDraft.discard}>{t("Odrzuć szkic")}</Button> : null}<Button disabled={dialogSaving} onClick={() => setBlockActionId(undefined)}>{t("Anuluj")}</Button><Button variant="primary" loading={dialogSaving} disabled={!blocker.trim()} onClick={() => blockActionId && void runDialog(() => setActionStatus(blockActionId, "blocked", blocker, actions.find((action) => action.id === blockActionId)?.version, blockerReviewOn || null), () => { blockerDraft.clear(); setBlockActionId(undefined); })}>{t("Zapisz blokadę")}</Button></div></Modal>
-    {(() => { const action = state.actions.find((candidate) => candidate.id === editActionId); const key = action ? `goal-action-edit:${action.id}` : ""; return <ActionEditDialog action={action} open={Boolean(action)} busy={Boolean(key && actionMutation.isBusy(key))} error={key ? actionMutation.error(key) : undefined} onClose={() => setEditActionId(undefined)} onSave={(value, expectedVersion) => action ? saveActionEdit(action, value, expectedVersion) : false} />; })()}
+    {(() => { const action = state.actions.find((candidate) => candidate.id === editActionId); const key = action ? `goal-action-edit:${action.id}` : ""; return <ActionEditDialog key={action?.id} action={action} open={Boolean(action)} busy={Boolean(key && actionMutation.isBusy(key))} error={key ? actionMutation.error(key) : undefined} onClose={() => setEditActionId(undefined)} onSave={(value, expectedVersion) => action ? saveActionEdit(action, value, expectedVersion) : false} />; })()}
     <Modal open={Boolean(pendingGoalStatus)} closeDisabled={goalStatusSaving} title={pendingGoalStatus === "achieved" ? t("Potwierdź ukończenie grupy") : t("Porzuć zadanie")} onClose={() => setPendingGoalStatus(undefined)}>{pendingGoalStatus === "achieved" ? <><p>{t("Kryteria:")}{" "}{criteria.filter((item) => item.completed).length}/{criteria.length}{t(". Otwarte Działania:")}{" "}{actions.filter((action) => !["completed", "cancelled", "skipped"].includes(action.status)).length}.</p><p className="muted-copy">{t("Potwierdź tylko wtedy, gdy rezultat jest faktycznie osiągnięty.")}</p></> : <><label className="field-label" htmlFor="goal-abandon-reason">{t("Powód porzucenia")}</label><textarea id="goal-abandon-reason" rows={3} value={statusReason} onChange={(event) => statusReasonDraft.setValue({ content: event.target.value })} required /></>}{goalStatusError ? <p className="auth-message error" role="alert">{goalStatusError}</p> : null}<div className="modal-actions"><DraftStatus status={statusReasonDraft.status} errorMessage={statusReasonDraft.errorMessage} onRetry={() => void statusReasonDraft.retry()} onCopy={() => void navigator.clipboard?.writeText(statusReason)} />{statusReasonDraft.dirty ? <Button type="button" variant="ghost" onClick={statusReasonDraft.discard}>{t("Odrzuć szkic")}</Button> : null}<Button disabled={goalStatusSaving} onClick={() => setPendingGoalStatus(undefined)}>{t("Anuluj")}</Button><Button variant={pendingGoalStatus === "abandoned" ? "danger" : "primary"} loading={goalStatusSaving} disabled={pendingGoalStatus === "abandoned" && !statusReason.trim()} onClick={() => { if (!pendingGoalStatus) return; void changeGoalStatus(pendingGoalStatus, statusReason); }}>{pendingGoalStatus === "achieved" ? t("Potwierdź ukończenie") : t("Porzuć zadanie")}</Button></div></Modal>
     <AlertDialog open={trashOpen} title={t("Przenieść grupę do Kosza?")} objectName={goal.title} consequence={t("Grupa działań zniknie z aktywnych widoków i trafi do sekcji odzyskiwania.")} preserved={t("Działania, kryteria, Wiedza i historia postępu pozostaną zachowane.")} recovery={t("Grupę można przywrócić z Kosza albo natychmiast użyć akcji Cofnij.")} confirmLabel={t("Przenieś do Kosza")} loading={visibilitySaving} error={visibilityError} onCancel={() => setTrashOpen(false)} onConfirm={() => changeGoalVisibility("trashed")} />
     <ActionResultDialog action={state.actions.find((candidate) => candidate.id === resultActionId)} open={Boolean(resultActionId)} onClose={() => setResultActionId(undefined)} />

@@ -41,7 +41,7 @@ export function ProjectOverviewContext({ goals, knowledge, navigation, knowledge
           </NavigationLink>
         </li>;
       })}</ul> : <p className="project-overview-empty">{t("Brak bieżących grup.")}</p>}
-      {goals.length > 5 ? <Button className="project-overview-more" variant="ghost" onClick={onShowGoals}>{t("Wszystkie grupy")}<ArrowRight aria-hidden="true" /></Button> : null}
+      {goals.length > 5 ? <Button className="project-overview-more" variant="ghost" onClick={onShowGoals}>{t("Wszystkie grupy")} ({goals.length})<ArrowRight aria-hidden="true" /></Button> : null}
     </section>
     <section className="project-overview-card-section" aria-labelledby="project-recent-knowledge-title">
       <div className="project-overview-section-heading">
@@ -61,7 +61,7 @@ export function ProjectOverviewContext({ goals, knowledge, navigation, knowledge
           </NavigationLink>
         </li>;
       })}</ul> : !knowledgeLoading && !knowledgeError ? <p className="project-overview-empty">{t("Nie ma jeszcze powiązanej Wiedzy.")}</p> : null}
-      {knowledge.length > 6 ? <Button className="project-overview-more" variant="ghost" onClick={onShowKnowledge}>{t("Cała Wiedza Projektu")}<ArrowRight aria-hidden="true" /></Button> : null}
+      {knowledge.length > 6 ? <Button className="project-overview-more" variant="ghost" onClick={onShowKnowledge}>{t("Cała Wiedza Projektu")} ({knowledge.length})<ArrowRight aria-hidden="true" /></Button> : null}
     </section>
   </aside>;
 }

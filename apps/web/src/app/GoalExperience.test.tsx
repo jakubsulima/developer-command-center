@@ -37,22 +37,26 @@ describe("goal-centric experience", () => {
     expect(within(screen.getByRole("region", { name: "Kryteria sukcesu" })).getAllByRole("checkbox").length).toBeGreaterThan(0);
     expect(screen.queryByText("Bez daty docelowej")).not.toBeInTheDocument();
     const goalOptions = screen.getByText("Opcje grupy").closest("details") as HTMLDetailsElement;
-    expect(within(goalOptions).getByRole("button", { name: "Edytuj grupę" })).not.toBeVisible();
+    expect(screen.getByRole("button", { name: "Edytuj grupę" })).toBeVisible();
     await user.click(within(goalOptions).getByText("Opcje grupy"));
     expect(within(goalOptions).getByText(/Wysoka ważność/)).toHaveTextContent("Bez daty docelowej");
-    await user.click(within(goalOptions).getByRole("button", { name: "Edytuj grupę" }));
+    await user.click(within(goalOptions).getByText("Opcje grupy"));
+    await user.click(screen.getByRole("button", { name: "Edytuj grupę" }));
     expect(goalOptions).not.toHaveAttribute("open");
     const editGoalDialog = screen.getByRole("dialog", { name: "Edytuj grupę działań" });
     expect(editGoalDialog).toBeVisible();
     await user.click(within(editGoalDialog).getByRole("button", { name: "Anuluj" }));
     const addAction = within(screen.getByRole("main")).getByRole("button", { name: "Dodaj Działanie do grupy FinTrack API" });
     await user.click(addAction);
+    expect(screen.getByLabelText("Nowe Działanie")).toHaveFocus();
+    const details = screen.getByRole("button", { name: "Więcej szczegółów" });
+    await user.click(details);
     const quickAdd = await screen.findByRole("dialog", { name: "Nowe Działanie" });
     expect(within(quickAdd).getByLabelText("Co chcesz zrobić?")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(quickAdd).not.toBeInTheDocument();
-      expect(addAction).toHaveFocus();
+      expect(details).toHaveFocus();
     });
     expect(screen.queryByText(/Focus Session|Rozpocznij fokus|timer/i)).not.toBeInTheDocument();
     expect(screen.queryByText("decision")).not.toBeInTheDocument();
@@ -66,10 +70,12 @@ describe("goal-centric experience", () => {
     expect(screen.getByRole("button", { name: "Cofnij" })).toBeInTheDocument();
   });
 
-  it("saves a quick progress entry from the first screen", async () => {
+  it("saves a quick progress entry from the progress history", async () => {
     const user = userEvent.setup();
     renderApp("/goals/fintrack-api");
     expect(await screen.findByRole("heading", { name: "Działania" })).toBeInTheDocument();
+    await user.click(screen.getByText("Historia postępu"));
+    await user.click(screen.getByText("Dodaj wpis postępu"));
     await user.type(screen.getByLabelText("Treść aktualizacji"), "Sprawdziłem model danych.");
     await user.click(screen.getByRole("button", { name: "Zapisz postęp" }));
     expect(await screen.findByText("Sprawdziłem model danych.")).toBeInTheDocument();

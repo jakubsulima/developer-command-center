@@ -66,8 +66,8 @@
 }
 .routine-next svg, .routine-assignment svg, .routine-checklist svg { width: 14px; height: 16px; flex: none; color: var(--muted-foreground); }
 .routine-next time { color: var(--ring); white-space: nowrap; }
-.routine-assignment { display: flex; align-items: start; gap: 8px; color: var(--secondary-foreground); font-size: 13px; }
-.routine-assignment a { color: var(--ring); text-decoration: underline; text-underline-offset: 0.2em; }
+.routine-assignment { display: flex; align-items: center; gap: 8px; color: var(--secondary-foreground); font-size: 13px; }
+.routine-assignment a { display: flex; align-items: center; min-height: 44px; color: var(--ring); text-decoration: underline; text-underline-offset: 0.2em; }
 
 .routine-card-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .routine-disclosure { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
@@ -134,4 +134,9 @@
 
 @container (min-width: 752px) {
   .routine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+}
+
+@media (min-width: 1024px) {
+  .main-content:has(.routine-grid > :only-child):not(:has(.routine-status-group ~ .routine-status-group)) > :is(.page-heading, .routines-workspace) { max-width: 760px; }
+  .routine-grid > .routine-card:only-child { grid-column: 1 / -1; }
 }

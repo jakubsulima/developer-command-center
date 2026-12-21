@@ -1,6 +1,6 @@
 import * as localPages from "../data/localWorkspaceRepository";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -12,6 +12,9 @@ import { StoreProvider } from "./store";
 import { StoreContext } from "./store-context";
 import { useStore } from "./useStore";
 import * as discovery from "../data/knowledgeDiscovery";
+
+// Lazy route imports can exceed the default one-second query timeout on a cold run.
+configure({ asyncUtilTimeout: 5000 });
 
 function renderApp(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -107,9 +110,9 @@ describe("spójna nawigacja kontekstowa", () => {
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     const user = userEvent.setup();
     renderApp("/");
-    await user.click(await screen.findByRole("link", { name: /Jedyny Materiał w Projekcie.*Testowy artykuł/ }));
+    await user.click(await screen.findByRole("link", { name: /Z tego projektu.*Testowy artykuł/ }));
     await screen.findByRole("heading", { name: "Testowy artykuł" });
-    await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("button", { name: "Start" }));
+    await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Start" }));
     await screen.findByText("Wróć do pracy");
     expect(screen.getAllByText("Testowy artykuł")).toHaveLength(1);
   });
@@ -126,7 +129,7 @@ describe("spójna nawigacja kontekstowa", () => {
     await screen.findByText("Najważniejsze teraz");
     expect(document.querySelector(".start-source")).toBeNull();
     await user.click(screen.getByText("Najważniejsze teraz").closest("li")!.querySelector("button")!);
-    const link = await screen.findByRole("link", { name: /Powiązane bezpośrednio.*Wiedza Nawigacji/ });
+    const link = await screen.findByRole("link", { name: /Do tego Działania.*Wiedza Nawigacji/ });
     expect(link).toHaveAttribute("href", "/knowledge/nav-knowledge");
     await user.click(screen.getByText("Cofnij"));
     await waitFor(() => expect(document.querySelector(".start-source")).toBeNull());
@@ -154,7 +157,7 @@ describe("spójna nawigacja kontekstowa", () => {
     expect(links[6]).toHaveAccessibleName(/Temat 7.*Wybierz następne/);
     await user.click(links[6]!);
     await screen.findByRole("heading", { name: "Temat 7" });
-    await user.click(screen.getByRole("button", { name: "Podsumowanie tygodnia" }));
+    await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Podsumowanie tygodnia" }));
     const restored = await screen.findByRole("link", { name: /Temat 7.*Wybierz następne/ });
     await waitFor(() => expect(restored).toHaveFocus());
     const note = screen.getByLabelText(/Najważniejsza decyzja/);
@@ -349,7 +352,23 @@ describe("spójna nawigacja kontekstowa", () => {
     await user.click(screen.getByRole("link", { name: "Otwórz Wiedzę: Wiedza Nawigacji" }));
     const trail = screen.getByRole("navigation", { name: "Ścieżka kontekstu" });
     expect(within(trail).getAllByRole("link", { name: "Projekt Nawigacji" })).toHaveLength(1);
-    expect(trail.querySelector(".context-breadcrumbs")).not.toHaveTextContent("Wiedza Nawigacji");
+    expect(within(trail).getByText("Wiedza Nawigacji")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("zamyka puste pole treści po utracie fokusu bez zapisywania pustego szkicu", async () => {
+    seedNavigationState();
+    const user = userEvent.setup();
+    renderApp("/knowledge/nav-knowledge");
+    const add = () => screen.findByRole("button", { name: "Dodaj treść…" });
+    await user.click(await add());
+    const field = screen.getByRole("textbox", { name: "Treść notatki" });
+    await user.type(field, "Tymczasowy tekst");
+    await user.clear(field);
+    await user.tab();
+    await user.click(await add());
+    expect(screen.getByRole("textbox", { name: "Treść notatki" })).toHaveValue("");
+    await user.keyboard("{Escape}");
+    expect(await add()).toBeVisible();
   });
 
   it("po edycji odtwarza dodatkową stronę Biblioteki, filtry, pozycję i fokus", async () => {
@@ -361,6 +380,8 @@ describe("spójna nawigacja kontekstowa", () => {
       state.knowledgeLinks.push({ id: `link-${id}`, knowledgeItemId: id, areaId: "nav-project", meaning: "reference", createdAt: "2026-08-01T08:00:00.000Z" });
     }
     const target = state.knowledge.find((item) => item.id === "nav-knowledge")!;
+    // get_knowledge_item returns null for unused reading fields, including on notes.
+    Object.assign(target, { detail: target.title, currentPage: null, totalPages: null, readingLocation: null, revisitOn: null });
     target.updatedAt = "2026-08-02T08:00:00.000Z";
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     const user = userEvent.setup();
@@ -370,11 +391,17 @@ describe("spójna nawigacja kontekstowa", () => {
       renderApp("/knowledge?q=Wiedza&area=nav-project");
       await user.click(await screen.findByRole("button", { name: "Wczytaj więcej" }));
       await user.click(await screen.findByRole("link", { name: "Wiedza Nawigacji" }));
-      await user.click(await screen.findByRole("button", { name: "Edytuj" }));
-      await user.type(screen.getByLabelText("Treść notatki opcjonalnie"), "Doprecyzowana treść");
-      await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-      await screen.findByText("Doprecyzowana treść");
-      await user.click(screen.getByRole("button", { name: "Wróć do Wiedzy" }));
+      await user.click(await screen.findByRole("button", { name: "Dodaj treść…" }));
+      const content = screen.getByRole("textbox", { name: "Treść notatki" });
+      expect(content).toHaveFocus();
+      expect(screen.queryByLabelText("Rodzaj")).not.toBeInTheDocument();
+      expect(content).toHaveValue("");
+      await user.type(content, "Doprecyzowana treść");
+      expect(within(content.parentElement!).queryByRole("button")).toBeNull();
+      await user.click(screen.getByRole("heading", { name: target.title, level: 1 }));
+      await waitFor(() => expect(content).not.toBeInTheDocument());
+      expect(screen.getByText("Doprecyzowana treść")).toBeVisible();
+      await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Wiedza" }));
       const row = (await screen.findByRole("link", { name: "Wiedza Nawigacji" })).closest("li");
       await waitFor(() => expect(row).toHaveFocus());
       expect(screen.getByRole("button", { name: "Usuń frazę: Wiedza" })).toBeInTheDocument();
@@ -393,7 +420,7 @@ describe("spójna nawigacja kontekstowa", () => {
     expect(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).toHaveTextContent("Grupa działań Nawigacji");
   });
 
-  it("pokazuje wyszukiwanie, Dodaj i bieżącą ścieżkę w nagłówku Działania", async () => {
+  it("pokazuje wyszukiwanie i ścieżkę od grupy do bieżącego Działania", async () => {
     seedNavigationState();
     const user = userEvent.setup();
     renderApp("/actions/nav-action");
@@ -403,7 +430,7 @@ describe("spójna nawigacja kontekstowa", () => {
     const trail = heading.getByRole("navigation", { name: "Ścieżka kontekstu" });
     expect(within(trail).getByRole("link", { name: "Grupa: Grupa działań Nawigacji" })).toHaveAttribute("href", "/goals/nav-goal");
     expect(within(trail).getByText("Wykonać krok")).toHaveAttribute("aria-current", "page");
-    expect(heading.getByRole("button", { name: "Dodaj" })).toBeInTheDocument();
+    expect(heading.getByRole("button", { name: "Edytuj" })).toBeInTheDocument();
 
     await user.click(heading.getByRole("button", { name: "Otwórz wyszukiwanie" }));
     expect(within(heading.getByRole("search", { name: "Wyszukiwanie globalne" })).getByRole("combobox")).toHaveFocus();
@@ -421,6 +448,8 @@ describe("spójna nawigacja kontekstowa", () => {
     expect(await screen.findByRole("heading", { name: "Wykonać krok" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Powód blokady" })).toHaveTextContent("Czekam na decyzję");
     expect(screen.getAllByText("Czekam na decyzję")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Rozwiąż blokadę" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Ukończ" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Edytuj" }));
     const edit = screen.getByRole("dialog", { name: "Edytuj Działanie" });
     await user.clear(within(edit).getByLabelText("Nazwa"));
@@ -542,7 +571,7 @@ it.each([0, 2, 6])("Podsumowanie ogranicza kolejkę do trzech najstarszych z %i 
   if (count === 2) {
     await user.type(decision, "Szkic decyzji");
     await user.click(rows()[0]);
-    await user.click(await screen.findByRole("button", { name: "Podsumowanie tygodnia" }));
+    await user.click(within(await screen.findByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Podsumowanie tygodnia" }));
     expect(await screen.findByLabelText(/Najważniejsza decyzja/)).toHaveValue("Szkic decyzji");
     await waitFor(() => expect(rows()[0]).toHaveFocus());
     expect(rows()).toHaveLength(2);
@@ -565,7 +594,7 @@ it.each(["projects/nav-project","actions/nav-action","knowledge/nav-knowledge"])
   const user = userEvent.setup();
   renderApp("/");
   expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toHaveAttribute("href","/"+path);
-  await user.click(within(screen.getByRole("main")).getByText("Więcej"));
+  await user.click(within(screen.getByRole("main")).getByText("Plan i podpowiedzi"));
   await user.click(screen.getByText(/Przypomnij kontekst/));
   expect(screen.getByText(/Otwarty krok/).querySelector("a")).toHaveAttribute("href","/actions/nav-action");
   expect(screen.queryByText("Podsumuj")).toBeNull();
@@ -656,4 +685,157 @@ it("retries the next page after 50 linked books and links the last book once", a
     const saved: AppState = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;
     expect(saved.knowledgeLinks.filter(link => link.knowledgeItemId === "book-50")).toHaveLength(1);
   } finally { read.mockRestore(); }
+});
+
+it("odróżnia notatki o tym samym tytule i łączy wybrany identyfikator", async () => {
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.knowledge.push(
+    { id: "first", title: "Raport", type: "note", detail: "Listopad" },
+    { id: "second", title: "Raport", type: "note", detail: "Grudzień" }
+  );
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderApp("/actions/nav-action");
+  await user.click(await screen.findByText("Połącz wiedzę"));
+  const picker = screen.getByLabelText("Podepnij Wiedzę do Działania: Wykonać krok");
+  expect(within(picker).getByRole("option", { name: /Raport.*Listopad/ })).toBeVisible();
+  expect(within(picker).getByRole("option", { name: /Raport.*Grudzień/ })).toBeVisible();
+  await user.type(screen.getByRole("searchbox", { name: "Szukaj w wiedzy" }), "grudzień");
+  expect(within(picker).queryByRole("option", { name: /Listopad/ })).toBeNull();
+  await user.selectOptions(picker, "second");
+  await user.click(screen.getByRole("button", { name: "Połącz" }));
+  expect(await screen.findByRole("link", { name: /Raport/ })).toHaveAttribute("href", "/knowledge/second");
+});
+
+describe("stany kart szczegółów", () => {
+  function prepare(change: (state: AppState) => void) {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    change(state);
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  }
+
+  it("pokazuje status przy tytule i oznacza zaległość tylko dla otwartego działania", async () => {
+    prepare(state => { state.actions[0]!.scheduledFor = "2020-01-02"; });
+    renderApp("/actions/nav-action");
+    const title = await screen.findByRole("heading", { name: "Wykonać krok", level: 1 }, { timeout: 5000 });
+    const status = within(title.parentElement!).getByRole("button", { name: /^Zmień status:/ });
+    expect(screen.getByText("2 stycznia 2020")).toHaveAttribute("datetime", "2020-01-02");
+    expect(screen.getByText("Po terminie")).toBeVisible();
+    await userEvent.click(status);
+    await userEvent.click(await screen.findByRole("button", { name: /^Ukończone/ }));
+    await screen.findByText("Działanie ukończone.");
+    expect(screen.queryByText("Po terminie")).toBeNull();
+  });
+
+  it("wznawia ukończone działanie na pełnej karcie", async () => {
+    prepare(state => Object.assign(state.actions[0]!, { status: "completed", completedAt: "2026-08-03T08:00:00.000Z", isNext: false }));
+    renderApp("/actions/nav-action");
+    await userEvent.click(await screen.findByRole("button", { name: "Wznów działanie" }, { timeout: 5000 }));
+    expect(await screen.findByRole("button", { name: /^Zmień status: Do zrobienia/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Ukończ" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Zmień status: Do zrobienia/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Ukończone/ }));
+    expect(await screen.findByText("Działanie ukończone.")).toBeVisible();
+  });
+
+  it.each(["archived", "trashed"] as const)("przywraca projekt ze stanu %s", async visibility => {
+    prepare(state => { state.areas[0]!.visibility = visibility; });
+    renderApp("/projects/nav-project");
+    const restore = await screen.findByRole("button", { name: "Przywróć Projekt" }, { timeout: 5000 });
+    await userEvent.click(restore);
+    await waitFor(() => expect(restore).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Projekt Nawigacji", level: 1 })).toBeVisible();
+  });
+
+  it("pomija powtórzony opis i datę oraz zachowuje ustawienia serii w menu", async () => {
+    prepare(state => {
+      const first = state.actions[0]!;
+      Object.assign(first, { detail: first.title, recurringTemplateId: "series", occurrenceDate: "2099-01-02", scheduledFor: "2099-01-02" });
+      state.recurringActionTemplates = [{ id: "series", title: first.title, detail: "", timezone: "Europe/Warsaw",
+        startsOn: "2099-01-01", rule: { unit: "day", interval: 1 }, missedPolicy: "skip_missed", status: "active",
+        checklist: [], skippedOccurrenceCount: 0, createdAt: "2026-01-01", updatedAt: "2026-01-01" }];
+    });
+    renderApp("/actions/nav-action");
+    await screen.findByRole("heading", { name: "Wykonać krok" });
+    expect(screen.queryByRole("heading", { name: "Opis" })).toBeNull();
+    expect(screen.getAllByText(/2 stycznia 2099/)).toHaveLength(1);
+    expect(screen.getByText("Ustawienia rutyny")).not.toBeVisible();
+    await userEvent.click(screen.getByLabelText("Więcej opcji Działania"));
+    expect(screen.getByRole("link", { name: "Ustawienia rutyny" })).toHaveAttribute("href", "/routines?editSeries=series&series=series");
+  });
+
+  it("blokuje odznaczanie kroków po archiwizacji grupy", async () => {
+    prepare(state => {
+      state.goals[0]!.visibility = "archived";
+      state.actions[0]!.checklist = [{ id: "check", title: "Testowy krok", completed: false }];
+    });
+    renderApp("/goals/nav-goal");
+    await userEvent.click(await screen.findByRole("button", { name: /Checklista/ }));
+    expect(screen.getByRole("checkbox", { name: "Testowy krok" })).toBeDisabled();
+  });
+
+  it("prowadzi z rutyny do przesuniętego otwartego wystąpienia", async () => {
+    prepare(state => {
+      const first = state.actions[0]!;
+      state.recurringActionTemplates = [{ id: "series", title: "Rutyna testowa", detail: "", timezone: "Europe/Warsaw",
+        startsOn: "2099-01-01", rule: { unit: "day", interval: 1 }, missedPolicy: "skip_missed", status: "active",
+        checklist: [], skippedOccurrenceCount: 0, createdAt: "2026-01-01", updatedAt: "2026-01-01" }];
+      Object.assign(first, { recurringTemplateId: "series", occurrenceDate: "2099-01-02", scheduledFor: "2099-01-04" });
+      state.actions.unshift({ ...first, id: "closed", status: "completed", occurrenceDate: "2099-01-01", scheduledFor: "2099-01-01" });
+    });
+    renderApp("/routines?series=series");
+    const link = await screen.findByRole("link", { name: /Otwórz najbliższe wystąpienie/ });
+    expect(link).toHaveAttribute("href", "/actions/nav-action");
+    expect(link).toBeVisible();
+  });
+
+  it.each([0, 1, 2, 5, 12, 22, 30])("pokazuje liczniki grupy dla %i otwartych działań", async count => {
+    prepare(state => {
+      const first = state.actions[0]!;
+      state.actions = Array.from({ length: count }, (_, position) => ({ ...first, id: "step-" + position, position, isNext: position === 0 }));
+      state.actions.push({ ...first, isNext: false, status: "completed", completedAt: first.updatedAt });
+    });
+    renderApp("/goals/nav-goal");
+    expect(await screen.findByText(`Otwarte (${count}) · Ukończone (1)`, {}, { timeout: 5000 })).toBeVisible();
+  });
+});
+
+describe("praca na karcie działania", () => {
+  it("automatycznie zapisuje notatkę, odtwarza formatowanie i dodaje krok", async () => {
+    seedNavigationState();
+    const user = userEvent.setup();
+    const app = renderApp("/actions/nav-action");
+    await user.click(await screen.findByRole("button", { name: "Dodaj notatkę…" }, { timeout: 5000 }));
+    const field = screen.getByRole("textbox", { name: "Notatka robocza" });
+    fireEvent.change(field, { target: { value: "**Ważne** https://example.com/test" } });
+    const read = () => JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions[0];
+    await waitFor(() => expect(read().detail).toContain("**Ważne**"), { timeout: 4000 });
+    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    const input = screen.getByRole("textbox", { name: "Dodaj krok" });
+    await user.type(input, "Sprawdź dane{Enter}");
+    await user.click(await screen.findByRole("checkbox", { name: "Sprawdź dane" }));
+    await waitFor(() => expect(read().checklist[0].completed).toBe(true));
+    app.unmount();
+    renderApp("/actions/nav-action");
+    expect(await screen.findByRole("link", { name: "https://example.com/test" })).toHaveAttribute("href", "https://example.com/test");
+    expect(screen.getByText("Ważne").tagName).toBe("STRONG");
+    expect(screen.getByRole("checkbox", { name: "Sprawdź dane" })).toBeChecked();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("value", "1");
+  });
+
+  it("zachowuje historię zmiany statusu i rozwija szczegóły na żądanie", async () => {
+    seedNavigationState();
+    const user = userEvent.setup();
+    renderApp("/actions/nav-action");
+    await user.click(await screen.findByRole("button", { name: /^Zmień status:/ }));
+    await user.click(await screen.findByRole("button", { name: /^W toku/ }));
+    await screen.findByRole("button", { name: /^Zmień status: W toku/ });
+    expect(screen.getByText("Utworzono działanie")).not.toBeVisible();
+    await user.click(screen.getByText("Historia aktywności"));
+    expect(screen.getByText("Status · Do zrobienia → W toku")).toBeVisible();
+    await user.click(screen.getByText("Szczegóły"));
+    expect(screen.getByText("Normalny")).toBeVisible();
+  });
 });

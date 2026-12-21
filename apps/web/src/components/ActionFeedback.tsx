@@ -33,6 +33,7 @@ interface UndoNotice extends Omit<UndoNoticeInput, "undo" | "event"> {
   working: boolean;
   error?: string;
   actionStatusChange?: boolean;
+  focusUndo?: boolean;
   superseded?: boolean;
 }
 
@@ -98,10 +99,10 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
         notice,
       ]);
     },
-    notifySuccess(message, action, options) {
+    notifySuccess(message, action) {
       const durationMs = action ? 12_000 : 5_000;
       const id = crypto.randomUUID();
-      setNotices((current) => [...retainActionableNotices(current), { message, action, compact: options?.compact, durationMs, event: "saved", id, expiresAt: Date.now() + durationMs, working: false }]);
+      setNotices((current) => [...retainActionableNotices(current), { message, action, durationMs, event: "saved", id, expiresAt: Date.now() + durationMs, working: false }]);
       return () => setNotices(current => current.filter(notice => notice.id !== id));
     },
     notifyError(message) {
@@ -148,7 +149,7 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
             <div className="undo-notice-slot" data-leaving={notice.dismissedAt !== undefined || undefined} inert={notice.dismissedAt !== undefined} key={notice.id}>
               <div className="undo-notice-clip">
                 <section
-                  className={`undo-notice undo-notice-${tone}`} data-compact={notice.compact}
+                  className={`undo-notice undo-notice-${tone}`}
                   role={isError ? "alert" : "status"}
                   onPointerEnter={() => interacting.current.add(notice.id)}
                   onPointerLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) interacting.current.delete(notice.id); }}
@@ -157,12 +158,12 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
                 >
                   <span className="undo-notice-icon" aria-hidden="true"><Icon /></span>
                   <div className="undo-notice-copy">
-                    <span className="undo-notice-label">{label}</span>
+                    <span className="sr-only">{label}</span>
                     <strong>{notice.message}</strong>
                     {notice.error && <small>{t("Cofnięcie nie powiodło się:")}{" "}{notice.error}</small>}
                   </div>
-                  {notice.undo || notice.action ? <div className="undo-notice-actions">
-                    {notice.undo ? <Button variant="ghost" loading={notice.working} onClick={() => void undo(notice)}><RotateCcw aria-hidden="true" />{t("Cofnij")}</Button> : null}
+                  {notice.undo || notice.action ? <div className="undo-notice-actions" data-multiple={Boolean(notice.undo && notice.action) || undefined}>
+                    {notice.undo ? <Button variant="ghost" autoFocus={notice.focusUndo} loading={notice.working} onClick={() => void undo(notice)}><RotateCcw aria-hidden="true" />{t("Cofnij")}</Button> : null}
                     {notice.action ? <Button variant="ghost" onClick={() => { void notice.action?.onClick(); dismiss(notice.id); }}>{notice.action.label}<ArrowUpRight aria-hidden="true" /></Button> : null}
                   </div> : null}
                   <button type="button" className="icon-button undo-notice-close" aria-label={t("Zamknij komunikat")} onClick={() => dismiss(notice.id)}><X aria-hidden="true" /></button>
