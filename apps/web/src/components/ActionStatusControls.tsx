@@ -1,3 +1,4 @@
+import { useAuth } from "../auth/useAuth";
 import { useMobileLayout } from "../hooks/useDesktopLayout";
 import { t } from "../i18n/language";
 import "./ActionStatusControls.css";
@@ -49,14 +50,39 @@ export function ActionStatusTrigger({ action, disabled = false, density = "list"
 }
 
 const statusMenuExitDuration = 160;
-const statusHintKey = "command-status-discovered";
+function useStatusHintKey() {
+  const { user } = useAuth();
+  return user ? `command-status-discovered:${user.id}` : undefined;
+}
+
+function rememberStatusHint(statusHintKey: string) {
+  try { localStorage.setItem(statusHintKey, "1"); }
+  catch { /* The hint still expires when storage is disabled. */ }
+}
 
 export function ActionStatusHoldHint() {
+  const statusHintKey = useStatusHintKey();
+  return statusHintKey ? <StatusHint key={statusHintKey} statusHintKey={statusHintKey} /> : null;
+}
+
+function StatusHint({ statusHintKey }: { statusHintKey: string }) {
   const mobile = useMobileLayout();
-  const [discovered] = useState(() => {
-    try { return sessionStorage.getItem(statusHintKey) === "1"; }
+  const [discovered, setDiscovered] = useState(() => {
+    try { return localStorage.getItem(statusHintKey) === "1"; }
     catch { return false; }
   });
+  useEffect(() => {
+    if (discovered) return;
+    rememberStatusHint(statusHintKey);
+    const hide = () => setDiscovered(true);
+    const timer = window.setTimeout(hide, 10_000);
+    window.addEventListener(statusHintKey, hide);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(statusHintKey, hide);
+    };
+  }, [discovered, statusHintKey]);
+
   if (discovered) return null;
   return <p className="action-status-hold-hint"><Pointer aria-hidden="true" />{mobile ? t("Dotknij kółka, aby ukończyć. Przytrzymaj je, aby zmienić status.") : t("Kliknij kółko, aby ukończyć. Przytrzymaj je lub użyj Shift+Enter, aby zmienić status.")}</p>;
 }
@@ -119,10 +145,12 @@ function ActionStatusDialogContent({ action, busy, error, compact, initialView, 
   onClose: () => void;
   onChange: (status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => Promise<boolean> | boolean;
 }) {
+  const statusHintKey = useStatusHintKey();
   useEffect(() => {
-    try { sessionStorage.setItem(statusHintKey, "1"); }
-    catch { /* The hint remains visible when storage is disabled. */ }
-  }, []);
+    if (!statusHintKey) return;
+    rememberStatusHint(statusHintKey);
+    window.dispatchEvent(new Event(statusHintKey));
+  }, [statusHintKey]);
   const [editingBlocker, setEditingBlocker] = useState(initialView === "blocker");
   const [blocker, setBlocker] = useState(action.blocker ?? "");
   const [reviewOn, setReviewOn] = useState(action.reviewOn ?? "");
