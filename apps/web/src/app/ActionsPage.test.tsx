@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { demoUser } from "../auth/auth-context";
 import DemoAuthProvider from "../auth/DemoAuthProvider";
 import { demoState } from "../data/demo";
 import { emptyState } from "../data/empty";
@@ -527,6 +528,21 @@ describe("lista wszystkich Działań", () => {
     expect(screen.queryByLabelText("Aktywne filtry")).not.toBeInTheDocument();
   });
 
+  it("od razu zwalnia miejsce po odhaczeniu i przywraca wiersz po błędzie zapisu", async () => {
+    const user = userEvent.setup();
+    let reject!: (error: Error) => void;
+    const save = new Promise<void>((_, fail) => { reject = fail; });
+    renderApp("/actions", false, store => ({ ...store, setActionStatus: () => save }));
+    const name = "Ukończ: Spisać stałe koszty";
+    const next = await screen.findByRole("link", { name: "Pobrać historię transakcji" });
+    await user.click(screen.getByRole("button", { name }));
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(next).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Ładowanie Działań" })).not.toBeInTheDocument();
+    await act(async () => reject(new Error("Brak połączenia")));
+    expect(await screen.findByRole("button", { name })).toBeEnabled();
+  });
+
   it("ukończenie korzysta z istniejącej komendy i usuwa wiersz z Otwarte", async () => {
     const user = userEvent.setup();
     renderApp();
@@ -739,14 +755,16 @@ describe("lista wszystkich Działań", () => {
     state.actions = [{ ...state.actions[1]!, id: "late-pinned", title: "Zaległy przypięty krok", pinnedToToday: true, scheduledFor: "2026-08-01" }];
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     const user = userEvent.setup();
-    sessionStorage.removeItem("command-status-discovered");
+    localStorage.removeItem(`command-status-discovered:${demoUser.id}`);
     renderApp("/actions?view=overdue");
     const title = await screen.findByRole("link", { name: "Zaległy przypięty krok" });
-    expect(screen.getByText("Kliknij kółko, aby ukończyć. Przytrzymaj je lub użyj Shift+Enter, aby zmienić status.")).toBeVisible();
+    const hint = screen.getByText(/Kliknij kółko, aby ukończyć/);
+    expect(hint).toBeVisible();
     const row = title.closest("section") as HTMLElement;
     expect(within(row).queryByRole("button", { name: "Więcej opcji: Zaległy przypięty krok" })).not.toBeInTheDocument();
     await user.pointer({ keys: "[MouseLeft>]", target: title });
     const dialog = await screen.findByRole("dialog", { name: "Zmień status Działania" });
+    expect(hint).not.toBeInTheDocument();
     expect(dialog.parentElement).toHaveClass("action-status-menu-backdrop");
     const options = within(dialog).getByRole("group", { name: "Nowy status Działania" });
     expect(within(dialog).getByRole("heading", { name: "Zmień status Działania" })).toBeVisible();

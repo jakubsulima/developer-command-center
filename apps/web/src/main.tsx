@@ -14,6 +14,7 @@ import { installPerformanceMetrics } from "./lib/performanceMetrics";
 import "./styles.css";
 import "./polish.css";
 import "./desktop.css";
+import "./pages/actions-workspace.css";
 
 document.documentElement.lang = language;
 document.querySelector('meta[name="description"]')?.setAttribute("content", t("Spokojne centrum prowadzenia pracy i nauki"));

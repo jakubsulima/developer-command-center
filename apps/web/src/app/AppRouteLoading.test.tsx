@@ -31,6 +31,9 @@ describe("ekran ładowania widoku", () => {
     render(<MemoryRouter initialEntries={["/actions"]}><QueryClientProvider client={queryClient}><DemoAuthProvider><StoreProvider><App /></StoreProvider></DemoAuthProvider></QueryClientProvider></MemoryRouter>);
 
     expect(await screen.findByRole("status", { name: "Ładowanie widoku" })).toBeInTheDocument();
+    expect(document.querySelector(".actions-list-columns")).toBeInTheDocument();
+    expect(document.querySelector(".actions-group .actions-list-row")).toBeInTheDocument();
+    expect(screen.queryByText("0 otwartych działań")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Szybki zapis/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Otwórz menu Więcej" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Otwórz menu profilu" })).toBeDisabled();
