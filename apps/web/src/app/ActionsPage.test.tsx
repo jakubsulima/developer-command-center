@@ -528,6 +528,21 @@ describe("lista wszystkich Działań", () => {
     expect(screen.queryByLabelText("Aktywne filtry")).not.toBeInTheDocument();
   });
 
+  it("od razu zwalnia miejsce po odhaczeniu i przywraca wiersz po błędzie zapisu", async () => {
+    const user = userEvent.setup();
+    let reject!: (error: Error) => void;
+    const save = new Promise<void>((_, fail) => { reject = fail; });
+    renderApp("/actions", false, store => ({ ...store, setActionStatus: () => save }));
+    const name = "Ukończ: Spisać stałe koszty";
+    const next = await screen.findByRole("link", { name: "Pobrać historię transakcji" });
+    await user.click(screen.getByRole("button", { name }));
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(next).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Ładowanie Działań" })).not.toBeInTheDocument();
+    await act(async () => reject(new Error("Brak połączenia")));
+    expect(await screen.findByRole("button", { name })).toBeEnabled();
+  });
+
   it("ukończenie korzysta z istniejącej komendy i usuwa wiersz z Otwarte", async () => {
     const user = userEvent.setup();
     renderApp();

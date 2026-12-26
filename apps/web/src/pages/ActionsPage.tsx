@@ -5,7 +5,7 @@ import { ActionFilterControl } from "../components/ActionFilterControl";
 import { SavedActionViews } from "../components/SavedActionViews";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { Archive, CalendarDays, Check, Eye, Filter, ListTodo, Pin, PinOff, RefreshCw, SkipForward, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
@@ -174,6 +174,27 @@ function ActiveActionsPage() {
   const savingOverdueRef = useRef(false);
   const selectionToggleRef = useRef<HTMLButtonElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
+  const [toggling, setToggling] = useState<string[]>([]);
+  const previousTops = useRef(new Map<HTMLElement, number>());
+  useLayoutEffect(() => {
+    const positions = previousTops.current;
+    for (const element of positions.keys()) {
+      element.getAnimations?.().find(animation => animation.id === "action-move")?.cancel();
+    }
+    const moves = [];
+    for (const [element, top] of positions) {
+      if (!element.isConnected) continue;
+      const offset = top - element.getBoundingClientRect().top;
+      if (offset) moves.push({ element, offset });
+    }
+    positions.clear();
+    for (const { element, offset } of moves) {
+      element.animate?.(
+        [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0)" }],
+        { id: "action-move", duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" }
+      );
+    }
+  }, [toggling]);
   const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
   const { view, priority, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
   const [filterDraft, setFilterDraft] = useState<{ baseQuery: string; params: URLSearchParams }>();
@@ -201,7 +222,7 @@ function ActiveActionsPage() {
       const current = state.actions.find((action) => action.id === item.id);
       return current && current.version >= item.version ? current : item;
     })
-    .filter((item) => matchesActionListFilter(state, item, actionFilter));
+    .filter((item) => !toggling.includes(item.id) && matchesActionListFilter(state, item, actionFilter));
   if (extraItems.length && actionListSortDirection(view) === "asc") {
     const sortFilter = { ...actionFilter, today };
     items.sort((left, right) => actionListSortValue(left, sortFilter).localeCompare(actionListSortValue(right, sortFilter)));
@@ -343,6 +364,23 @@ function ActiveActionsPage() {
         onAddResult: () => setResultActionId(action.id),
       });
     });
+  };
+
+  const toggleCompletion = async (action: GoalAction) => {
+    const groups = rowRefs.current.get(action.id)?.closest(".actions-groups");
+    if (groups && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const element of groups.querySelectorAll<HTMLElement>(".actions-group > h2, [data-action-id]")) {
+        const { top, bottom } = element.getBoundingClientRect();
+        if (bottom > 0 && top < window.innerHeight + 240) previousTops.current.set(element, top);
+      }
+    }
+    setToggling(ids => [...ids, action.id]);
+    try {
+      if (action.status === "completed") await changeActionStatus(action, "ready");
+      else await completeAction(action);
+    } finally {
+      setToggling(ids => ids.filter(id => id !== action.id));
+    }
   };
 
   const changePin = async (action: GoalAction, trigger: HTMLButtonElement) => {
@@ -540,7 +578,7 @@ function ActiveActionsPage() {
             timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)}
             showUnscheduled={!desktop || group.key !== "unscheduled"} showPin={!group.label || group.key !== "pinned"} showPriority
             busy={busy} onOpenStatus={openStatus}
-            onToggleComplete={() => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action))}
+            onToggleComplete={() => void toggleCompletion(action)}
             tools={<>
               {selectable ? <label className="actions-row-checkbox">
                 <input type="checkbox" aria-label={selectionLabel} checked={action.status !== "blocked" && (activeSelection?.ids.has(action.id) ?? false)} disabled={busy || action.status === "blocked"} onChange={() => toggleSelectedAction(action.id)} />
