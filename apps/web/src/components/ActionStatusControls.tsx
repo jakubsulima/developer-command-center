@@ -60,19 +60,19 @@ function rememberStatusHint(statusHintKey: string) {
   catch { /* The hint still expires when storage is disabled. */ }
 }
 
-export function ActionStatusHoldHint() {
+export function ActionStatusHoldHint({ pending = false }: { pending?: boolean }) {
   const statusHintKey = useStatusHintKey();
-  return statusHintKey ? <StatusHint key={statusHintKey} statusHintKey={statusHintKey} /> : null;
+  return statusHintKey ? <StatusHint pending={pending} key={statusHintKey} statusHintKey={statusHintKey} /> : null;
 }
 
-function StatusHint({ statusHintKey }: { statusHintKey: string }) {
+function StatusHint({ statusHintKey, pending }: { statusHintKey: string; pending: boolean }) {
   const mobile = useMobileLayout();
   const [discovered, setDiscovered] = useState(() => {
     try { return localStorage.getItem(statusHintKey) === "1"; }
     catch { return false; }
   });
   useEffect(() => {
-    if (discovered) return;
+    if (pending || discovered) return;
     rememberStatusHint(statusHintKey);
     const hide = () => setDiscovered(true);
     const timer = window.setTimeout(hide, 10_000);
@@ -81,10 +81,10 @@ function StatusHint({ statusHintKey }: { statusHintKey: string }) {
       window.clearTimeout(timer);
       window.removeEventListener(statusHintKey, hide);
     };
-  }, [discovered, statusHintKey]);
+  }, [discovered, pending, statusHintKey]);
 
   if (discovered) return null;
-  return <p className="action-status-hold-hint"><Pointer aria-hidden="true" />{mobile ? t("Dotknij kółka, aby ukończyć. Przytrzymaj je, aby zmienić status.") : t("Kliknij kółko, aby ukończyć. Przytrzymaj je lub użyj Shift+Enter, aby zmienić status.")}</p>;
+  return <p className="action-status-hold-hint" style={pending ? { visibility: "hidden" } : undefined}><Pointer aria-hidden="true" />{mobile ? t("Dotknij kółka, aby ukończyć. Przytrzymaj je, aby zmienić status.") : t("Kliknij kółko, aby ukończyć. Przytrzymaj je lub użyj Shift+Enter, aby zmienić status.")}</p>;
 }
 
 export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenStatus }: {

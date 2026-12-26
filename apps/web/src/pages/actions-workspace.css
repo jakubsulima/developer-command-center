@@ -93,7 +93,7 @@
   .actions-collection .actions-list-row:last-child { border-bottom: 0; }
   .actions-collection .actions-group { gap: 8px; }
   .actions-collection .actions-group > h2 {
-    align-items: baseline;
+    align-items: center;
     justify-content: flex-start;
     gap: 8px;
     color: var(--foreground);
@@ -169,3 +169,7 @@
 
 .actions-preview-dialog #action-preview { display: grid; gap: 16px; overflow-wrap: anywhere; }
 .actions-preview-dialog .actions-preview-footer { display: grid; gap: 8px; }
+
+@media (max-width: 1199px) {
+  .actions-collection .actions-loading-row { min-height: 120px; }
+}

@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
-import { ActionStatusDialog, ActionStatusHoldHint, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
+import { ActionStatusDialog, type ActionStatusTarget, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionListRow } from "../components/ActionListRow";
 import { AddMenu } from "../components/AddMenu";
 import { actionPriorityMenuItems, changeActionPriority } from "../components/actionPriorityMenu";
@@ -20,7 +20,7 @@ import { ActionResultDialog } from "../components/ActionResultDialog";
 import { Modal } from "../components/Modal";
 import { useActionFeedback } from "../components/action-feedback-context";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
-import { Badge, Button, EmptyState, ListSkeleton, Panel } from "../components/ui";
+import { Badge, Button, EmptyState, Panel } from "../components/ui";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { useActionVisibility } from "../hooks/useActionVisibility";
 import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
@@ -38,7 +38,7 @@ import { ActionPreview } from "../components/ActionPreview";
 import { savedActionFilters, savedActionParams } from "../domain/savedActionViews";
 import { ActionArchivePage } from "./ActionArchivePage";
 import { actionArchivePath } from "../domain/routes";
-import "./actions-workspace.css";
+import { ActionsListHeader, ActionsLoading } from "../components/ActionsLoading";
 
 const actionStatusViews = ["open", "ready", "in_progress", "testing", "waiting", "blocked", "completed", "cancelled", "skipped"] as const satisfies readonly ActionListView[];
 const actionScheduleViews = ["open", "today", "overdue", "unscheduled"] as const satisfies readonly ActionListView[];
@@ -208,7 +208,9 @@ function ActiveActionsPage() {
   }
   const hasFilters = filterCount > 0;
   const listView = view === "open" ? scheduleView : view;
-  const groupedItems = groupOpenActions(items, scheduleView === "today" ? listView : view, today);
+  const groupView = scheduleView === "today" ? listView : view;
+  const groupedItems = groupOpenActions(items, groupView, today);
+  const pending = !items.length && (loading || actionsPage.isPending);
   const orderedItems = groupedItems.flatMap((group) => group.items);
   const overdueItems = scheduleView === "overdue" ? items.filter(isOpenAction) : [];
   const activeSelection = selection?.scope === selectionScope ? selection : undefined;
@@ -490,7 +492,7 @@ function ActiveActionsPage() {
           </ActionFilterControl>
         </div>
         {hasFilters ? <div className="actions-active-filters" aria-label={t("Aktywne filtry")}><Filter />{priority && <Badge>{t("Tylko wysoki priorytet")}</Badge>}{view !== "open" ? <Badge>{actionListViewLabels[view]}</Badge> : null}{scheduleView !== "open" && scheduleView !== view ? <Badge>{actionScheduleViewLabels[scheduleView]}</Badge> : null}{projectId ? <Badge>{filterLabel(projectId, "project", state)}</Badge> : null}{goalId ? <Badge>{filterLabel(goalId, "goal", state)}</Badge> : null}<Button variant="ghost" onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button></div> : null}
-        <div className="actions-results-summary" aria-live="polite"><span>{resultCountLabel(items.length, listView)}</span>{projectId && goalId ? <small>{t("Projekt i grupa muszą pasować jednocześnie.")}</small> : null}</div>
+        <div className="actions-results-summary" aria-live="polite"><span>{pending ? t("Ładowanie Działań…") : resultCountLabel(items.length, listView)}</span>{projectId && goalId ? <small>{t("Projekt i grupa muszą pasować jednocześnie.")}</small> : null}</div>
       </section>
 
       <div className={`actions-workspace${previewAction ? " has-preview" : ""}${activeSelection ? " actions-selecting" : ""}`} onKeyDown={(event) => {
@@ -509,10 +511,10 @@ function ActiveActionsPage() {
           {overdueItems.some((action) => action.status === "blocked") ? <small className="actions-selection-help">{t("Działania z blokadą można zaznaczyć po odblokowaniu.")}</small> : null}
         </> : null}
       </div> : null}
-      {items.length ? <>{!desktop && <ActionStatusHoldHint />}<div className="actions-list-columns" aria-hidden="true"><span /><span>{t("Działanie")}</span><span>{t("Projekt / Grupa działań")}</span><span>{t("Termin")}</span></div></> : null}
-      {loading || actionsPage.isPending ? <ListSkeleton rows={5} label={t("Ładowanie Działań")} /> : null}
+      {items.length ? <ActionsListHeader /> : null}
+      {pending && <ActionsLoading grouped={groupView === "open"} overdue={scheduleView === "overdue"} />}
       {actionsPage.isError ? <Panel className="actions-error" role="alert"><RefreshCw /><div><strong>{t("Nie udało się pobrać Działań.")}</strong><p>{t("Spróbuj ponownie; bieżące filtry pozostaną zachowane.")}</p></div><Button onClick={retry}>{t("Spróbuj ponownie")}</Button></Panel> : null}
-      {!actionsPage.isPending && !actionsPage.isError && items.length === 0 ? <div data-actions-empty tabIndex={-1}><EmptyState icon={<ListTodo />} title={view === "waiting" ? t("Nic nie wymaga dziś sprawdzenia") : listView === "overdue" ? t("Brak zaległych Działań") : statusView !== "open" ? t("Brak Działań: {0}", actionListViewLabels[statusView]) : hasFilters ? t("Brak Działań dla tych filtrów") : t("Brak otwartych Działań")} detail={view === "waiting" ? t("Zablokowane Działania bez daty nadal znajdziesz w widoku Zablokowane.") : hasFilters ? t("Zmień termin, projekt lub grupę działań albo wyczyść filtry.") : statusView === "open" ? t("Dodaj pierwszy konkretny krok, aby pojawił się na tej liście.") : t("Wybierz inny status Działań.")} action={statusView !== "open" ? <Button onClick={showOpenActions}>{t("Przejdź do otwartych")}</Button> : hasFilters ? <Button onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button> : undefined} /></div> : null}
+      {!pending && !actionsPage.isError && items.length === 0 ? <div data-actions-empty tabIndex={-1}><EmptyState icon={<ListTodo />} title={view === "waiting" ? t("Nic nie wymaga dziś sprawdzenia") : listView === "overdue" ? t("Brak zaległych Działań") : statusView !== "open" ? t("Brak Działań: {0}", actionListViewLabels[statusView]) : hasFilters ? t("Brak Działań dla tych filtrów") : t("Brak otwartych Działań")} detail={view === "waiting" ? t("Zablokowane Działania bez daty nadal znajdziesz w widoku Zablokowane.") : hasFilters ? t("Zmień termin, projekt lub grupę działań albo wyczyść filtry.") : statusView === "open" ? t("Dodaj pierwszy konkretny krok, aby pojawił się na tej liście.") : t("Wybierz inny status Działań.")} action={statusView !== "open" ? <Button onClick={showOpenActions}>{t("Przejdź do otwartych")}</Button> : hasFilters ? <Button onClick={clearFilters}><X />{t("Wyczyść filtry")}</Button> : undefined} /></div> : null}
       {items.length ? <div className="actions-groups" aria-label={t("Lista: {0}", actionListViewLabels[listView])}>
         {groupedItems.map((group) => <section className="actions-group" key={group.key} data-schedule-group={group.label ? group.key : undefined} aria-label={group.label}>{group.label ? <h2><span>{group.label}</span><small>{group.items.length}</small></h2> : null}<div className="actions-list workspace-list" role="list">
         {group.items.map((action) => {
