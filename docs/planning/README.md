@@ -1,5 +1,12 @@
 # Plan rozwoju aplikacji opartej na Projektach i Celach
 
+## Codzienna praca i planowanie · 26 grudnia 2026
+
+[Szkic wdrożenia w 5 etapach i 20 zadaniach](./2026-12-26-codzienna-praca/README.md)
+obejmuje Start, powrót do pracy, terminy, Skrzynkę, planowanie i kończenie dnia,
+szacunki czasu, widok tygodnia, szablony Działań i opcjonalne podpowiedzi AI.
+Każda karta ma zależności, kryteria odbioru, testy i sposób wycofania.
+
 ## Wiedza i codzienna praca · 13 grudnia 2026
 
 [Plan 33 osobnych zadań](./2026-12-13-rozwoj-command/README.md) obejmuje stabilność, zapisywanie i odnajdywanie Wiedzy, powiązania z Działaniami, plan dnia, opcjonalne AI oraz pomiary wydajności. Każda karta ma własne kryteria odbioru, testy i polecenie do osobnej rozmowy.

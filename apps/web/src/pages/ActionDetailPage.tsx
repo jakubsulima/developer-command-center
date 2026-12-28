@@ -49,6 +49,7 @@ export function ActionDetailPage() {
   const visibility = useActionVisibility();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [resultOpen, setResultOpen] = useState(false);
+  const [noteSaving, setNoteSaving] = useState(false);
   const [statusView, setStatusView] = useState<"statuses" | "blocker">();
   const [editOpen, setEditOpen] = useState(false);
   const actionQuery = useQuery({
@@ -265,14 +266,14 @@ export function ActionDetailPage() {
       {mutation.error(priorityKey) ? <p className="inline-mutation-error" role="alert">{mutation.error(priorityKey)} <button type="button" onClick={() => void mutation.retry(priorityKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
       {visibility.error(action.id) ? <p className="inline-mutation-error" role="alert">{visibility.error(action.id)} <button type="button" onClick={() => void finishVisibilityChange(visibility.retry(action))}>{t("Spróbuj ponownie")}</button></p> : null}
       {!focused && action.previousScheduledFor ? <p className="muted-copy">{t("Termin przed przywróceniem: {0}", formatActionDate(action.previousScheduledFor, "UTC", { style: "detail" }))}</p> : null}
-      <ActionWorkingNote key={action.id} action={action} readOnly={readOnly || focused} />
+      <ActionWorkingNote key={action.id} action={action} readOnly={readOnly} onSavingChange={setNoteSaving} />
       {(action.checklist.length > 0 || canAddSteps) && <section className="action-checklist-block" aria-labelledby="action-checklist-title">
         <h2 id="action-checklist-title">{t("Lista kroków")}</h2>
         <ActionChecklist key={action.id} action={actionForDisplay} inline={!focused}
           busy={visibilityBusy || mutation.isBusy(statusKey) || mutation.isBusy(editKey)} />
       </section>}
     </DetailSurface>
-    <ActionStatusDialog action={action} open={!readOnly && Boolean(statusView)} initialView={statusView} busy={mutation.isBusy(statusKey)} error={mutation.error(statusKey)} onClose={() => setStatusView(undefined)} onChange={changeStatus} />
+    <ActionStatusDialog action={action} open={!readOnly && Boolean(statusView)} initialView={statusView} busy={statusBusy || noteSaving} error={mutation.error(statusKey)} onClose={() => setStatusView(undefined)} onChange={changeStatus} />
     {!readOnly && editOpen && <ActionEditDialog key={action.id} action={action} open busy={mutation.isBusy(editKey)} error={mutation.error(editKey)} onClose={() => setEditOpen(false)} onSave={saveEdit} />}
     <ActionResultDialog action={action} open={!readOnly && resultOpen} onClose={() => setResultOpen(false)} />
   </AppShell>;

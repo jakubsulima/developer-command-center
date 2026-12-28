@@ -1,5 +1,5 @@
 import { locale, t } from "../i18n/language";
-import { useRecentWork } from "../hooks/useRecentWork";
+import { useRecentWork, useResumeAction } from "../hooks/useRecentWork";
 import { StartActionSource } from "../components/StartActionSource";
 import { ReturnToWork, RecentWorkReminder } from "../components/ReturnToWork";
 import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
@@ -34,9 +34,11 @@ import { isOpenAction } from "../domain/weeklyReview";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import "./start-workspace.css";
 
-function StartActionRow({ suggested, action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, focused, recentPath }: {
+function StartActionRow({ suggested, action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, focused, resumeLabel, resumeFocus, recentPath }: {
   recentPath?: string;
   focused: boolean;
+  resumeLabel?: string;
+  resumeFocus: boolean;
   suggested: boolean;
   action: GoalAction;
   context: ActionContext;
@@ -54,14 +56,14 @@ function StartActionRow({ suggested, action, context, knowledgeCount, openStatus
   showSchedule: boolean;
 }) {
   const navigation = { breadcrumbs, returnTo, returnLabel: t("Start") };
-  const highlighted = focused && !suggested;
-  return <ActionListRow action={action} navigation={navigation} showPriority showPin={!highlighted}
+  const highlighted = (focused && !suggested) || Boolean(resumeLabel);
+  return <ActionListRow action={action} navigation={navigation} resumeFocus={resumeFocus} showPriority showPin={!highlighted}
     timeZone={timeZone} today={today} routineTitle={routineTitle} showUnscheduled={false} showSchedule={showSchedule}
     busy={busy} onOpenStatus={openStatus} onToggleComplete={onToggleComplete}
     context={context.kind === "standalone" ? undefined : { label: context.name ?? context.label, to: context.to === "/" ? undefined : context.to }}
     description={knowledgeCount ? t("Wiedza: {0}", knowledgeCount) : undefined}
     eyebrow={highlighted && <strong className="start-focus-label">
-      {t("Najważniejsze teraz")}
+      {resumeLabel ?? t("Najważniejsze teraz")}
       {action.pinnedToToday && <Pin aria-label={t("Przypięte do Startu")} role="img" />}
     </strong>}>
     {focused && <StartActionSource action={action} navigation={navigation} recentPath={recentPath} />}
@@ -71,6 +73,9 @@ function StartActionRow({ suggested, action, context, knowledgeCount, openStatus
 
 export function StartPage() {
   const recent = useRecentWork();
+  const resume = useResumeAction();
+  const resumePath = resume.action && `/actions/${encodeURIComponent(resume.action.id)}`;
+  const resumeLabel = resume.focus ? t("Wznów skupienie") : t("Kontynuuj");
   const desktop = useDesktopLayout();
   const { state, mode, updateAction, setActionStatus, undoActionCompletion, materializeRecurring } = useStore();
   const { notifyActionStatus, notifyUndo } = useActionFeedback();
@@ -116,7 +121,8 @@ export function StartPage() {
   const choice = summary.recommendation.action;
   const renderAction = (action: GoalAction, showSchedule = true) => {
     const statusKey = `start-status:${action.id}`;
-    return <StartActionRow key={action.id} action={action} recentPath={recent?.path} focused={choice?.id === action.id} suggested={summary.recommendation.kind === "next_action"} context={resolveActionContext(action, state)}
+    return <StartActionRow key={action.id} action={action} recentPath={recent?.path} focused={choice?.id === action.id}
+      resumeLabel={resume.action?.id === action.id ? resumeLabel : undefined} resumeFocus={Boolean(resume.focus && resume.action?.id === action.id)} suggested={summary.recommendation.kind === "next_action"} context={resolveActionContext(action, state)}
       knowledgeCount={state.knowledgeLinks.filter((link) => link.actionId === action.id).length}
       openStatus={() => setStatusTarget({ action, menu: true })}
       onToggleComplete={keyboardTrigger => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action, keyboardTrigger))}
@@ -125,7 +131,7 @@ export function StartPage() {
       routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)} showSchedule={showSchedule} />;
   };
 
-  const todayItems = summary.dayPlan.filter((action, index) => showAll("today") || index < 5 || choice?.id === action.id);
+  const todayItems = summary.dayPlan.filter((action, index) => showAll("today") || index < 5 || choice?.id === action.id || resume.action?.id === action.id);
   const visibleToday = new Set(summary.todayActions.map(action => action.id));
   const candidates = state.actions.filter((action) => !visibleToday.has(action.id) &&
     isOpenAction(action) && action.status !== "blocked" && isActionVisibleInList(state, action)
@@ -145,6 +151,9 @@ export function StartPage() {
   };
 
   const suggestion = summary.recommendation.kind === "next_action" ? choice : undefined;
+  const resumeRoutine = summary.routines.some(action => action.id === resume.action?.id);
+  const resumeInPlan = resumeRoutine || todayItems.some(action => action.id === resume.action?.id)
+    || Boolean(suggestion && suggestion.id === resume.action?.id);
   const showGuidance = showAll("attention") || showAll("upcoming");
 
   return <AppShell addAction={{ label: t("Dodaj Działanie"), shortLabel: t("Działanie"), ariaLabel: t("Dodaj nowe Działanie na Starcie"), quickAdd: { mode: "action", scheduledFor: currentDate, draftKey: "start" } }}>
@@ -179,7 +188,7 @@ export function StartPage() {
             {summary.dayPlan.length > 5 && (showAll("today") || todayItems.length < summary.dayPlan.length) ? <Link className="section-link" to={showAll("today") ? "/" : "/?show=today"}>{showAll("today") ? t("Zwiń listę") : t("Zobacz wszystkie")}</Link> : null}
           </>}
         </div>}
-        {summary.routines.length > 0 && <details className="start-routines">
+        {summary.routines.length > 0 && <details className="start-routines" open={resumeRoutine || undefined}>
           <summary><ListRestart aria-hidden="true" />{t("Rutyny")} · {summary.routines.length}<ChevronDown aria-hidden="true" /></summary>
           {!todayItems.length && !suggestion && <ActionStatusHoldHint />}
           <ul className="workspace-list" role="list">{summary.routines.map(action => renderAction(action, !desktop || action.scheduledFor !== currentDate))}</ul>
@@ -187,19 +196,22 @@ export function StartPage() {
       </section>
 
       <div className="start-context">
+        {resume.action && resumePath && !resumeInPlan &&
+          <ReturnToWork resumeLabel={resumeLabel} recent={{ title: resume.action.title, path: resumePath + (resume.focus ? "?focus=1" : "") }} />}
+        {!resume.action && Boolean(resume.count) && <Link className="start-context-link" to="/actions?view=in_progress"><ListRestart aria-hidden="true" /><span>{t("W toku")} · {resume.count}</span></Link>}
+        <KnowledgeRevisitSignal now={now} waitingCount={summary.waitingCount} />
         {suggestion && <section className="start-suggestion" aria-labelledby="start-suggestion-title">
           <h2 id="start-suggestion-title">{t("Propozycja poza planem")}</h2>
           {!todayItems.length && <ActionStatusHoldHint />}
           <ul className="workspace-list" role="list">{renderAction(suggestion)}</ul>
           <Button variant="ghost" onClick={() => setPickId(suggestion.id)}><Pin aria-hidden="true" />{t("Przypnij na dziś")}</Button>
         </section>}
-        <ReturnToWork recent={recent} compact={!!choice && recent?.path === summary.recommendation.to} />
-        {summary.recommendation.kind === "blocked" ? <Link className="start-context-link" to={summary.recommendation.to}><ShieldAlert aria-hidden="true" /><span>{summary.recommendation.title}</span></Link> : null}
+        {recent?.path !== resumePath && <ReturnToWork recent={recent} />}
+        {summary.recommendation.kind === "blocked" && !summary.waitingCount ? <Link className="start-context-link" to={summary.recommendation.to}><ShieldAlert aria-hidden="true" /><span>{summary.recommendation.title}</span></Link> : null}
         <details className="start-ai-help" open={showGuidance || undefined}>
           <summary><Sparkles aria-hidden="true" /><span>{t("Plan i podpowiedzi")}</span><ChevronDown aria-hidden="true" /></summary>
           {recent && <RecentWorkReminder key={recent.path} path={recent.path} />}
           <CurrentWeekPlanNotice read={planRead} />
-          <KnowledgeRevisitSignal now={now} />
           <AIStartGuidance homeSummary={summary} renderUpcomingAction={(action) => renderAction(action)} />
         </details>
       </div>

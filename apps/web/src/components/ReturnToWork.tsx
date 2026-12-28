@@ -2,19 +2,28 @@ import { t } from "../i18n/language";
 import { useEffect, useState } from "react";
 import { AIContextExport } from "./AIContextExport";
 import { resolveKnowledgeProjectContexts } from "../domain/knowledge";
-import { History, ChevronDown, BookOpen } from "lucide-react";
+import { Play, History, ChevronDown, BookOpen } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import { useResumeKey } from "../hooks/useRecentWork";
 import { useAuth } from "../auth/useAuth";
 import { useStore } from "../app/useStore";
 import { isVisibleWorkspaceAction } from "../domain/activity";
 import { isOpenAction } from "../domain/weeklyReview";
 
 export function RecentWorkTracker() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const resumeKey = useResumeKey();
   const { state, mode } = useStore();
   const { user } = useAuth();
   const id = pathname.split("/")[2];
   const entity = pathname.startsWith("/projects/") ? state.areas.find((item) => item.id === id && item.visibility === "active") : pathname.startsWith("/actions/") ? state.actions.find((item) => item.id === id && isOpenAction(item) && isVisibleWorkspaceAction(state, item)) : pathname.startsWith("/knowledge/") ? state.knowledge.find((item) => item.id === id && !item.archivedAt && !item.trashedAt) : undefined;
+  const inProgress = pathname.startsWith("/actions/") && entity && "status" in entity && entity.status === "in_progress";
+  useEffect(() => {
+    if (!resumeKey || !inProgress) return;
+    try {
+      localStorage.setItem(resumeKey, JSON.stringify({ id, focus: new URLSearchParams(search).get("focus") === "1" }));
+    } catch { /* The list of active actions remains available. */ }
+  }, [resumeKey, inProgress, id, search]);
   const title = entity ? "name" in entity ? entity.name : entity.title : undefined;
   useEffect(() => {
     if (!title || !user || (!state.workspaceId && mode !== "demo")) return;
@@ -22,12 +31,11 @@ export function RecentWorkTracker() {
   }, [pathname, title, user, state.workspaceId, mode]);
   return null;
 }
-export function ReturnToWork({ recent, compact }: { compact?: boolean; recent?: { path: string; title: string } }) {
+export function ReturnToWork({ recent, resumeLabel }: { resumeLabel?: string; recent?: { path: string; title: string } }) {
   if (!recent) return null;
   return <Link className="return-to-work" to={recent.path}>
-      <History aria-hidden="true" />
-      {compact ? <span>{t("Wróć do pracy")}<span className="sr-only"> {recent.title}</span></span> :
-        <span><small>{t("Wróć do pracy")}</small><strong>{recent.title}</strong></span>}
+      {resumeLabel ? <Play aria-hidden="true" /> : <History aria-hidden="true" />}
+      <span><small>{resumeLabel ?? t("Ostatnio otwierane")}</small><strong>{recent.title}</strong></span>
   </Link>;
 }
 

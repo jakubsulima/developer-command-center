@@ -113,7 +113,7 @@ describe("spójna nawigacja kontekstowa", () => {
     await user.click(await screen.findByRole("link", { name: /Z tego projektu.*Testowy artykuł/ }));
     await screen.findByRole("heading", { name: "Testowy artykuł" });
     await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Start" }));
-    await screen.findByText("Wróć do pracy");
+    await screen.findByText("Ostatnio otwierane");
     expect(screen.getAllByText("Testowy artykuł")).toHaveLength(1);
   });
 
@@ -593,7 +593,7 @@ it.each(["projects/nav-project","actions/nav-action","knowledge/nav-knowledge"])
   localStorage.setItem("command-recent:demo-user:demo-workspace",JSON.stringify({path:"/"+path,title:"old"}));
   const user = userEvent.setup();
   renderApp("/");
-  expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toHaveAttribute("href","/"+path);
+  expect(await screen.findByRole("link",{name:/Ostatnio otwierane/})).toHaveAttribute("href","/"+path);
   await user.click(within(screen.getByRole("main")).getByText("Plan i podpowiedzi"));
   await user.click(screen.getByText(/Przypomnij kontekst/));
   expect(screen.getByText(/Otwarty krok/).querySelector("a")).toHaveAttribute("href","/actions/nav-action");
@@ -607,7 +607,7 @@ it.each(["projects/nav-project","actions/nav-action","knowledge/nav-knowledge"])
   try {
     fireEvent(window,new Event("offline"));
     expect(screen.queryByText(/Przypomnij kontekst/)).toBeNull();
-    expect(screen.getByRole("link",{name:/Wróć do pracy/})).toHaveAttribute("href","/"+path);
+    expect(screen.getByRole("link",{name:/Ostatnio otwierane/})).toHaveAttribute("href","/"+path);
   } finally { online.mockRestore(); fireEvent(window,new Event("online")); }
 });
 
@@ -618,7 +618,7 @@ it("nie proponuje kroku dla niejednoznacznego wpisu",async () => {
   localStorage.setItem("command-center-state-v1",JSON.stringify(state));
   localStorage.setItem("command-recent:demo-user:demo-workspace",JSON.stringify({path:"/knowledge/nav-knowledge",title:"old"}));
   renderApp("/");
-  expect(await screen.findByRole("link",{name:/Wróć do pracy/})).toBeVisible();
+  expect(await screen.findByRole("link",{name:/Ostatnio otwierane/})).toBeVisible();
   expect(screen.queryByText(/Przypomnij kontekst/)).toBeNull();
 });
 
@@ -838,4 +838,118 @@ describe("praca na karcie działania", () => {
     await user.click(screen.getByText("Szczegóły"));
     expect(screen.getByText("Normalny")).toBeVisible();
   });
+});
+
+describe("Start po przerwie", () => {
+  function prepareWork() {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    state.actions[0]!.status = "in_progress";
+    state.actions[0]!.isNext = false;
+    state.actions[0]!.detail = "Opis";
+    return state;
+  }
+
+  it("przywraca skupienie po otwarciu Wiedzy i zachowuje zmianę notatki", async () => {
+    const user = userEvent.setup();
+    const state = prepareWork();
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    const detail = renderApp("/actions/nav-action?focus=1");
+    await user.click(await screen.findByRole("button", { name: "Edytuj notatkę" }));
+    await user.type(screen.getByRole("textbox", { name: "Notatka robocza" }), " roboczy");
+    await user.click(screen.getByRole("button", { name: "Gotowe" }));
+    await screen.findByText("Opis roboczy");
+    detail.unmount();
+    const knowledge = renderApp("/knowledge/nav-knowledge");
+    await screen.findByRole("heading", { name: "Wiedza Nawigacji" });
+    knowledge.unmount();
+    renderApp("/");
+    expect(await screen.findByRole("link", { name: /Ostatnio otwierane.*Wiedza Nawigacji/ })).toHaveAttribute("href", "/knowledge/nav-knowledge");
+    await user.click(screen.getByRole("link", { name: /Wznów skupienie/ }));
+    await screen.findByText("Opis roboczy");
+    expect(screen.getByRole("button", { name: "Wyjdź ze skupienia" })).toBeVisible();
+  });
+
+  it("pokazuje wznowienie za piątym wierszem bez drugiej kopii", async () => {
+    const state = prepareWork();
+    const step = state.actions[0]!;
+    step.pinnedToToday = true;
+    step.position = 10;
+    state.actions.push(...Array.from({ length: 6 }, (_, position) => ({
+      ...step, position, id: String(position), title: String(position), status: "ready" as const
+    })));
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    renderApp("/");
+    await screen.findByText("Kontynuuj");
+    expect(screen.getAllByRole("link", { name: "Wykonać krok" })).toHaveLength(1);
+  });
+
+  it("bez zapamiętanego wyboru prowadzi do listy, a terminy kontroli pokazuje bez AI", async () => {
+    const state = prepareWork();
+    const step = state.actions[0]!;
+    state.actions.push({ ...step, id: "another" }, { ...step, id: "waiting", status: "blocked", reviewOn: "2020-01-01" });
+    state.knowledge[0]!.revisitOn = "2020-01-01";
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+    renderApp("/");
+    expect(await screen.findByRole("link", { name: /W toku · 2/ })).toHaveAttribute("href", "/actions?view=in_progress");
+    expect(await screen.findByRole("link", { name: /Wiedza do powrotu 1/ })).toHaveAttribute("href", "/knowledge?revisit=due");
+    expect(screen.getByRole("link", { name: /Blokady 1/ })).toHaveAttribute("href", "/actions?view=waiting");
+  });
+});
+
+it("awaria powrotów do Wiedzy nie ukrywa blokad i daje się ponowić", async () => {
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.actions[0]!.status = "blocked";
+  state.actions[0]!.reviewOn = "2020-01-01";
+  state.knowledge[0]!.revisitOn = "2020-01-01";
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const read = vi.spyOn(localPages, "pageLocalKnowledge").mockImplementationOnce(() => { throw Error("offline"); });
+  try {
+    renderApp("/");
+    const retry = await screen.findByRole("button", { name: "Ponów" });
+    expect(screen.getByRole("link", { name: /Blokady 1/ })).toBeVisible();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("link", { name: /Wiedza do powrotu 1/ })).toBeVisible();
+  } finally { read.mockRestore(); }
+});
+
+it("zachowuje szkic ze skupienia po natychmiastowym wyjściu i pokazuje obie wersje po konflikcie", async () => {
+  seedNavigationState();
+  const user = userEvent.setup();
+  const detail = renderApp("/actions/nav-action?focus=1");
+  await user.click(await screen.findByRole("button", { name: "Dodaj notatkę…" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Notatka robocza" }), { target: { value: "Wersja lokalna" } });
+  detail.unmount();
+  const key = "command-center-local-workspace-v2";
+  const saved = JSON.parse(localStorage.getItem(key)!);
+  saved.state.actions[0].version++;
+  saved.state.actions[0].detail = "Wersja z drugiego urządzenia";
+  localStorage.setItem(key, JSON.stringify(saved));
+  renderApp("/actions/nav-action?focus=1");
+  expect(await screen.findByDisplayValue("Wersja lokalna")).toBeVisible();
+  expect(screen.getByText("Wersja z drugiego urządzenia")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Zastąp opis" })).toBeVisible();
+});
+
+it("po nieudanym zapisie w skupieniu zachowuje treść i umożliwia ponowienie", async () => {
+  seedNavigationState();
+  const user = userEvent.setup();
+  const attempt = vi.fn().mockRejectedValueOnce(new Error("offline"));
+  function FailOnce() {
+    const store = useStore();
+    return <StoreContext.Provider value={{ ...store, updateAction: async (...args) => {
+      await attempt();
+      return store.updateAction(...args);
+    } }}><App /></StoreContext.Provider>;
+  }
+  render(<MemoryRouter initialEntries={["/actions/nav-action?focus=1"]}><QueryClientProvider client={new QueryClient()}><DemoAuthProvider><StoreProvider><FailOnce /></StoreProvider></DemoAuthProvider></QueryClientProvider></MemoryRouter>);
+  await user.click(await screen.findByRole("button", { name: "Dodaj notatkę…" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Notatka robocza" }), { target: { value: "Nie zgub" } });
+  await user.click(screen.getByRole("button", { name: "Gotowe" }));
+  await screen.findByText("Nie udało się zapisać notatki.");
+  expect(screen.getByDisplayValue("Nie zgub")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Zapisz" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(attempt).toHaveBeenCalledTimes(2);
 });

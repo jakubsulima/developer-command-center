@@ -6,7 +6,8 @@ import { compareActionPriority } from "./actionPriority";
 import type { AppState, Goal, GoalAction, InboxItem } from "./types";
 import { isActionInTodayProjection, isVisibleWorkspaceAction, localDateForTimeZone } from "./activity";
 import { routeForEntity } from "./routes";
-import { activeGoalsWithoutNextAction, blockedActions, isOpenAction, knowledgeQueue, overdueActions } from "./weeklyReview";
+import { matchesActionListFilter } from "./actionsList";
+import { activeGoalsWithoutNextAction, blockedActions, isOpenAction, knowledgeQueue } from "./weeklyReview";
 
 export type HomeAttentionKind = "blocked" | "overdue" | "goal_without_next_action" | "knowledge_queue";
 export type HomeRecommendationKind = HomeAttentionKind | "today_action" | "next_action" | "calm";
@@ -47,6 +48,7 @@ export interface HomeSummary {
   dayPlan: GoalAction[];
   routines: GoalAction[];
   overdueActions: GoalAction[];
+  waitingCount: number;
   upcomingActions: GoalAction[];
   attentionSignals: HomeAttentionSignal[];
   attentionCount: number;
@@ -109,11 +111,10 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
   const today = localDateForTimeZone(now, state.workspaceTimezone);
   const { activity, available: metricsAvailable } = selectWeeklyMetrics(state, now, source);
   const allBlocked = sortByAge(blockedActions(state));
-  const blocked = allBlocked.filter((action) => blockerTiming(action, today) === "due").sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!) || compareActionPriority(a, b) || a.id.localeCompare(b.id));
+  const blocked = allBlocked.filter((action) => matchesActionListFilter(state, action, { view: "waiting", today })).sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!) || compareActionPriority(a, b) || a.id.localeCompare(b.id));
   const undatedBlocked = prioritizeWithinSlots(allBlocked.filter(action => blockerTiming(action, today) === "undated"), action => action.scheduledFor ?? "");
-  const overdue = sortByAge(
-    overdueActions(state, today).filter((action) => action.status !== "blocked"),
-  );
+  const allOverdue = sortByAge(state.actions.filter(action => matchesActionListFilter(state, action, { view: "overdue", today })));
+  const overdue = allOverdue.filter(action => action.status !== "blocked");
   const goalsWithoutNextAction = [...activeGoalsWithoutNextAction(state)].filter((goal) => !state.actions.some((action) => action.goalId === goal.id && isVisibleWorkspaceAction(state, action) && ((action.status === "blocked" && blockerTiming(action, today) === "future") || (action.isNext && action.scheduledFor && action.scheduledFor > today)))).sort((a, b) => (a.createdAt ?? "9999").localeCompare(b.createdAt ?? "9999") || a.id.localeCompare(b.id));
   const activeGoalIds = new Set(state.goals.filter((goal) => goal.status === "active" && goal.visibility === "active").map((goal) => goal.id));
   const queue = [...knowledgeQueue(state)].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -169,7 +170,8 @@ export function deriveHomeSummary(state: AppState, now = new Date(), source: "de
     planCompleted,
     dayPlan,
     routines,
-    overdueActions: overdue,
+    overdueActions: allOverdue,
+    waitingCount: blocked.length,
     upcomingActions,
     attentionSignals,
     attentionCount: attentionSignals.length,

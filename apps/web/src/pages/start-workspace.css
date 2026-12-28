@@ -130,6 +130,7 @@
   border-radius: var(--radius-panel);
   background: var(--card);
 }
+.start-layout .action-list-row:has(.start-focus-label) + .action-list-row:has(.start-focus-label) { margin-top: 8px; }
 .start-focus-label {
   display: flex;
   width: 100%;
@@ -146,7 +147,9 @@
 .start-layout .action-list-row:has(.start-focus-label) .action-list-row-status { margin-top: 24px; }
 .start-layout .action-list-row:has(.start-focus-label) .action-status-icon { margin: 0; }
 @media (max-width: 1199px) {
-  .start-layout .action-list-row:has(.start-focus-label) { padding-bottom: 8px; }
+  .start-layout .action-list-row:has(.start-focus-label) { padding-block: 8px; }
+  .start-layout .action-list-row:has(.start-focus-label):has(.action-list-row-context a) { padding-bottom: 0; }
+  .start-layout .action-list-row-copy:has(.start-focus-label) .action-list-row-context a { padding-top: 0; }
   .start-layout .action-list-row-copy:has(.start-focus-label) { gap: 0; }
   .start-layout .action-list-row-context a, .start-suggestion .action-list-row-context a { align-items: flex-start; padding-top: 8px; }
 }
@@ -231,3 +234,14 @@
 .start-suggestion .action-list-row-title strong { font-size: 15px; }
 .start-suggestion > .button { margin-inline-start: 40px; color: var(--ring); padding-inline: 8px; }
 .start-suggestion h2 { margin: 0 0 16px; font-size: 16px; font-weight: 600; }
+
+.start-checks {
+  padding: 16px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.start-checks h2 { margin: 0; font-size: 15px; line-height: 24px; }
+.start-checks > div { display: flex; flex-wrap: wrap; column-gap: 24px; }
+.start-checks a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; color: var(--foreground); font-size: 14px; }
+.start-checks a:hover, .start-checks button { text-decoration: underline; }
+.start-checks svg { width: 16px; height: 16px; color: var(--muted-foreground); }
+.start-checks strong { padding: 0 8px; border-radius: var(--radius-control); background: var(--secondary); }
