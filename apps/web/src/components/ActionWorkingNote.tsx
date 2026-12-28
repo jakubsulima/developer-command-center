@@ -19,7 +19,7 @@ function NoteText({ text }: { text: string }) {
   })}</p>;
 }
 
-export function ActionWorkingNote({ action, readOnly }: { action: GoalAction; readOnly: boolean }) {
+export function ActionWorkingNote({ action, readOnly, onSavingChange }: { action: GoalAction; readOnly: boolean; onSavingChange: (saving: boolean) => void }) {
   const { updateAction } = useStore();
   const description = actionDescription(action);
   const draft = usePersistentDraft("action-working-note", description, 200, {
@@ -50,6 +50,7 @@ export function ActionWorkingNote({ action, readOnly }: { action: GoalAction; re
     const attempt = revision.current;
     draft.flush();
     setSaving(true);
+    onSavingChange(true);
     setError("");
     try {
       await updateAction(action.id, { detail: value }, action.version);
@@ -61,6 +62,7 @@ export function ActionWorkingNote({ action, readOnly }: { action: GoalAction; re
     } finally {
       pending.current = false;
       setSaving(false);
+      onSavingChange(false);
     }
   };
   useEffect(() => {

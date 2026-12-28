@@ -11,7 +11,7 @@ const statusHoldDuration = 500;
 const statusHoldMoveTolerance = 8;
 
 export function ActionListRow({
-  as: Row = "li", action, navigation, cardId = navigationCardId("action", action.id),
+  as: Row = "li", action, navigation, resumeFocus, cardId = navigationCardId("action", action.id),
   timeZone, today, routineTitle, onOpenStatus, onToggleComplete, busy, showUnscheduled, showSchedule, showPriority, showPin,
   linkLabel, onTitleClick, context, eyebrow, indicator, description, tools, children, className = "", ...props
 }: ComponentPropsWithoutRef<"section"> & {
@@ -30,6 +30,7 @@ export function ActionListRow({
   showSchedule?: boolean;
   showPriority?: boolean;
   showPin?: boolean;
+  resumeFocus?: boolean;
   linkLabel?: string;
   onTitleClick?: MouseEventHandler<HTMLAnchorElement>;
   context?: { label: string; to?: string };
@@ -96,7 +97,7 @@ export function ActionListRow({
     </span> : null}
     <div className="action-list-row-copy">
       {eyebrow}
-      <NavigationLink className="action-list-row-title" to={`/actions/${encodeURIComponent(action.id)}`} {...navigation} sourceCardId={cardId} aria-label={linkLabel} onClick={onTitleClick}>
+      <NavigationLink className="action-list-row-title" to={`/actions/${encodeURIComponent(action.id)}${resumeFocus ? "?focus=1" : ""}`} {...navigation} sourceCardId={cardId} aria-label={linkLabel} onClick={onTitleClick}>
         <strong>{action.title}</strong>
       </NavigationLink>
       {indicator}

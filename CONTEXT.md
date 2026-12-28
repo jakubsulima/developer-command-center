@@ -97,8 +97,16 @@ w formularzu i można je jawnie odłączyć przed wysłaniem. Relacja `material`
 pozostaje niezależna od Projektu, grupy i notatki źródłowej.
 
 **Today / Dzisiaj**:
-Projekcja Działań zaplanowanych, zaległych i świadomie przypiętych. Nie jest
-planem, sesją pracy, timerem ani osobnym stanem domenowym.
+- **Na dziś** na Starcie obejmuje otwarte, niezablokowane Działania zaplanowane
+  na dziś lub przypięte. Termin i przypięcie są niezależne. Licznik **Zaległe**
+  odpowiada filtrowi listy, także dla blokad. Blokada nie jest gotowym krokiem.
+- **Do sprawdzenia dzisiaj** pokazuje blokady z osiągniętą datą kontroli i aktywną
+  Wiedzę z terminem powrotu do dziś włącznie, według strefy Workspace.
+- **Kontynuuj** wznawia ostatnio otwarte Działanie w toku, niezależnie od
+  „Ostatnio otwierane”. Urządzenie zapamiętuje ID i tryb skupienia dla konta
+  i Workspace. Bez wyboru Start wskazuje jedyny krok w toku lub listę kilku.
+  Skupienie zachowuje edycję i szkic Notatki roboczej. Wyjście wyłącza
+  wznowienie w skupieniu. Samo wejście nie zmienia statusu.
 
 **Inbox / Skrzynka**:
 Osobny moduł głównej nawigacji z zakładkami „Do uporządkowania”, „Odłożone”,

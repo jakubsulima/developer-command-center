@@ -148,7 +148,7 @@ describe("deriveHomeSummary", () => {
     state.actions = [action("blocked-overdue", { status: "blocked", scheduledFor: "2026-08-20" })];
     const summary = deriveHomeSummary(state, now);
     expect(summary.attentionSignals.filter((signal) => signal.kind === "blocked")).toHaveLength(1);
-    expect(summary.overdueActions).toHaveLength(0);
+    expect(summary.overdueActions.map(item => item.id)).toEqual(["blocked-overdue"]);
   });
 
   it("uses the workspace timezone for the current day", () => {
@@ -229,4 +229,25 @@ it("uses the same complete weekly aggregate on Start and Review with partial loc
   const review = deriveWeeklyReview(state, now, "supabase");
   expect(home.activity.completedActions).toBe(review.completedActions);
   expect(home.activity.completedActions).toBe(5);
+});
+
+it("liczy wszystkie zaległości i tylko blokady z osiągniętym terminem kontroli", () => {
+  const state = structuredClone(emptyState);
+  state.workspaceTimezone = "Europe/Warsaw";
+  const late = { scheduledFor: "2026-08-20" };
+  state.actions = [
+    ...Array.from({ length: 51 }, (_, i) => action(String(i), late)),
+    action("blocked", { ...late, status: "blocked", reviewOn: "2026-08-21", pinnedToToday: true }),
+    action("later", { ...late, status: "blocked", reviewOn: "2026-08-22" }),
+    action("unknown", { status: "blocked" }),
+    action("hidden", { ...late, archivedAt: "2026-08-21" }),
+    action("today", { scheduledFor: "2026-08-21" })
+  ];
+  const summary = deriveHomeSummary(state, new Date("2026-08-21T21:59Z"));
+  expect(summary.overdueActions).toHaveLength(53);
+  expect(summary.waitingCount).toBe(1);
+  expect(summary.recommendation.action?.id).toBe("today");
+  const tomorrow = deriveHomeSummary(state, new Date("2026-08-21T22:00Z"));
+  expect(tomorrow.waitingCount).toBe(2);
+  expect(tomorrow.overdueActions).toHaveLength(54);
 });
