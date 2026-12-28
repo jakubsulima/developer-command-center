@@ -137,6 +137,18 @@ function actionMoveTarget(row: HTMLElement) {
   return row.parentElement?.childElementCount === 1 ? row.closest(".actions-group") : row;
 }
 
+function animateActionList(element: Element, frames: Keyframe[], options: KeyframeAnimationOptions = {}) {
+  const animation = element.animate?.(frames, { duration: 260, easing: "ease-in-out", ...options });
+  if (!animation) return;
+  // WebKit can count time spent rendering the list against the animation before its first paint.
+  animation.pause();
+  animation.currentTime = 0;
+  requestAnimationFrame(() => {
+    if (element.isConnected) animation.play();
+    else animation.cancel();
+  });
+}
+
 export function ActionsPage() {
   const [params] = useSearchParams();
   return params.get("view") === "archived" ? <ActionArchivePage /> : <ActiveActionsPage />;
@@ -191,9 +203,9 @@ function ActiveActionsPage() {
     if (removedHeight <= 0) return;
     // Keep other gaps closing independently and carry momentum when a moving row disappears.
     const easing = collapse.moving ? "cubic-bezier(.33,.3,.45,1)" : "ease-in-out";
-    neighbor.animate?.(
+    animateActionList(neighbor,
       [{ [edge]: `${removedHeight}px` }, { [edge]: "0px" }],
-      { id: "action-move", duration: 260, composite: "add", easing }
+      { id: "action-move", composite: "add", easing }
     );
   }, [toggling]);
   const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
@@ -244,19 +256,18 @@ function ActiveActionsPage() {
     const restored = actionMoveTarget(row);
     const container = restored?.parentElement;
     if (!restored || !container) return;
-    const timing = { duration: 260, easing: "ease-in-out" };
     const height = restored.getBoundingClientRect().height;
     // A grid track cannot shrink below zero, so close the gap on its neighbor.
     const neighbor = restored.nextElementSibling ?? restored.previousElementSibling;
     const gap = parseFloat(getComputedStyle(container).rowGap);
     if (neighbor && gap) {
       const edge = restored.nextElementSibling ? "marginTop" : "marginBottom";
-      neighbor.animate?.([{ [edge]: `-${gap}px` }, { [edge]: "0px" }], { ...timing, composite: "add" });
+      animateActionList(neighbor, [{ [edge]: `-${gap}px` }, { [edge]: "0px" }], { composite: "add" });
     }
-    restored.animate?.([
+    animateActionList(restored, [
       { marginBottom: `-${height}px`, clipPath: "inset(0 0 100%)", opacity: 0 },
       { marginBottom: "0px", clipPath: "inset(0)", opacity: 1 }
-    ], timing);
+    ]);
   }, [orderedItems]);
   const overdueItems = scheduleView === "overdue" ? items.filter(isOpenAction) : [];
   const activeSelection = selection?.scope === selectionScope ? selection : undefined;
