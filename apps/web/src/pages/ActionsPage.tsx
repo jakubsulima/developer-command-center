@@ -132,6 +132,11 @@ function groupOpenActions(items: GoalAction[], view: ActionListView, today: stri
   })).filter((group) => group.items.length > 0);
 }
 
+// The last row in a section moves together with its heading.
+function actionMoveTarget(row: HTMLElement) {
+  return row.parentElement?.childElementCount === 1 ? row.closest(".actions-group") : row;
+}
+
 export function ActionsPage() {
   const [params] = useSearchParams();
   return params.get("view") === "archived" ? <ActionArchivePage /> : <ActiveActionsPage />;
@@ -175,25 +180,21 @@ function ActiveActionsPage() {
   const selectionToggleRef = useRef<HTMLButtonElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const [toggling, setToggling] = useState<string[]>([]);
-  const previousTops = useRef(new Map<HTMLElement, number>());
+  const pendingRestore = useRef<string | null>(null);
+  const pendingCollapse = useRef<{ container: Element; neighbor: Element; height: number; moving: boolean; edge: "marginTop" | "marginBottom" } | null>(null);
   useLayoutEffect(() => {
-    const positions = previousTops.current;
-    for (const element of positions.keys()) {
-      element.getAnimations?.().find(animation => animation.id === "action-move")?.cancel();
-    }
-    const moves = [];
-    for (const [element, top] of positions) {
-      if (!element.isConnected) continue;
-      const offset = top - element.getBoundingClientRect().top;
-      if (offset) moves.push({ element, offset });
-    }
-    positions.clear();
-    for (const { element, offset } of moves) {
-      element.animate?.(
-        [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0)" }],
-        { id: "action-move", duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" }
-      );
-    }
+    const collapse = pendingCollapse.current;
+    pendingCollapse.current = null;
+    if (!collapse || !collapse.neighbor.isConnected) return;
+    const { container, neighbor, height, edge } = collapse;
+    const removedHeight = height - container.getBoundingClientRect().height;
+    if (removedHeight <= 0) return;
+    // Keep other gaps closing independently and carry momentum when a moving row disappears.
+    const easing = collapse.moving ? "cubic-bezier(.33,.3,.45,1)" : "ease-in-out";
+    neighbor.animate?.(
+      [{ [edge]: `${removedHeight}px` }, { [edge]: "0px" }],
+      { id: "action-move", duration: 260, composite: "add", easing }
+    );
   }, [toggling]);
   const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
   const { view, priority, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
@@ -233,6 +234,30 @@ function ActiveActionsPage() {
   const groupedItems = groupOpenActions(items, groupView, today);
   const pending = !items.length && (loading || actionsPage.isPending);
   const orderedItems = groupedItems.flatMap((group) => group.items);
+  useLayoutEffect(() => {
+    const id = pendingRestore.current;
+    const row = id && rowRefs.current.get(id);
+    if (!row) return;
+    pendingRestore.current = null;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const restored = actionMoveTarget(row);
+    const container = restored?.parentElement;
+    if (!restored || !container) return;
+    const timing = { duration: 260, easing: "ease-in-out" };
+    const height = restored.getBoundingClientRect().height;
+    // A grid track cannot shrink below zero, so close the gap on its neighbor.
+    const neighbor = restored.nextElementSibling ?? restored.previousElementSibling;
+    const gap = parseFloat(getComputedStyle(container).rowGap);
+    if (neighbor && gap) {
+      const edge = restored.nextElementSibling ? "marginTop" : "marginBottom";
+      neighbor.animate?.([{ [edge]: `-${gap}px` }, { [edge]: "0px" }], { ...timing, composite: "add" });
+    }
+    restored.animate?.([
+      { marginBottom: `-${height}px`, clipPath: "inset(0 0 100%)", opacity: 0 },
+      { marginBottom: "0px", clipPath: "inset(0)", opacity: 1 }
+    ], timing);
+  }, [orderedItems]);
   const overdueItems = scheduleView === "overdue" ? items.filter(isOpenAction) : [];
   const activeSelection = selection?.scope === selectionScope ? selection : undefined;
   const selectedItems = overdueItems.filter((action) => action.status !== "blocked" && activeSelection?.ids.has(action.id));
@@ -336,6 +361,16 @@ function ActiveActionsPage() {
     focusAfterMutation.current = { actionId: action.id, neighborIds, scope: selectionScope, mutationKey };
   };
 
+  const restoreAction = async (id: string, undo: () => Promise<void>) => {
+    if (!rowRefs.current.has(id)) pendingRestore.current = id;
+    try {
+      await undo();
+    } catch (error) {
+      if (pendingRestore.current === id) pendingRestore.current = null;
+      throw error;
+    }
+  };
+
   const changeActionStatus = async (action: GoalAction, status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => {
     if (status === "completed") return completeAction(action);
     const previous = { status: action.status, blocker: action.blocker, reviewOn: action.reviewOn };
@@ -345,7 +380,7 @@ function ActiveActionsPage() {
       await setActionStatus(action.id, status, blocker, action.version, reviewOn);
       await refreshActions();
       notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: async () => {
-        await setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null);
+        await restoreAction(action.id, () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null));
         await refreshActions();
         setFocusRequest({ actionId: action.id });
       }});
@@ -358,7 +393,7 @@ function ActiveActionsPage() {
       return completeActionWithUndo({
         action,
         setActionStatus,
-        undoActionCompletion,
+        undoActionCompletion: input => restoreAction(action.id, () => undoActionCompletion(input)),
         notifyActionStatus,
         hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
         onAddResult: () => setResultActionId(action.id),
@@ -367,11 +402,17 @@ function ActiveActionsPage() {
   };
 
   const toggleCompletion = async (action: GoalAction) => {
-    const groups = rowRefs.current.get(action.id)?.closest(".actions-groups");
-    if (groups && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      for (const element of groups.querySelectorAll<HTMLElement>(".actions-group > h2, [data-action-id]")) {
-        const { top, bottom } = element.getBoundingClientRect();
-        if (bottom > 0 && top < window.innerHeight + 240) previousTops.current.set(element, top);
+    const row = rowRefs.current.get(action.id);
+    if (row && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const removed = actionMoveTarget(row);
+      const container = removed?.parentElement;
+      const neighbor = removed?.nextElementSibling ?? removed?.previousElementSibling;
+      if (container && neighbor) {
+        pendingCollapse.current = {
+          container, neighbor, height: container.getBoundingClientRect().height,
+          moving: removed.getAnimations?.({ subtree: true }).some(animation => animation.id === "action-move") ?? false,
+          edge: removed.nextElementSibling ? "marginTop" : "marginBottom"
+        };
       }
     }
     setToggling(ids => [...ids, action.id]);
