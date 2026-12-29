@@ -543,6 +543,32 @@ describe("lista wszystkich Działań", () => {
     expect(await screen.findByRole("button", { name })).toBeEnabled();
   });
 
+  it("nie przywraca ukończonego wiersza ze starej strony podczas odświeżania przestrzeni", async () => {
+    const user = userEvent.setup();
+    let finishSave!: () => void;
+    const save = new Promise<void>(resolve => { finishSave = resolve; });
+    const { queryClient } = renderApp("/actions", false, store => ({
+      ...store,
+      // The refreshed workspace can omit completed actions before the open page is refetched.
+      state: { ...store.state, actions: store.state.actions.filter(action => action.status !== "completed") },
+      setActionStatus: async (...args) => {
+        await store.setActionStatus(...args);
+        await save;
+      }
+    }));
+    const name = "Ukończ: Spisać stałe koszty";
+    await user.click(await screen.findByRole("button", { name }));
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    await act(async () => finishSave());
+    const undo = await screen.findByRole("button", { name: "Cofnij" });
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["workspace-page", "actions"] }); });
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    await user.click(undo);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["workspace-page", "actions"] }); });
+    expect(await screen.findByRole("button", { name })).toBeEnabled();
+  });
+
   it("ukończenie korzysta z istniejącej komendy i usuwa wiersz z Otwarte", async () => {
     const user = userEvent.setup();
     renderApp();

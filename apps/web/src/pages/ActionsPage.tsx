@@ -191,7 +191,9 @@ function ActiveActionsPage() {
   const savingOverdueRef = useRef(false);
   const selectionToggleRef = useRef<HTMLButtonElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
-  const [toggling, setToggling] = useState<string[]>([]);
+  // A workspace refresh can drop completed actions before the paged list catches up.
+  // Ignore only pre-toggle versions so undo and later edits remain visible.
+  const [hiddenVersions, setHiddenVersions] = useState(() => new Map<string, number>());
   const pendingRestore = useRef<string | null>(null);
   const pendingCollapse = useRef<{ container: Element; neighbor: Element; height: number; moving: boolean; edge: "marginTop" | "marginBottom" } | null>(null);
   useLayoutEffect(() => {
@@ -207,7 +209,7 @@ function ActiveActionsPage() {
       [{ [edge]: `${removedHeight}px` }, { [edge]: "0px" }],
       { id: "action-move", composite: "add", easing }
     );
-  }, [toggling]);
+  }, [hiddenVersions]);
   const focusAfterMutation = useRef<{ actionId: string; neighborIds: string[]; scope: string; mutationKey: string } | undefined>(undefined);
   const { view, priority, status: statusView, date: scheduleView, projectId, goalId, count: filterCount } = readActionSelection(params);
   const [filterDraft, setFilterDraft] = useState<{ baseQuery: string; params: URLSearchParams }>();
@@ -235,7 +237,7 @@ function ActiveActionsPage() {
       const current = state.actions.find((action) => action.id === item.id);
       return current && current.version >= item.version ? current : item;
     })
-    .filter((item) => !toggling.includes(item.id) && matchesActionListFilter(state, item, actionFilter));
+    .filter((item) => item.version > (hiddenVersions.get(item.id) ?? -1) && matchesActionListFilter(state, item, actionFilter));
   if (extraItems.length && actionListSortDirection(view) === "asc") {
     const sortFilter = { ...actionFilter, today };
     items.sort((left, right) => actionListSortValue(left, sortFilter).localeCompare(actionListSortValue(right, sortFilter)));
@@ -426,12 +428,14 @@ function ActiveActionsPage() {
         };
       }
     }
-    setToggling(ids => [...ids, action.id]);
-    try {
-      if (action.status === "completed") await changeActionStatus(action, "ready");
-      else await completeAction(action);
-    } finally {
-      setToggling(ids => ids.filter(id => id !== action.id));
+    setHiddenVersions(previous => new Map(previous).set(action.id, action.version));
+    const saved = action.status === "completed" ? await changeActionStatus(action, "ready") : await completeAction(action);
+    if (!saved) {
+      setHiddenVersions(previous => {
+        const next = new Map(previous);
+        next.delete(action.id);
+        return next;
+      });
     }
   };
 
