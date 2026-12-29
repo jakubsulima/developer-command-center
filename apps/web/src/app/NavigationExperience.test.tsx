@@ -509,8 +509,8 @@ it("zmienia układ z Wiedzy bez zmiany wpisów i łączy książkę raz", async 
   renderApp("/projects/nav-project?view=knowledge");
   const open = async () => {
     await user.click(await screen.findByLabelText(/Opcje Projektu: Projekt Nawigacji/));
-    await user.click(screen.getByRole("menuitem", { name: "Zmień szablon Projektu" }));
-    const picker = screen.getByLabelText("Szablon Projektu");
+    await user.click(screen.getByRole("menuitem", { name: "Zmień rodzaj projektu" }));
+    const picker = screen.getByLabelText("Rodzaj projektu");
     await waitFor(() => expect(picker).toHaveFocus());
     return picker;
   };
@@ -952,4 +952,86 @@ it("po nieudanym zapisie w skupieniu zachowuje treść i umożliwia ponowienie",
   await user.click(screen.getByRole("button", { name: "Zapisz" }));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   expect(attempt).toHaveBeenCalledTimes(2);
+});
+
+it("tworzy rodzaj w edytorze, zapamiętuje wyjątek urządzenia i przywraca układ rodzaju", async () => {
+  seedNavigationState();
+  const user = userEvent.setup();
+  renderApp("/projects/nav-project");
+  const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
+  const edit = async () => {
+    await user.click(await screen.findByLabelText(/Opcje Projektu: Projekt Nawigacji/));
+    await user.click(screen.getByRole("menuitem", { name: "Edytuj Projekt" }));
+  };
+  await edit();
+  await click("Utwórz rodzaj");
+  await click("Utwórz od zera");
+  await user.type(screen.getByLabelText("Nazwa rodzaju"), "Badania");
+  await user.selectOptions(screen.getByLabelText("Zakładka startowa"), "knowledge");
+  await user.selectOptions(screen.getByLabelText("Główna akcja"), "resource");
+  await click("W górę — Wiedza");
+  await click("Zapisz i wybierz");
+  expect(await screen.findByLabelText("Rodzaj projektu")).toHaveDisplayValue("Badania");
+  await click("Zapisz Projekt");
+  expect(await screen.findByRole("button", { name: "Dodaj Materiał" })).toBeVisible();
+  expect(screen.getAllByRole("tab")[2]).toHaveAttribute("aria-selected", "true");
+  for (const [value, name] of [["actions", "Działania"], ["", "Wiedza"]] as const) {
+    await edit();
+    await user.selectOptions(screen.getByLabelText("Otwieraj na tym urządzeniu"), value);
+    await click("Zapisz Projekt");
+    await waitFor(() => expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true"));
+  }
+});
+
+it("przypisuje pośrednią Notatkę bezpośrednio bez duplikowania wiersza", async () => {
+  seedNavigationState();
+  const user = userEvent.setup();
+  renderApp("/projects/nav-project?view=knowledge");
+  await user.click(await screen.findByRole("button", { name: "Połącz istniejący wpis" }));
+  await user.click(await screen.findByRole("button", { name: "Połącz bezpośrednio" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getAllByRole("link", { name: "Otwórz Wiedzę: Wiedza Nawigacji" })).toHaveLength(1);
+  const saved: AppState = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state;
+  expect(saved.knowledgeLinks).toEqual(expect.arrayContaining([
+    expect.objectContaining({ actionId: "nav-action" }), expect.objectContaining({ areaId: "nav-project", meaning: "reference" })
+  ]));
+});
+
+it("odłącza wyłącznie bezpośrednią relację i zachowuje drugie źródło oraz drugi Projekt", async () => {
+  seedNavigationState();
+  const user = userEvent.setup();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.areas.push({ ...state.areas[0]!, id: "another", name: "Artykuły" });
+  state.knowledgeLinks.push({ id: "another-link", knowledgeItemId: "nav-knowledge", areaId: "another", meaning: "reference", createdAt: "now" });
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  renderApp("/knowledge/nav-knowledge");
+  await user.click(await screen.findByText(/^Powiązania/, { selector: "summary" }));
+  await user.click(screen.getByRole("button", { name: "Połącz bezpośrednio" }));
+  await user.click(await screen.findByRole("button", { name: "Odłącz Projekt: Projekt Nawigacji" }));
+  expect(await screen.findByRole("button", { name: "Połącz bezpośrednio" })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Projekt Nawigacji.*przez Działanie/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Odłącz Projekt: Artykuły" })).toBeVisible();
+});
+
+it("wyszukuje Decyzję spoza pierwszej strony także przy pełnej stronie powiązanych wpisów", async () => {
+  seedNavigationState();
+  const user = userEvent.setup();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.areas[0]!.preset = "knowledge";
+  for (let i = 0; i < 50; i++) {
+    const id = "linked-" + i;
+    const createdAt = new Date(Date.UTC(2026, 11, 1) - i * 86400000).toISOString();
+    state.knowledge.push({ id, type: "decision", title: "Decyzja " + i, detail: "", createdAt });
+    state.knowledgeLinks.push({ id: "link-" + i, knowledgeItemId: id, areaId: "nav-project", meaning: "reference", createdAt });
+  }
+  state.knowledge.push({ id: "older", type: "decision", title: "Wybór technologii", detail: "", createdAt: "2025-01-01" });
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  renderApp("/projects/nav-project");
+  await user.click(await screen.findByRole("button", { name: "Połącz istniejący wpis" }));
+  const modal = within(screen.getByRole("dialog"));
+  await user.selectOptions(modal.getByLabelText("Typ wpisu"), "decision");
+  expect(await modal.findByRole("button", { name: "Załaduj starsze" })).toBeVisible();
+  await user.type(modal.getByRole("searchbox"), "technologii");
+  await user.click(await modal.findByRole("button", { name: "Połącz" }));
+  expect(await screen.findByRole("link", { name: "Otwórz Wiedzę: Wybór technologii" })).toBeVisible();
 });

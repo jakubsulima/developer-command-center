@@ -344,7 +344,7 @@ describe("goal-centric workspace", () => {
 
     renderApp("/projects/project-first-goal");
     await screen.findByRole("heading", { name: "Projekt bez grupy" });
-    expect(screen.getByRole("heading", { name: "Utwórz pierwszą grupę działań" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dodaj Działanie" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Utwórz grupę działań" }));
 
     const form = await screen.findByRole("dialog", { name: "Nowa grupa działań" });

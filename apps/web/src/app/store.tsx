@@ -996,6 +996,15 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).addProgressRemote(stateRef.current.workspaceId!, id, goalId, kind, content, actionId, knowledgeItemId), `progress:${id}`);
       });
     },
+    async saveProjectType(value) {
+      const current = await ensureWorkspaceState();
+      const key = `project-type:${value.id}`;
+      await runScopedCommand(mutationCoordinator, () => stateRef.current, key, { type: "save_project_type", value },
+        [{ collection: "projectTypes", ids: [value.id] }], async () => {
+          if (mode === "demo") return localRepository.save(stateRef.current);
+          await runRemote(async () => (await loadRepository()).saveProjectTypeRemote(current.workspaceId!, value), key);
+        });
+    },
     async saveProjectCategory(categoryId, name, color, defaultPreset) {
       const current = await ensureWorkspaceState();
       const id = categoryId ?? crypto.randomUUID();
@@ -1011,14 +1020,15 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).deleteProjectCategoryRemote(id), `category:${id}`);
       });
     },
-    async createArea(name, description, parentProjectId, categoryIds, preset: ProjectPreset = "standard") {
+    async createArea(name, description, parentProjectId, categoryIds, preset: ProjectPreset = "standard", projectTypeId) {
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = await ensureWorkspaceState();
       if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
-      const command = { type: "create_area", id, name, description, parentProjectId, categoryIds, preset, createdAt } as const;
+      const command = { type: "create_area", id, name, description, parentProjectId, categoryIds, preset, projectTypeId, createdAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `area:${id}`, command, [{ collection: "areas", ids: [id] }], async () => {
-        if (mode !== "demo") await runRemote(async () => (await loadRepository()).createAreaRemote(stateRef.current.workspaceId!, id, name, description, parentProjectId, categoryIds, preset), `area:${id}`);
+        if (mode === "demo") return localRepository.save(stateRef.current);
+        await runRemote(async () => (await loadRepository()).createAreaRemote(stateRef.current.workspaceId!, id, name, description, parentProjectId, categoryIds, preset, projectTypeId), `area:${id}`);
       });
       return id;
     },
@@ -1026,7 +1036,8 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
       const changedAt = new Date().toISOString();
       const command = { type: "update_area", areaId, ...changes, changedAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `area:${areaId}`, command, [{ collection: "areas", ids: [areaId] }], async () => {
-        if (mode !== "demo") await runRemote(async () => (await loadRepository()).updateAreaRemote(areaId, changes), `area:${areaId}`);
+        if (mode === "demo") return localRepository.save(stateRef.current);
+        await runRemote(async () => (await loadRepository()).updateAreaRemote(areaId, changes), `area:${areaId}`);
       });
     },
     async createGoalTemplate(name, kind, defaultActions) {

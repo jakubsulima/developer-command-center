@@ -19,7 +19,7 @@ import { DetailSummary, DetailSurface } from "../components/DetailSurface";
 import { MultiCombobox } from "../components/MultiCombobox";
 import { Badge, Button, EmptyState, Panel } from "../components/ui";
 import type { KnowledgeItem, KnowledgeKind, KnowledgeLink, ReadingStatus } from "../domain/types";
-import { knowledgeKindLabels as labels, readingStatusLabels } from "../domain/labels";
+import { knowledgeProjectSourceLabels, knowledgeKindLabels as labels, readingStatusLabels } from "../domain/labels";
 import { routeForEntity } from "../domain/routes";
 import { safeHttpUrl } from "../domain/http-url";
 import { useActionFeedback } from "../components/action-feedback-context";
@@ -52,7 +52,7 @@ function KnowledgeDetail({ knowledgeId }: { knowledgeId?: string }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { state, mode, loading, updateKnowledge, linkKnowledge, unlinkKnowledge, setVisibility } = useStore();
-  const { notifyUndo } = useActionFeedback();
+  const { notifyUndo, notifySuccess } = useActionFeedback();
   const mutation = useKeyedMutation();
   const { item: resolvedItem, query: itemQuery } = useKnowledgeItem(knowledgeId);
   const { user } = useAuth();
@@ -102,7 +102,7 @@ function KnowledgeDetail({ knowledgeId }: { knowledgeId?: string }) {
       const project = state.areas.find((area) => area.id === context.projectId);
       if (!project) continue;
       const current = contexts.get(project.id) ?? { project, directLinks: [], sources: new Set<string>() };
-      current.sources.add(context.source === "direct" ? t("bezpośrednio") : context.source === "goal" ? t("przez grupę działań") : context.source === "action" ? t("przez Działanie") : t("przez Rutynę"));
+      current.sources.add(knowledgeProjectSourceLabels[context.source]);
       current.directLinks = links.filter((link) => link.areaId === project.id);
       contexts.set(project.id, current);
     }
@@ -244,15 +244,27 @@ function KnowledgeDetail({ knowledgeId }: { knowledgeId?: string }) {
       <div className="knowledge-detail-option-content">
         {projectContexts.length ? <section className="knowledge-projects-panel" aria-label={t("Projekty")}><h3 className="sr-only">{t("Projekty")}</h3>
           {projectContexts.length > 1 ? <div className="cross-project-signal">{t("Łączy")}{" "}{projectContexts.length} {t("Projekty")}</div> : null}
-          {projectContexts.map((context) => <div className="knowledge-context-row" key={context.project.id}><span className="knowledge-context-type"><FolderKanban /><span>{t("Projekt")}</span></span><NavigationLink to={`/projects/${context.project.id}`} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel}>{context.project.name}<small>{[...context.sources].join(" · ")}</small></NavigationLink>{writable && context.directLinks.length ? <div className="knowledge-context-actions">{context.directLinks.map((link) => <Button key={link.id} variant="ghost" aria-label={t("Odłącz Projekt: {0}", context.project.name)} onClick={() => void mutation.run(`project-context:${item.id}`, () => unlinkKnowledge(link.id))}><X aria-hidden="true" /></Button>)}</div> : null}</div>)}
+          {projectContexts.map((context) => <div className="knowledge-context-row" key={context.project.id}><span className="knowledge-context-type"><FolderKanban /><span>{t("Projekt")}</span></span><NavigationLink to={`/projects/${context.project.id}`} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel}>{context.project.name}<small>{[...context.sources].join(" · ")}</small></NavigationLink>{writable && context.project.visibility === "active" && <div className="knowledge-context-actions">
+            {context.directLinks.length ? context.directLinks.map(link => <Button key={link.id} variant="ghost"
+              disabled={mutation.isBusy(`project-context:${item.id}`)}
+              aria-label={t("Odłącz Projekt: {0}", context.project.name)}
+              onClick={() => void mutation.run(`project-context:${item.id}`, async () => {
+                await unlinkKnowledge(link.id);
+                const remaining = [...context.sources].filter(source => source !== t("bezpośrednio"));
+                if (remaining.length) notifySuccess(t("Odłączono. Pozostałe powiązania: {0}", remaining.join(", ")));
+              })}><X aria-hidden="true" />{context.directLinks.length > 1 && (link.meaning === "material" ? t("Materiał") : t("Odniesienie"))}</Button>)
+              : <Button variant="ghost" disabled={mutation.isBusy(`project-context:${item.id}`)}
+                onClick={() => void mutation.run(`project-context:${item.id}`, async () => { await linkKnowledge(item.id, { areaId: context.project.id }, "reference"); })}>{t("Połącz bezpośrednio")}</Button>}
+          </div>}</div>)}
         </section> : null}
+        {mutation.error(`project-context:${item.id}`) ? <p className="inline-mutation-error" role="alert">{mutation.error(`project-context:${item.id}`)} <button type="button" onClick={() => void mutation.retry(`project-context:${item.id}`)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
         {writable ? <KnowledgeActionPicker item={item} projectId={suggestedProject} /> : null}
         {!hasSourceLink && item.type !== "resource" && item.type !== "decision" ? relatedError : null}
         {actionsQuery.isError ? <Button onClick={() => void actionsQuery.refetch()}>{t("Spróbuj ponownie")}</Button> : null}
         {linkedTargets.map(({ link, goal, action, series, knowledge }) => <div className="knowledge-context-row" key={link.id} data-navigation-card-id={goal ? navigationCardId("goal", goal.id) : action ? navigationCardId("action", action.id) : knowledge ? navigationCardId("knowledge", knowledge.id) : undefined} tabIndex={goal || action || knowledge ? -1 : undefined}><span className="knowledge-context-type">{goal ? <Flag /> : action ? <ListTodo /> : series ? <Repeat2 /> : <BookMarked />}<span>{goal ? t("Grupa działań") : action ? t("Działanie") : series ? t("Rutyna") : t("Wiedza")}<small>{link.meaning === "result" ? t("Rezultat") : link.meaning === "decision" ? t("Decyzja") : link.meaning === "material" ? t("Materiał") : link.meaning === "source" ? t("Źródło") : t("Powiązanie")}</small></span></span>{goal ? <NavigationLink to={routeForEntity({ type: "goal", id: goal.id })} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel} sourceCardId={navigationCardId("goal", goal.id)}>{goal.title}</NavigationLink> : action ? <NavigationLink to={routeForEntity({ type: "action", id: action.id })} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel} sourceCardId={navigationCardId("action", action.id)}>{action.title}</NavigationLink> : series ? <NavigationLink to={`/?series=${series.id}`} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel}>{series.title}</NavigationLink> : knowledge ? <NavigationLink to={routeForEntity({ type: "knowledge", id: knowledge.id })} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel} sourceCardId={navigationCardId("knowledge", knowledge.id)}>{link.meaning === "source" ? knowledge.title : t("Powiązana Wiedza: {0}", knowledge.title)}</NavigationLink> : <span>{sourceNotesQuery.isFetching ? t("Ładowanie powiązania…") : t("Niedostępny obiekt")}</span>}{writable && !goal ? <Button variant="ghost" loading={mutation.isBusy(unlinkKey(link))} aria-label={t("Odłącz powiązanie")} onClick={() => detach(link)}><X aria-hidden="true" /></Button> : null}{unlinkError(link)}</div>)}
         {!projectContexts.length && !linkedTargets.length ? <p className="muted-copy">{t("Bez powiązań.")}</p> : null}
         {writable && <details className="detail-connect-disclosure knowledge-connect"><summary><Link2 />{t("Połącz wiedzę")}</summary>
-          <div className="knowledge-project-connect"><h3>{t("Połącz z projektem")}</h3><div className="inline-link"><select aria-label={t("Połącz z kolejnym Projektem")} value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">{t("Wybierz Projekt…")}</option>{availableProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select><Button disabled={!projectId} loading={mutation.isBusy(`project-context:${item.id}`)} onClick={() => void mutation.run(`project-context:${item.id}`, async () => { await linkKnowledge(item.id, { areaId: projectId }, "reference"); setProjectId(""); })}><Plus />{t("Połącz Projekt")}</Button></div></div>{mutation.error(`project-context:${item.id}`) ? <p className="inline-mutation-error" role="alert">{mutation.error(`project-context:${item.id}`)} <button type="button" onClick={() => void mutation.retry(`project-context:${item.id}`)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
+          <div className="knowledge-project-connect"><h3>{t("Połącz z projektem")}</h3><div className="inline-link"><select aria-label={t("Połącz z kolejnym Projektem")} value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">{t("Wybierz Projekt…")}</option>{availableProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select><Button disabled={!projectId} loading={mutation.isBusy(`project-context:${item.id}`)} onClick={() => void mutation.run(`project-context:${item.id}`, async () => { await linkKnowledge(item.id, { areaId: projectId }, "reference"); setProjectId(""); })}><Plus />{t("Połącz Projekt")}</Button></div></div>
           <Button variant="ghost" onClick={() => setEditing(true)}><Flag />{t("Edytuj powiązane Grupy działań")}</Button>
         </details>}
       </div>

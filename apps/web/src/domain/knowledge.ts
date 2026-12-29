@@ -8,7 +8,7 @@ export interface ResolvedKnowledgeRelation {
 
 export interface KnowledgeProjectContext {
   projectId: string;
-  source: "direct" | "goal" | "action" | "recurring-action";
+  source: "direct" | "goal" | "action" | "recurring-action" | "note";
   sourceId: string;
 }
 
@@ -101,7 +101,7 @@ export function resolveKnowledgeRelations(state: AppState, knowledgeId: string) 
   return { outgoing, incoming };
 }
 
-export function resolveKnowledgeProjectContexts(state: Pick<AppState, "knowledgeLinks" | "goals" | "recurringActionTemplates"> & { actions: Pick<AppState["actions"][number], "id" | "areaId" | "goalId">[] }, knowledgeId: string): KnowledgeProjectContext[] {
+function directProjectContexts(state: Pick<AppState, "knowledgeLinks" | "goals" | "recurringActionTemplates"> & { actions: Pick<AppState["actions"][number], "id" | "areaId" | "goalId">[] }, knowledgeId: string): KnowledgeProjectContext[] {
   const contexts = new Map<string, KnowledgeProjectContext>();
   for (const link of state.knowledgeLinks.filter((candidate) => candidate.knowledgeItemId === knowledgeId)) {
     if (link.areaId) contexts.set(`direct:${link.areaId}`, { projectId: link.areaId, source: "direct", sourceId: link.areaId });
@@ -127,4 +127,18 @@ export function resolveKnowledgeProjectContexts(state: Pick<AppState, "knowledge
     }
   }
   return [...contexts.values()].sort((left, right) => left.projectId.localeCompare(right.projectId) || left.source.localeCompare(right.source));
+}
+
+export function resolveKnowledgeProjectContexts(state: Parameters<typeof directProjectContexts>[0], knowledgeId: string) {
+  const contexts = directProjectContexts(state, knowledgeId);
+  const added = new Set<string>();
+  for (const link of state.knowledgeLinks) {
+    if (link.meaning !== "source" || link.targetKnowledgeItemId !== knowledgeId) continue;
+    for (const { projectId } of directProjectContexts(state, link.knowledgeItemId)) {
+      if (added.has(projectId)) continue;
+      contexts.push({ projectId, source: "note", sourceId: link.knowledgeItemId });
+      added.add(projectId);
+    }
+  }
+  return contexts;
 }

@@ -84,7 +84,7 @@ function signalForDay(state: AppState, projectId: string, today: string, priorit
     return {
       kind,
       actionId: action?.id,
-      title: action?.title ?? (currentGoals.length ? t("Dodaj następne Działanie") : t("Utwórz pierwszą grupę działań")),
+      title: action?.title ?? (currentGoals.length ? t("Dodaj następne Działanie") : t("Dodaj Działanie")),
       description,
       label,
       statusLabel: action ? statusDescription(action) : undefined,
@@ -135,6 +135,10 @@ function signalForDay(state: AppState, projectId: string, today: string, priorit
   const futureBlocked = blockedActions.filter((action) => blockerTiming(action, today) === "future").sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!) || compareActionPriority(a, b))[0];
   if (futureBlocked) return signal("scheduled", futureBlocked, t("Powrót {0}", formatSignalDate(futureBlocked.reviewOn!)), futureBlocked.blocker ?? t("Blokada została odłożona."));
 
+  if (project.preset === "knowledge") {
+    return { kind: "empty", title: t("Otwórz Wiedzę"), label: t("Baza wiedzy"),
+      description: projectPresets.knowledge.description, counts };
+  }
   if (normalizeProjectPreset(project.preset) === "reading") {
     const emptyState = projectPresets.reading.emptyState;
     return {
@@ -147,7 +151,7 @@ function signalForDay(state: AppState, projectId: string, today: string, priorit
   }
 
   const emptyState = projectPresets.standard.emptyState;
-  return signal("empty", undefined, currentGoals.length ? t("Brak następnego kroku") : t("Brak pierwszej grupy"), currentGoals.length
+  return signal("empty", undefined, currentGoals.length ? t("Brak następnego kroku") : t("Zacznij pracę"), currentGoals.length
     ? t("Masz {0} {1}, ale żadna nie ma otwartego Działania.", currentGoals.length, currentGoals.length === 1 ? t("bieżącą grupę działań") : t("bieżące grupy działań"))
     : emptyState.description);
 }

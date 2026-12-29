@@ -3,6 +3,10 @@ import type { ActionStatus, GoalKind, GoalStatus, InboxStatus, KnowledgeKind, Kn
 
 export const goalStatusLabels: Record<GoalStatus, string> = { active: t("Aktywny"), paused: t("Wstrzymany"), achieved: t("Osiągnięty"), abandoned: t("Porzucony") };
 export const goalKindLabels: Record<GoalKind, string> = { project: t("Projektowy"), learning: t("Nauka"), personal: t("Osobisty"), maintenance: t("Utrzymanie"), custom: t("Własny") };
+export const knowledgeProjectSourceLabels = {
+  direct: t("bezpośrednio"), note: t("przez Notatkę"), goal: t("przez grupę działań"),
+  action: t("przez Działanie"), "recurring-action": t("przez Rutynę")
+};
 export const knowledgeKindLabels: Record<KnowledgeKind, string> = { note: t("Notatka"), resource: t("Materiał"), decision: t("Decyzja"), artifact: t("Rezultat"), investigation: t("Poszukiwanie") };
 export const readingStatusLabels: Record<ReadingStatus, string> = { to_read: t("Do przeczytania"), reading: t("W trakcie"), read: t("Przeczytana"), paused: t("Wstrzymana"), abandoned: t("Porzucona") };
 export const knowledgeKindIcons: Record<KnowledgeKind, string> = { note: "FileText", resource: "Library", decision: "GitBranch", artifact: "CircleCheck", investigation: "Search" };

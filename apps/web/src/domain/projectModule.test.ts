@@ -4,6 +4,7 @@ import { demoState } from "../data/demo";
 import { executeDomainCommand } from "./commands";
 import { describe, expect, it } from "vitest";
 import { emptyState } from "../data/empty";
+import { resolveKnowledgeProjectContexts } from "./knowledge";
 import { projectListRows, projectKnowledgeIds, projectProjection, projectProjections, projectSignal } from "./projectModule";
 import type { AppState, Goal, GoalAction } from "./types";
 
@@ -202,7 +203,7 @@ describe("Project Module", () => {
     state.goals = [goal({ status: "paused" })];
     expect(projectSignal(state, "project", signalNow)).toMatchObject({ kind: "empty", label: "Brak następnego kroku", counts: { currentGoals: 1 } });
     state.goals = [];
-    expect(projectSignal(state, "project", signalNow)).toMatchObject({ kind: "empty", label: "Brak pierwszej grupy", title: "Utwórz pierwszą grupę działań" });
+    expect(projectSignal(state, "project", signalNow)).toMatchObject({ kind: "empty", label: "Zacznij pracę", title: "Dodaj Działanie" });
   });
 
   it("treats an empty Reading Library as neutral while keeping real Action signals", () => {
@@ -229,6 +230,8 @@ describe("Project Module", () => {
       { id: "book-other-note", knowledgeItemId: "book", targetKnowledgeItemId: "other-note", meaning: "source", createdAt: "now" }
     ];
 
+    expect(resolveKnowledgeProjectContexts(state, "book")).toEqual([{ projectId: "project", source: "note", sourceId: "note" }]);
+    expect(resolveKnowledgeProjectContexts(state, "other-note")).toEqual([]);
     expect([...projectKnowledgeIds(state, "project")].sort()).toEqual(["book", "note"]);
     expect(projectProjections(state)[0]?.knowledge.map(item => item.id)).toEqual(["book", "note"]);
   });

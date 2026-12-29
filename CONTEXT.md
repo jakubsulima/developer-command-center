@@ -12,10 +12,20 @@ go jak zadania nadrzędnego. W bieżącym modelu danych jest addytywnie oparty n
 `areas`, aby zachować istniejące rekordy i relacje.
 _Avoid_: Goal, one-off outcome, temporary task list
 
-Projekt ma zapisany szablon prezentacji: **Standardowy** albo **Czytelnia**.
-Kategoria może podpowiedzieć wybór przy tworzeniu, lecz nie zmienia szablonu
-istniejącego Projektu. Czytelnia prezentuje książki i powiązaną Wiedzę w zwykłym
-kontekście Projektu; nie jest oddzielnym modułem ani wymogiem Workspace'u.
+- Projekt ma jeden **rodzaj**. Standardowy otwiera Przegląd, a Czytelnia,
+  Nauka i Baza wiedzy otwierają Wiedzę. Czytelnia obsługuje status lektury.
+  Baza wiedzy pozwala zacząć od Notatki lub połączenia istniejącego wpisu.
+  W każdym rodzaju można dodać Działanie bez zakładania grupy.
+- Kategorie opisują tematy i mogą sugerować wbudowany rodzaj przy tworzeniu.
+  Ręczny wybór ma pierwszeństwo. Zmiana rodzaju zachowuje dane i powiązania.
+- Własne rodzaje są wspólne w Workspace. Określają nazwę, opis, kolejność
+  czterech zakładek, widok startowy i główną akcję. Kopia ma niezależne ID.
+  Zmiany dotyczą wszystkich przypisanych Projektów. Archiwizacja rodzaju
+  blokuje nowe przypisania i zachowuje dotychczasowe. Rodzaj można przywrócić.
+- Przy otwieraniu pierwszeństwo ma prawidłowy parametr `view`, następnie
+  ustawienie użytkownika dla Projektu i Workspace na tym urządzeniu,
+  potem rodzaj. Na szerokim ekranie widok wskazuje główną sekcję.
+  „Według rodzaju” usuwa ustawienie. Zmiana zakładki go nie zapisuje.
 
 **Action Group / Grupa działań**:
 Jedna opcjonalna grupa dla Działania: **Kategoria**, np. UI/UX lub Wydajność,
@@ -86,8 +96,13 @@ nieznanego wyniku. Niewysłane szkice v2 otrzymują odrębne klucze przy
 migracji; próby wysłane i potwierdzenia zachowują swoje identyfikatory. Filtry
 Biblioteki działają przed kursorem strony: Projekt korzysta z semantyki
 `projectKnowledgeIds` (łącznie z jednokrotnym przejściem od notatki źródłowej
-do książki), a grupa obejmuje bezpośrednie powiązanie i powiązanie przez Działanie
+do Materiału), a grupa obejmuje bezpośrednie powiązanie i powiązanie przez Działanie
 z tą grupą. Aktywne, archiwalne i usunięte wpisy są osobnymi widokami.
+
+- „Połącz istniejący wpis” obejmuje pięć typów aktywnej Wiedzy. Można
+  połączyć bezpośrednio wpis już widoczny przez grupę, Działanie, Rutynę
+  lub Notatkę. Odłączenie usuwa tylko wybraną relację. Pozostałe źródła
+  utrzymują widoczność wpisu. Każde ID liczy się raz w danym Projekcie.
 
 Dawny niewysłany szkic innego typu nie zmienia rodzaju otwieranego formularza:
 przed zastąpieniem trafia do właściwego zakresu, a przy konflikcie do

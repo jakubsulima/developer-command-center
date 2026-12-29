@@ -5,6 +5,7 @@ export const emptyState: AppState = {
   workspaceTimezone: "Europe/Warsaw",
   aiReviewSettings: { ...DEFAULT_AI_REVIEW_SETTINGS },
   areas: [],
+  projectTypes: [],
   projectCategories: [],
   goalTemplates: [],
   goals: [],
