@@ -5,7 +5,7 @@ import { ActionFilterControl } from "../components/ActionFilterControl";
 import { SavedActionViews } from "../components/SavedActionViews";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { Archive, CalendarDays, Check, Eye, Filter, ListTodo, Pin, PinOff, RefreshCw, SkipForward, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
@@ -27,7 +27,7 @@ import { useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { actionListSortDirection, actionListSortValue, actionListViewLabels, actionScheduleSection, actionScheduleSections, matchesActionListFilter, type ActionListFilter, type ActionListView } from "../domain/actionsList";
 import { actionStatusLabels, formatCount } from "../domain/labels";
 import { resolveActionContext } from "../domain/actionContext";
-import { locationAddress } from "../domain/navigation";
+import { locationAddress, readNavigationRestore } from "../domain/navigation";
 import { localDateForTimeZone } from "../domain/activity";
 import { isOpenAction } from "../domain/weeklyReview";
 import { describeMutationError } from "../lib/mutationError";
@@ -149,6 +149,18 @@ function animateActionList(element: Element, frames: Keyframe[], options: Keyfra
   });
 }
 
+function highlightNavigationCard(target: HTMLElement) {
+  function clear() {
+    window.clearTimeout(timeout);
+    target.removeEventListener("blur", clear);
+    target.classList.remove("navigation-card-highlight");
+  }
+  target.classList.add("navigation-card-highlight");
+  target.addEventListener("blur", clear);
+  const timeout = window.setTimeout(clear, 1400);
+  return clear;
+}
+
 export function ActionsPage() {
   const [params] = useSearchParams();
   return params.get("view") === "archived" ? <ActionArchivePage /> : <ActiveActionsPage />;
@@ -190,6 +202,7 @@ function ActiveActionsPage() {
   const [savingOverdue, setSavingOverdue] = useState(false);
   const savingOverdueRef = useRef(false);
   const selectionToggleRef = useRef<HTMLButtonElement>(null);
+  const clearHighlight = useRef<(() => void) | undefined>(undefined);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   // A workspace refresh can drop completed actions before the paged list catches up.
   // Ignore only pre-toggle versions so undo and later edits remain visible.
@@ -283,9 +296,13 @@ function ActiveActionsPage() {
   const { openPreview, closePreview } = usePreviewHistory(id =>
     rowRefs.current.get(id)?.querySelector<HTMLElement>(".action-list-row-title"));
 
+  const restoringList = useEffectEvent(() =>
+    Boolean(location.state?.navigationRestore || readNavigationRestore(locationAddress(location))));
+
   useEffect(() => {
-    if (!highlightId) return;
+    if (!highlightId || restoringList()) return;
     setFocusRequest({ actionId: highlightId, reveal: true });
+    return () => clearHighlight.current?.();
   }, [highlightId]);
 
   useEffect(() => {
@@ -319,7 +336,10 @@ function ActiveActionsPage() {
     requestAnimationFrame(() => {
       if (!row.isConnected) return;
       row.focus({ preventScroll: true });
-      if (focusRequest.reveal) row.scrollIntoView?.({ block: "nearest" });
+      if (focusRequest.reveal) {
+        row.scrollIntoView?.({ block: "nearest" });
+        clearHighlight.current = highlightNavigationCard(row);
+      }
     });
   }, [focusRequest, orderedItems]);
 
@@ -629,8 +649,8 @@ function ActiveActionsPage() {
           const openStatus = () => setStatusTarget({ action, menu: true });
           return <ActionListRow as="section" role="listitem" key={action.id} action={action} navigation={rowNavigation}
             ref={(node) => { if (node) rowRefs.current.set(action.id, node); else rowRefs.current.delete(action.id); }}
-            className={`actions-list-row${highlightId === action.id ? " navigation-card-highlight" : ""}`}
-            data-highlighted={highlightId === action.id || undefined} data-preview-selected={previewAction?.id === action.id || undefined}
+            className="actions-list-row"
+            data-preview-selected={previewAction?.id === action.id || undefined}
             timeZone={state.workspaceTimezone} today={today} routineTitle={resolveCompactRoutineTitle(action, state.recurringActionTemplates)}
             showUnscheduled={!desktop || group.key !== "unscheduled"} showPin={!group.label || group.key !== "pinned"} showPriority
             busy={busy} onOpenStatus={openStatus}

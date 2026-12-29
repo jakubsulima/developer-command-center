@@ -848,19 +848,27 @@ describe("lista wszystkich Działań", () => {
     localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     renderApp("/actions?view=overdue&highlight=late-30");
     const link = await screen.findByRole("link", { name: "Zaległy 30" });
-    expect(link.closest("section")).toHaveAttribute("data-highlighted", "true");
+    const row = link.closest("section");
+    await waitFor(() => expect(row).toHaveClass("navigation-card-highlight"));
+    link.focus();
+    expect(row).not.toHaveClass("navigation-card-highlight");
+    expect(link).toHaveFocus();
   });
 
-  it("wraca ze szczegółu do adresu listy", async () => {
+  it.each(["", "&highlight=action-budget-overdue"])("wraca ze szczegółu bez ponownego podświetlenia %s", async (suffix) => {
+    const address = "/actions?view=overdue" + suffix;
     const user = userEvent.setup();
-    renderApp("/actions?view=overdue");
+    renderApp(address);
     await user.click(await screen.findByRole("link", { name: "Pobrać historię transakcji" }));
     expect(await screen.findByRole("heading", { name: "Pobrać historię transakcji" }, { timeout: 5000 })).toBeInTheDocument();
     const contextNavigation = document.querySelector<HTMLElement>(".context-navigation")!;
-    expect(within(contextNavigation).getByRole("link", { name: "Działania" })).toHaveAttribute("href", "/actions?view=overdue");
+    expect(within(contextNavigation).getByRole("link", { name: "Działania" })).toHaveAttribute("href", address);
     await user.click(within(contextNavigation).getByRole("link", { name: "Działania" }));
     expect(await screen.findByRole("heading", { name: "Działania" })).toBeInTheDocument();
-    expect(screen.getByTestId("location-address")).toHaveTextContent("/actions?view=overdue");
+    expect(screen.getByTestId("location-address")).toHaveTextContent(address);
+    const row = (await screen.findByRole("link", { name: "Pobrać historię transakcji" })).closest("section");
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(row).not.toHaveClass("navigation-card-highlight");
   });
 
   it("otwiera podgląd na desktopie bez opuszczania listy i przywraca fokus po Escape", async () => {

@@ -29,25 +29,19 @@ export function useNavigationRestoration(ready = true) {
       : undefined);
     if (!saved || restored.current === location.key) return;
 
-    let timeout: number | undefined;
     let secondFrame: number | undefined;
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
         restored.current = location.key;
         if (saved.scrollY !== undefined) window.scrollTo({ top: saved.scrollY, left: 0, behavior: "auto" });
         const target = saved.sourceCardId ? document.querySelector<HTMLElement>(`[data-navigation-card-id="${CSS.escape(saved.sourceCardId)}"]`) : null;
-        if (target) {
-          target.focus({ preventScroll: true });
-          target.classList.add("navigation-card-highlight");
-          timeout = window.setTimeout(() => target.classList.remove("navigation-card-highlight"), 1400);
-        }
+        target?.focus({ preventScroll: true });
         clearNavigationRestore(address);
       });
     });
     return () => {
       cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
-      if (timeout !== undefined) window.clearTimeout(timeout);
     };
   }, [location, ready]);
 }

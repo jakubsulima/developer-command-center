@@ -463,7 +463,7 @@ describe("spójna nawigacja kontekstowa", () => {
     expect(within(blocker).getByLabelText("Co blokuje to Działanie?")).toHaveValue("Czekam na decyzję");
   });
 
-  it("odtwarza fokus i podświetlenie źródłowej karty po powrocie", async () => {
+  it("odtwarza fokus karty po powrocie bez dodatkowej ramki", async () => {
     seedNavigationState();
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     const user = userEvent.setup();
@@ -473,7 +473,7 @@ describe("spójna nawigacja kontekstowa", () => {
     await user.click(within(screen.getByRole("navigation", { name: "Ścieżka kontekstu" })).getByRole("link", { name: "Projekt Nawigacji" }));
     const card = await screen.findByText("Grupa działań Nawigacji");
     await waitFor(() => expect(card.closest("[data-navigation-card-id=\"goal-nav-goal\"]")).toHaveFocus());
-    expect(card.closest("[data-navigation-card-id=\"goal-nav-goal\"]")).toHaveClass("navigation-card-highlight");
+    expect(card.closest("[data-navigation-card-id=\"goal-nav-goal\"]")).not.toHaveClass("navigation-card-highlight");
     expect(scrollTo).toHaveBeenCalled();
     scrollTo.mockRestore();
   });
