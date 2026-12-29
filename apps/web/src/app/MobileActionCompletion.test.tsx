@@ -22,6 +22,8 @@ function renderApp(path: string) {
 
 describe("codzienna pętla Działania na Starcie", () => {
   it("oddziela propozycję od wykonanego planu i przenosi fokus na cofnięcie", async () => {
+    // The weekly demo routine would leave another action in Tuesday’s plan.
+    localStorage.setItem("command-center-state-v1", JSON.stringify({ ...demoState, recurringActionTemplates: [] }));
     const user = userEvent.setup();
     renderApp("/");
     const complete = await screen.findByRole("button", { name: "Ukończ: Spisać stałe koszty" });
