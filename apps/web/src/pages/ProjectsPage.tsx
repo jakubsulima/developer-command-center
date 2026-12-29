@@ -1,6 +1,7 @@
 import { t } from "../i18n/language";
 import { ProjectCategoryManager } from "../components/ProjectCategoryManager";
 import "../components/ProjectCategories.css";
+import { ProjectTypeManager } from "../components/ProjectTypeManager";
 import { useMemo, useState, type CSSProperties } from "react";
 import { Archive, Beaker, CalendarDays, ChevronDown, CircleAlert, CircleCheck, Clock3, FolderKanban, ListChecks, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { NavigationLink } from "../components/ContextNavigation";
@@ -50,6 +51,7 @@ export function ProjectsPage() {
   const projects = useMemo(() => projectListRows(state, view, today), [state, view, today]);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [grouped, setGrouped] = useState(true);
+  const [manageTypes, setManageTypes] = useState(false);
   const [manageCategories, setManageCategories] = useState(false);
   const categories = state.projectCategories ?? [];
   const filteredProjects = projects.filter((project) => !categoryFilter || (categoryFilter === "uncategorized" ? !project.categoryIds?.length : project.categoryIds?.includes(categoryFilter)));
@@ -73,6 +75,7 @@ export function ProjectsPage() {
             <Button role="menuitemradio" aria-checked={view === "trashed"} aria-pressed={view === "trashed"} variant={view === "trashed" ? "primary" : "ghost"} onClick={(event) => { setView("trashed"); closeCategoryMenu(event.currentTarget); }}><Trash2 />{t("Kosz")}</Button>
             <div className="project-menu-separator" />
             <Button role="menuitemcheckbox" aria-checked={grouped} aria-pressed={grouped} variant={grouped ? "primary" : "ghost"} onClick={(event) => { setGrouped(!grouped); closeCategoryMenu(event.currentTarget); }}>{t("Grupuj kategoriami")}</Button>
+            <Button role="menuitem" variant="ghost" onClick={event => { setManageTypes(true); closeCategoryMenu(event.currentTarget); }}>{t("Rodzaje projektów")}</Button>
             <Button role="menuitem" variant="ghost" onClick={(event) => { setManageCategories(true); closeCategoryMenu(event.currentTarget); }}>{t("Zarządzaj kategoriami")}</Button>
           </div>
         </div>
@@ -86,7 +89,7 @@ export function ProjectsPage() {
         <Button variant={view === "trashed" ? "primary" : "ghost"} aria-pressed={view === "trashed"} onClick={() => setView("trashed")}><Trash2 />{t("Kosz")}</Button>
       </div>
       <label className="projects-index-category"><span>{t("Kategoria")}</span><select aria-label={t("Filtruj po kategorii")} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">{t("Wszystkie kategorie")}</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">{t("Bez kategorii")}</option></select></label>
-      <div className="projects-index-options"><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{t("Grupuj kategoriami")}</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>{t("Zarządzaj kategoriami")}</Button></div>
+      <div className="projects-index-options"><Button variant="ghost" onClick={() => setManageTypes(true)}>{t("Rodzaje projektów")}</Button><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{t("Grupuj kategoriami")}</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>{t("Zarządzaj kategoriami")}</Button></div>
     </div> : null}
     {groups.length ? groups.map((group) => <section className="project-category-section" key={group.id}
       style={grouped && group.id !== "uncategorized" ? { "--project-category-color": group.color } as CSSProperties : undefined}>
@@ -126,6 +129,7 @@ export function ProjectsPage() {
     })}</ul> : <div className="category-empty"><FolderKanban /><p>{t("Brak projektów pasujących do tego widoku.")}</p></div>}
       </div>
     </section>) : <div className="category-empty"><FolderKanban /><p>{t("Brak projektów pasujących do tego widoku.")}</p></div>}
+    {manageTypes && <ProjectTypeManager onClose={() => setManageTypes(false)} />}
     {manageCategories ? <ProjectCategoryManager onClose={() => { setManageCategories(false); if (categoryFilter !== "uncategorized" && !categories.some((category) => category.id === categoryFilter)) setCategoryFilter(""); }} /> : null}
     </div>
 

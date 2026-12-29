@@ -500,3 +500,34 @@ describe("komendy domenowe Workspace", () => {
     expect(retried.progressEntries).toHaveLength(1);
   });
 });
+
+describe("własne rodzaje projektów", () => {
+  const value: import("./types").ProjectType = {
+    id: "type", name: "Badania", description: "", preset: "knowledge", archived: false,
+    primary: "resource", defaultView: "knowledge", sectionOrder: ["knowledge", "goals", "actions", "overview"]
+  };
+  const state = executeDomainCommand(emptyState, { type: "save_project_type", value });
+  const create = { type: "create_area", id: "a", name: "Projekt", preset: value.preset, projectTypeId: value.id, createdAt: "now" } as const;
+
+  it("utrzymuje przypisanie po archiwizacji i blokuje tylko nowe przypisania", () => {
+    const created = executeDomainCommand(state, create);
+    const archived = executeDomainCommand(created, { type: "save_project_type", value: { ...value, archived: true } });
+    expect(() => executeDomainCommand(archived, { ...create, id: "b" })).toThrow("project_type_invalid");
+    const edit = { type: "update_area", areaId: "a", name: "Po zmianie", changedAt: "later" } as const;
+    expect(executeDomainCommand(archived, edit).areas[0]?.projectTypeId).toBe("type");
+    expect(executeDomainCommand(archived, { ...edit, preset: "study", projectTypeId: null }).areas[0]?.projectTypeId).toBeUndefined();
+    const restored = executeDomainCommand(archived, { type: "save_project_type", value });
+    expect(executeDomainCommand(restored, { ...create, id: "b" }).areas.map(area => area.projectTypeId)).toEqual(["type", "type"]);
+  });
+
+  it("odrzuca nieznany rodzaj, sprzeczny układ, zajętą nazwę i powtórzoną zakładkę", () => {
+    expect(() => executeDomainCommand(emptyState, create)).toThrow("project_type_invalid");
+    expect(() => executeDomainCommand(state, { ...create, preset: "study" })).toThrow("project_type_invalid");
+    for (const name of [" badania ", "nauka", "Knowledge base", " "]) {
+      expect(() => executeDomainCommand(state, { type: "save_project_type", value: { ...value, id: "other", name } })).toThrow();
+    }
+    expect(() => executeDomainCommand(state, { type: "save_project_type", value: {
+      ...value, sectionOrder: ["overview", "actions", "actions", "knowledge"]
+    } })).toThrow();
+  });
+});

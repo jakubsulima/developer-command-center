@@ -1,3 +1,4 @@
+import { loadProjectFields, loadProjectTypes } from "./projectTypes";
 import { language, t } from "../i18n/language";
 import type { FocusSessionRecord, GoalAction, InboxItem, KnowledgeItem } from "../domain/types";
 import { normalizeReadingFields } from "../domain/readingProgress";
@@ -180,15 +181,17 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       if (error) throw new Error(`WorkspaceCore: ${error.message}`);
       const core = decodeWorkspaceCore(data);
       if (!core.workspaceId) return core;
-      const [projectFields, categoryFields] = await Promise.all([
-        getSupabase().from("areas").select("id,preset").eq("workspace_id", core.workspaceId),
+      const [types, projectFields, categoryFields] = await Promise.all([
+        loadProjectTypes(core.workspaceId),
+        loadProjectFields(core.workspaceId),
         getSupabase().from("project_categories").select("id,default_preset").eq("workspace_id", core.workspaceId)
       ]);
       if (projectFields.error && projectFields.error.code !== "42703") throw new Error(`ProjectPresets: ${projectFields.error.message}`);
       if (categoryFields.error && categoryFields.error.code !== "42703") throw new Error(`CategoryPresets: ${categoryFields.error.message}`);
-      const projectPresetById = new Map((projectFields.data ?? []).map((row) => [row.id, normalizeProjectPreset(row.preset)]));
+      const projectPresetById = new Map((projectFields.data ?? []).map((row) => [row.id, row]));
       const categoryPresetById = new Map((categoryFields.data ?? []).map((row) => [row.id, isProjectPreset(row.default_preset) ? row.default_preset : undefined]));
-      core.areas = core.areas.map((area) => ({ ...area, preset: projectPresetById.get(area.id) ?? "standard" }));
+      core.projectTypes = types;
+      core.areas = core.areas.map((area) => ({ ...area, preset: normalizeProjectPreset(projectPresetById.get(area.id)?.preset), projectTypeId: projectPresetById.get(area.id)?.project_type_id ?? undefined }));
       core.projectCategories = (core.projectCategories ?? []).map((category) => ({ ...category, defaultPreset: categoryPresetById.get(category.id) }));
       const settingsResult = await getSupabase().from("workspaces")
         .select("ai_review_window_days,ai_review_cache_hours")

@@ -3,7 +3,7 @@ import { t } from "../i18n/language";
 import { actionGroupType, categoryConversionBlocker } from "./actionGroups";
 import { applyReadingChanges } from "./readingProgress";
 import { validateSavedActionView, type SavedActionView } from "./savedActionViews";
-import { isProjectPreset } from "./projectPresets";
+import { isProjectPreset, validProjectType } from "./projectPresets";
 import { validateProjectParent } from "./projectHierarchy";
 import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, CommitmentStatus, FocusEndReason, GoalKind, InboxStatus, KnowledgeKind, KnowledgeLink, KnowledgeRelationMeaning, KnowledgeRelationTarget, LegacyProjectRecord, ProjectPreset, ReadingStatus, RecurringActionTemplate, Visibility, WeeklyReviewSnapshot, WorkItemStatus } from "./types";
 import { normalizeHttpUrl } from "./http-url";
@@ -21,6 +21,7 @@ export type InboxTriageIntent =
 
 export type DomainCommand =
   | ({ type: "set_action_visibility"; changedAt: string } & SetActionVisibilityInput)
+  | { type: "save_project_type"; value: import("./types").ProjectType }
   | { type: "save_action_view"; view: SavedActionView; expectedVersion: number } | { type: "delete_action_view"; id: string; expectedVersion: number } | { type: "save_project_category"; id: string; name: string; color: string; defaultPreset?: ProjectPreset } | { type: "delete_project_category"; id: string } | {
   type: "triage_existing_knowledge";
   inboxId: string; knowledgeId: string; goalId?: string; projectId?: string; linkId: string; changedAt: string;
@@ -110,6 +111,7 @@ export type DomainCommand =
   type: "create_area";
   categoryIds?: string[];
   preset?: ProjectPreset;
+  projectTypeId?: string | null;
   parentProjectId?: string;
   id: string;
   name: string;
@@ -120,6 +122,7 @@ export type DomainCommand =
   type: "update_area";
   categoryIds?: string[];
   preset?: ProjectPreset;
+  projectTypeId?: string | null;
   parentProjectId?: string | null;
   areaId: string;
   name?: string;
@@ -378,6 +381,21 @@ function initials(title: string) {
 }
 
 export function executeDomainCommand(state: AppState, command: DomainCommand): AppState {
+  if (command.type === "save_project_type") {
+    const types = state.projectTypes ?? [];
+    const value = { ...command.value, name: command.value.name.trim() };
+    if (!validProjectType(value) || types.some(item => item.id === value.id
+      ? item.preset !== value.preset : item.name.toLowerCase() === value.name.toLowerCase())) throw new Error("project_type_invalid");
+    return { ...state, projectTypes: [...types.filter(item => item.id !== value.id), value] };
+  }
+  if (command.type === "create_area" || command.type === "update_area") {
+    const old = command.type === "update_area" ? state.areas.find(item => item.id === command.areaId) : undefined;
+    const id = command.projectTypeId === undefined ? old?.projectTypeId : command.projectTypeId;
+    if (id != null && (id !== old?.projectTypeId || command.preset !== undefined && command.preset !== old?.preset)) {
+      const type = state.projectTypes?.find(item => item.id === id);
+      if (!type || type.archived || type.preset !== (command.preset ?? old?.preset ?? "standard")) throw new Error("project_type_invalid");
+    }
+  }
   if (command.type === "save_project_category") {
     const name = command.name.trim();
     if (!name || name.length > 100) throw new Error(t("Nazwa kategorii musi mieć od 1 do 100 znaków."));
@@ -433,7 +451,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     if (command.parentProjectId !== undefined) validateProjectParent(state.areas, area.id, command.parentProjectId);
     if (command.name !== undefined && !command.name.trim()) throw new Error("area_name_required");
     if (command.preset !== undefined && !isProjectPreset(command.preset)) throw new Error("project_preset_invalid");
-    return { ...state, areas: state.areas.map((item) => item.id === area.id ? { ...item, preset: command.preset ?? item.preset ?? "standard", categoryIds: command.categoryIds ?? item.categoryIds, parentProjectId: command.parentProjectId === undefined ? item.parentProjectId : command.parentProjectId || undefined, name: command.name?.trim() ?? item.name, description: command.description?.trim() ?? item.description, updatedAt: command.changedAt } : item) };
+    return { ...state, areas: state.areas.map((item) => item.id === area.id ? { ...item, projectTypeId: command.projectTypeId === undefined ? item.projectTypeId : command.projectTypeId ?? undefined, preset: command.preset ?? item.preset ?? "standard", categoryIds: command.categoryIds ?? item.categoryIds, parentProjectId: command.parentProjectId === undefined ? item.parentProjectId : command.parentProjectId || undefined, name: command.name?.trim() ?? item.name, description: command.description?.trim() ?? item.description, updatedAt: command.changedAt } : item) };
   }
 
   if (command.type === "update_goal_template") {
@@ -642,6 +660,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       color: command.color,
       parentProjectId: command.parentProjectId,
       categoryIds: command.categoryIds ?? [],
+      projectTypeId: command.projectTypeId ?? undefined,
       preset: command.preset ?? "standard",
       visibility: "active",
       createdAt: command.createdAt,

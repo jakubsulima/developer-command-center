@@ -1,0 +1,28 @@
+.project-type-editor,
+.project-type-editor fieldset,
+.project-type-editor label {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.project-type-editor label { gap: 8px; }
+.project-type-editor ol { padding: 0; margin: 0; }
+.project-type-actions, .project-type-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-type-row > span { flex: 1; }
+.project-type-row + .project-type-row { border-top: 1px solid var(--border); }
+.project-detail-head .project-type-actions {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.project-detail-head .project-type-actions .button,
+.project-detail-head [role="alert"] .button {
+  width: auto;
+  padding: 0 16px;
+  font-size: 14px;
+}

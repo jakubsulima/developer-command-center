@@ -1,5 +1,5 @@
 import { t } from "../i18n/language";
-import type { ProjectCategory, ProjectPreset } from "./types";
+import type { ProjectCategory, ProjectPreset, ProjectType, ProjectTab } from "./types";
 
 export interface ProjectPresetDefinition {
   id: ProjectPreset;
@@ -12,6 +12,15 @@ export interface ProjectPresetDefinition {
 }
 
 export const projectPresets: Record<ProjectPreset, ProjectPresetDefinition> = {
+  knowledge: {
+    id: "knowledge",
+    label: t("Baza wiedzy"),
+    description: t("Dokumentacja, notatki i decyzje."),
+    defaultView: "knowledge",
+    sectionOrder: ["knowledge", "overview", "actions", "goals"],
+    mainActionLabel: t("Dodaj Notatkę"),
+    emptyState: { title: t("Dodaj pierwszą Notatkę"), description: t("Zapisz wniosek lub połącz wpis z Biblioteki.") }
+  },
   standard: {
     id: "standard",
     label: t("Standardowy"),
@@ -20,8 +29,8 @@ export const projectPresets: Record<ProjectPreset, ProjectPresetDefinition> = {
     sectionOrder: ["overview", "goals", "actions", "knowledge"],
     mainActionLabel: t("Dodaj w Projekcie"),
     emptyState: {
-      title: t("Utwórz pierwszą grupę działań"),
-      description: t("Dodaj kategorię pracy lub zadanie nadrzędne, a pod nim konkretne Działania.")
+      title: t("Dodaj Działanie"),
+      description: t("Możesz zacząć od jednego kroku bez grupy.")
     }
   },
   reading: {
@@ -66,4 +75,19 @@ export function categoryPresetSuggestion(categories: ProjectCategory[], category
     preset: presets.length === 1 ? presets[0]! : "standard" as const,
     conflict: presets.length > 1
   };
+}
+
+export const tabLabels = { overview: t("Przegląd"), goals: t("Grupy działań"), actions: t("Działania"), knowledge: t("Wiedza") };
+export const primaryLabels = { action: t("Dodaj Działanie"), goal: t("Utwórz grupę działań"), note: t("Dodaj Notatkę"), resource: t("Dodaj Materiał"), decision: t("Dodaj Decyzję"), book: t("Dodaj książkę") };
+export function isProjectTab(value: unknown): value is ProjectTab {
+  return typeof value === "string" && Object.hasOwn(tabLabels, value);
+}
+
+export function validProjectType(type: ProjectType) {
+  return isProjectPreset(type.preset) && isProjectTab(type.defaultView) && Array.isArray(type.sectionOrder)
+    && type.sectionOrder.length === 4 && new Set(type.sectionOrder).size === 4 && type.sectionOrder.every(isProjectTab)
+    && Object.hasOwn(primaryLabels, type.primary) && (type.primary !== "book" || type.preset === "reading")
+    && typeof type.archived === "boolean" && typeof type.description === "string"
+    && typeof type.name === "string" && type.name.trim().length > 0 && type.name.trim().length <= 100
+    && !["standardowy", "standard", "czytelnia", "reading room", "nauka", "learning", "baza wiedzy", "knowledge base"].includes(type.name.trim().toLowerCase());
 }

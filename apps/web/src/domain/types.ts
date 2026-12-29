@@ -7,7 +7,19 @@ export type InboxKind = "text" | "link" | "file" | "voice";
 export type InboxStatus = "unprocessed" | "snoozed" | "resolved" | "discarded" | "someday";
 export type KnowledgeKind = "note" | "resource" | "decision" | "artifact" | "investigation";
 export type KnowledgeRelationMeaning = "material" | "result" | "decision" | "reference" | "source";
-export type ProjectPreset = "standard" | "reading" | "study";
+export type ProjectPreset = "standard" | "reading" | "study" | "knowledge";
+export type ProjectTab = "overview" | "goals" | "actions" | "knowledge";
+export type ProjectPrimary = "action" | "goal" | "note" | "resource" | "decision" | "book";
+export interface ProjectType {
+  id: string;
+  name: string;
+  description: string;
+  preset: ProjectPreset;
+  defaultView: ProjectTab;
+  sectionOrder: ProjectTab[];
+  primary: ProjectPrimary;
+  archived: boolean;
+}
 export type ReadingStatus = "to_read" | "reading" | "read" | "paused" | "abandoned";
 export type GoalKind = "project" | "learning" | "personal" | "maintenance" | "custom";
 export type ActionGroupType = "category" | "task";
@@ -27,6 +39,7 @@ export interface Area {
   categoryIds?: string[];
   parentProjectId?: string | null;
   preset?: ProjectPreset;
+  projectTypeId?: string;
   id: string;
   name: string;
   description?: string;
@@ -44,6 +57,7 @@ export interface Project {
   categoryIds?: string[];
   parentProjectId?: string | null;
   preset?: ProjectPreset;
+  projectTypeId?: string;
   id: string;
   name: string;
   description?: string;
@@ -446,6 +460,7 @@ export interface AppState {
   workspaceTimezone: string;
   aiReviewSettings?: AIReviewSettings;
   areas: Area[];
+  projectTypes?: ProjectType[];
   projectCategories?: ProjectCategory[];
   goalTemplates: GoalTemplate[];
   goals: Goal[];

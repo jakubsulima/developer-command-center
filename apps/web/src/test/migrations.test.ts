@@ -110,6 +110,7 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216090000_inbox_workflow.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216091000_shortcut_capture.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216100251_shortcut_capture_activity.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261229160000_project_types.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -124,6 +125,27 @@ describe("migracje Supabase", () => {
   afterEach(async () => {
     await database.exec("reset role");
     await database.query("select set_config('request.jwt.claim.sub', '', false)");
+  });
+
+  it("zachowuje własny rodzaj po archiwizacji i izoluje rodzaje według Workspace", async () => {
+    const user = crypto.randomUUID(), other = crypto.randomUUID(), type = crypto.randomUUID(), area = crypto.randomUUID();
+    await database.query("insert into auth.users(id) values ($1), ($2)", [user, other]);
+    const workspace = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [user]);
+    const second = await scalar<string>("select workspace_id from public.workspace_members where user_id=$1", [other]);
+    await database.exec("set role authenticated");
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    await database.query(`insert into public.project_types(id,workspace_id,name,preset,section_order,default_view,primary_action)
+      values ($1,$2,'Badania','knowledge',array['goals','actions','overview','knowledge'],'knowledge','note')`, [type, workspace]);
+    const add = "insert into public.areas(id,workspace_id,name,preset,project_type_id) values ($1,$2,'Projekt','knowledge',$3)";
+    await database.query(add, [area, workspace, type]);
+    await database.query("update public.project_types set archived=true where id=$1", [type]);
+    await database.query("update public.areas set name='Inna nazwa', project_type_id=$1 where id=$2", [type, area]);
+    expect(await scalar("select project_type_id from public.areas where id=$1", [area])).toBe(type);
+    await expect(database.query(add, [crypto.randomUUID(), workspace, type])).rejects.toThrow("project_type_unavailable");
+    await database.query("update public.project_types set archived=false where id=$1", [type]);
+    await database.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+    expect(await scalar("select count(*)::int from public.project_types where id=$1", [type])).toBe(0);
+    await expect(database.query(add, [crypto.randomUUID(), second, type])).rejects.toThrow("project_type_unavailable");
   });
 
   it("zapisuje wybór tygodnia raz i nie zastępuje równoległej decyzji", async () => {
@@ -897,8 +919,8 @@ describe("migracje Supabase", () => {
   it("tworzy komplet tabel publicznych z włączonym RLS", async () => {
     const tableCount = await scalar<number>("select count(*)::int from pg_tables where schemaname = 'public'");
     const rlsCount = await scalar<number>("select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity");
-    expect(tableCount).toBe(37);
-    expect(rlsCount).toBe(37);
+    expect(tableCount).toBe(38);
+    expect(rlsCount).toBe(38);
   });
 
   it("zachowuje dane książki i pozwala odłączyć nowe relacje według ID klienta", async () => {

@@ -73,6 +73,7 @@ function toWorkspaceCore(state: AppState): WorkspaceCore {
     workspaceTimezone: state.workspaceTimezone,
     aiReviewSettings: decodeAIReviewSettings(state.aiReviewSettings),
     areas: structuredClone(state.areas),
+    projectTypes: structuredClone(state.projectTypes ?? []),
     projectCategories: structuredClone(state.projectCategories ?? []),
     goalTemplates: structuredClone(state.goalTemplates),
     goals: structuredClone(state.goals),

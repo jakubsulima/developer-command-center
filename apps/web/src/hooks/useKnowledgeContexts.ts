@@ -20,8 +20,7 @@ export function useKnowledgeActions(state: AppState, items: KnowledgeItem[]) {
   const actions = query.data?.length ? [...state.actions, ...query.data] : state.actions;
   const context = { ...state, actions };
   const contextFor = (id: string) => {
-    const linked = [id, ...sources.filter(link => link.targetKnowledgeItemId === id).map(link => link.knowledgeItemId)];
-    const projects = new Set(linked.flatMap(key => resolveKnowledgeProjectContexts(context, key).map(entry => entry.projectId)));
+    const projects = new Set(resolveKnowledgeProjectContexts(context, id).map(entry => entry.projectId));
     const actionLinks = state.knowledgeLinks.filter(link => link.knowledgeItemId === id && link.actionId);
     const resultAction = actionLinks.filter(link => link.meaning === "result")
       .map(link => actions.find(action => action.id === link.actionId && !("trashedAt" in action && action.trashedAt)))

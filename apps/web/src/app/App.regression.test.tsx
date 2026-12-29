@@ -70,13 +70,13 @@ describe("regresje nowego modelu grup działań", () => {
   it("pozwala połączyć istniejący materiał z pustą zakładką Wiedzy projektu", async () => {
     const user = userEvent.setup();
     renderApp("/projects/area-finanse?view=knowledge");
-    await user.click(await screen.findByRole("button", { name: "Połącz materiał" }));
-    const dialog = await screen.findByRole("dialog", { name: "Połącz materiał" });
+    await user.click(await screen.findByRole("button", { name: "Połącz istniejący wpis" }));
+    const dialog = await screen.findByRole("dialog", { name: "Połącz istniejący wpis" });
     const [link] = await within(dialog).findAllByRole("button", { name: "Połącz" });
     await user.click(link);
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(screen.queryByText("Brak Wiedzy")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Połącz materiał" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Połącz istniejący wpis" })).toBeVisible();
   });
 
   it("przypisuje kilka kategorii, filtruje projekty i zachowuje projekt po usunięciu kategorii", async () => {
