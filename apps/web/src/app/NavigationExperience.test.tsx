@@ -509,16 +509,16 @@ it("zmienia układ z Wiedzy bez zmiany wpisów i łączy książkę raz", async 
   renderApp("/projects/nav-project?view=knowledge");
   const open = async () => {
     await user.click(await screen.findByLabelText(/Opcje Projektu: Projekt Nawigacji/));
-    await user.click(screen.getByRole("menuitem", { name: "Zmień rodzaj projektu" }));
-    const picker = screen.getByLabelText("Rodzaj projektu");
-    await waitFor(() => expect(picker).toHaveFocus());
+    await user.click(screen.getByRole("menuitem", { name: "Ustawienia projektu" }));
+    const picker = screen.getByLabelText("Szablon projektu");
+    expect(picker).toBeVisible();
     return picker;
   };
   const picker = await open();
   await user.click(screen.getByLabelText("Kursy"));
   expect(picker).toHaveValue("standard");
   await user.selectOptions(picker, "study");
-  expect(picker).toHaveAccessibleDescription(/Najpierw otworzy się Wiedza/);
+  expect(picker).toHaveAccessibleDescription(/Start: Wiedza/);
   await user.click(screen.getByRole("button", { name: "Anuluj" }));
   expect(screen.queryByText("Połącz książkę")).toBeNull();
   const save = async (value: string) => {
@@ -961,22 +961,25 @@ it("tworzy rodzaj w edytorze, zapamiętuje wyjątek urządzenia i przywraca ukł
   const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
   const edit = async () => {
     await user.click(await screen.findByLabelText(/Opcje Projektu: Projekt Nawigacji/));
-    await user.click(screen.getByRole("menuitem", { name: "Edytuj Projekt" }));
+    await user.click(screen.getByRole("menuitem", { name: "Ustawienia projektu" }));
   };
   await edit();
-  await click("Utwórz rodzaj");
-  await click("Utwórz od zera");
-  await user.type(screen.getByLabelText("Nazwa rodzaju"), "Badania");
-  await user.selectOptions(screen.getByLabelText("Zakładka startowa"), "knowledge");
+  await user.click(screen.getByText("Dostosuj układ"));
   await user.selectOptions(screen.getByLabelText("Główna akcja"), "resource");
-  await click("W górę — Wiedza");
-  await click("Zapisz i wybierz");
-  expect(await screen.findByLabelText("Rodzaj projektu")).toHaveDisplayValue("Badania");
+  for (let i = 0; i < 3; i++) await click("W górę — Wiedza");
+  await click("Zapisz jako szablon");
+  await user.type(screen.getByLabelText("Nazwa szablonu"), "Badania");
+  await user.click(within(screen.getByRole("dialog", { name: "Utwórz szablon" })).getByRole("button", { name: "Zapisz" }));
+  const picker = await screen.findByLabelText("Szablon projektu");
+  expect(picker).toHaveValue("standard");
+  await user.selectOptions(picker, await screen.findByRole("option", { name: "Badania" }));
+  await click("Przywróć ustawienia szablonu");
   await click("Zapisz Projekt");
   expect(await screen.findByRole("button", { name: "Dodaj Materiał" })).toBeVisible();
-  expect(screen.getAllByRole("tab")[2]).toHaveAttribute("aria-selected", "true");
+  expect(screen.getAllByRole("tab")[0]).toHaveAttribute("aria-selected", "true");
   for (const [value, name] of [["actions", "Działania"], ["", "Wiedza"]] as const) {
     await edit();
+    await user.click(screen.getByText("Moje preferencje"));
     await user.selectOptions(screen.getByLabelText("Otwieraj na tym urządzeniu"), value);
     await click("Zapisz Projekt");
     await waitFor(() => expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true"));
@@ -1034,4 +1037,40 @@ it("wyszukuje Decyzję spoza pierwszej strony także przy pełnej stronie powią
   await user.type(modal.getByRole("searchbox"), "technologii");
   await user.click(await modal.findByRole("button", { name: "Połącz" }));
   expect(await screen.findByRole("link", { name: "Otwórz Wiedzę: Wybór technologii" })).toBeVisible();
+});
+
+it("otwiera ukrytą sekcję tylko z linku i zachowuje filtry oraz skróty układu", async () => {
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.areas[0]!.layout = {
+    hidden: ["overview", "goals", "actions"], knowledgeKind: "decision", grouped: true,
+    books: true, primary: "book", shortcuts: ["decision"]
+  };
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderApp("/projects/nav-project?view=actions");
+  expect(await screen.findByRole("link", { name: /Wykonać krok/ })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Wróć do układu projektu" }));
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(screen.queryByRole("tabpanel")).toBeNull();
+  expect(screen.getByRole("button", { name: "Dodaj książkę" })).toBeVisible();
+  expect(await screen.findByText("Brak wpisów tego typu")).toBeVisible();
+  await user.selectOptions(screen.getByLabelText("Typ Wiedzy"), "all");
+  expect(await screen.findByRole("heading", { name: "Notatka (1)" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Dodaj w Projekcie Projekt Nawigacji" }));
+  expect(screen.getByRole("menuitem", { name: "Decyzja" })).toBeVisible();
+  await user.click(screen.getByRole("menuitem", { name: "Wszystkie akcje" }));
+  expect(screen.getByRole("menuitem", { name: "Działanie" })).toBeVisible();
+});
+
+it("pokazuje sam Przegląd z wybranymi blokami w ustalonej kolejności", async () => {
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.areas[0]!.layout = { hidden: ["actions", "knowledge", "goals"], overview: ["blocked", "knowledge"] };
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  renderApp("/projects/nav-project");
+  await screen.findByText("Brak blokad");
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Następne działanie" })).toBeNull();
+  expect(screen.getAllByRole("heading", { level: 2 }).map(node => node.textContent)).toEqual(["Blokady", "Ostatnia Wiedza"]);
 });

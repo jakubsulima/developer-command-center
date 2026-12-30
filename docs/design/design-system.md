@@ -321,3 +321,12 @@ jeśli nie pomagają podjąć decyzji.
 5. Weekly Review.
 6. Global Search/Command Palette.
 7. Mobilny Quick Capture.
+
+## Ustawienia projektu
+
+W menu Projektu jest jedno wejście do ustawień. Pod wyborem szablonu pokazuj
+widoczne sekcje, start i główną akcję. „Dostosuj układ” rozwija wspólny edytor
+Projektu i szablonu. Pola wyboru odpowiadają za widoczność, strzałki za kolejność.
+Oddziel preferencje urządzenia od ustawień wspólnych. Przy jednej sekcji ukryj pasek
+zakładek i wykorzystaj całą szerokość. W nagłówku główna akcja otwiera formularz,
+a strzałka obok rozwija pozostałe opcje dodawania.

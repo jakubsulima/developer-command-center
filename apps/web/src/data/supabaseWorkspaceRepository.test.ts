@@ -234,7 +234,7 @@ describe("ustawienia Przeglądu AI w Supabase", () => {
     const from = vi.fn((table: string) => ({ select: () => table === "workspaces"
       ? { eq: () => ({ single: async () => ({ data: { ai_review_window_days: 28, ai_review_cache_hours: 72 }, error: null }) }) }
       : { eq: async () => table === "areas"
-        ? { data: [{ id: "library", preset: "reading", project_type_id: "custom" }], error: null }
+        ? { data: [{ id: "library", preset: "reading", project_type_id: "custom", project_layout: { hidden: ["actions"] } }], error: null }
         : table === "project_types" ? { data: [{ id: "custom", name: "Biblioteka", description: "", preset: "reading",
           primary: "book", defaultView: "knowledge", archived: false, sectionOrder: ["knowledge", "goals", "actions", "overview"] }], error: null }
         : { data: [{ id: "books", default_preset: "reading" }], error: null } }
@@ -242,7 +242,7 @@ describe("ustawienia Przeglądu AI w Supabase", () => {
     getClient.mockReturnValue({ rpc, from });
 
     await expect(createSupabaseWorkspaceRepository().loadCore("user-1")).resolves.toMatchObject({
-      areas: [{ id: "library", preset: "reading", projectTypeId: "custom" }],
+      areas: [{ id: "library", preset: "reading", projectTypeId: "custom", layout: { hidden: ["actions"] } }],
       projectTypes: [{ id: "custom", name: "Biblioteka" }],
       projectCategories: [{ id: "books", defaultPreset: "reading" }]
     });

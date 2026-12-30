@@ -3,7 +3,7 @@ import { t } from "../i18n/language";
 import { actionGroupType, categoryConversionBlocker } from "./actionGroups";
 import { applyReadingChanges } from "./readingProgress";
 import { validateSavedActionView, type SavedActionView } from "./savedActionViews";
-import { isProjectPreset, validProjectType } from "./projectPresets";
+import { isProjectPreset, validLayout, validProjectType } from "./projectPresets";
 import { validateProjectParent } from "./projectHierarchy";
 import type { ActionGroupType, ActionResultInput, ActionStatus, AppState, CommitmentStatus, FocusEndReason, GoalKind, InboxStatus, KnowledgeKind, KnowledgeLink, KnowledgeRelationMeaning, KnowledgeRelationTarget, LegacyProjectRecord, ProjectPreset, ReadingStatus, RecurringActionTemplate, Visibility, WeeklyReviewSnapshot, WorkItemStatus } from "./types";
 import { normalizeHttpUrl } from "./http-url";
@@ -112,6 +112,7 @@ export type DomainCommand =
   categoryIds?: string[];
   preset?: ProjectPreset;
   projectTypeId?: string | null;
+  layout?: import("./types").ProjectLayout | null;
   parentProjectId?: string;
   id: string;
   name: string;
@@ -123,6 +124,7 @@ export type DomainCommand =
   categoryIds?: string[];
   preset?: ProjectPreset;
   projectTypeId?: string | null;
+  layout?: import("./types").ProjectLayout | null;
   parentProjectId?: string | null;
   areaId: string;
   name?: string;
@@ -390,6 +392,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
   }
   if (command.type === "create_area" || command.type === "update_area") {
     const old = command.type === "update_area" ? state.areas.find(item => item.id === command.areaId) : undefined;
+    if (!validLayout(command.layout ?? undefined)) throw new Error("project_layout_invalid");
     const id = command.projectTypeId === undefined ? old?.projectTypeId : command.projectTypeId;
     if (id != null && (id !== old?.projectTypeId || command.preset !== undefined && command.preset !== old?.preset)) {
       const type = state.projectTypes?.find(item => item.id === id);
@@ -451,7 +454,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
     if (command.parentProjectId !== undefined) validateProjectParent(state.areas, area.id, command.parentProjectId);
     if (command.name !== undefined && !command.name.trim()) throw new Error("area_name_required");
     if (command.preset !== undefined && !isProjectPreset(command.preset)) throw new Error("project_preset_invalid");
-    return { ...state, areas: state.areas.map((item) => item.id === area.id ? { ...item, projectTypeId: command.projectTypeId === undefined ? item.projectTypeId : command.projectTypeId ?? undefined, preset: command.preset ?? item.preset ?? "standard", categoryIds: command.categoryIds ?? item.categoryIds, parentProjectId: command.parentProjectId === undefined ? item.parentProjectId : command.parentProjectId || undefined, name: command.name?.trim() ?? item.name, description: command.description?.trim() ?? item.description, updatedAt: command.changedAt } : item) };
+    return { ...state, areas: state.areas.map((item) => item.id === area.id ? { ...item, layout: command.layout === undefined ? item.layout : command.layout ?? undefined, projectTypeId: command.projectTypeId === undefined ? item.projectTypeId : command.projectTypeId ?? undefined, preset: command.preset ?? item.preset ?? "standard", categoryIds: command.categoryIds ?? item.categoryIds, parentProjectId: command.parentProjectId === undefined ? item.parentProjectId : command.parentProjectId || undefined, name: command.name?.trim() ?? item.name, description: command.description?.trim() ?? item.description, updatedAt: command.changedAt } : item) };
   }
 
   if (command.type === "update_goal_template") {
@@ -660,6 +663,7 @@ export function executeDomainCommand(state: AppState, command: DomainCommand): A
       color: command.color,
       parentProjectId: command.parentProjectId,
       categoryIds: command.categoryIds ?? [],
+      layout: command.layout ?? undefined,
       projectTypeId: command.projectTypeId ?? undefined,
       preset: command.preset ?? "standard",
       visibility: "active",

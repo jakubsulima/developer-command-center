@@ -10,7 +10,8 @@ import { Button } from "./ui";
 
 type ProjectNavigation = { breadcrumbs: NavigationBreadcrumb[]; returnTo: string; returnLabel: string };
 
-export function ProjectOverviewContext({ goals, knowledge, navigation, knowledgeLoading, knowledgeError, onRetryKnowledge, onShowGoals, onShowKnowledge, reading }: {
+export function ProjectOverviewContext({ block, goals, knowledge, navigation, knowledgeLoading, knowledgeError, onRetryKnowledge, onShowGoals, onShowKnowledge, reading }: {
+  block?: "goals" | "knowledge";
   goals: Goal[];
   knowledge: KnowledgeItem[];
   navigation: ProjectNavigation;
@@ -22,7 +23,7 @@ export function ProjectOverviewContext({ goals, knowledge, navigation, knowledge
   reading: boolean;
 }) {
   return <aside className="project-overview-context" aria-label={t("Kontekst Projektu")}>
-    <section className="project-overview-card-section" aria-labelledby="project-current-goals-title">
+    {block !== "knowledge" && <section className="project-overview-card-section" aria-labelledby="project-current-goals-title">
       <div className="project-overview-section-heading">
         <h2 id="project-current-goals-title"><span className="project-overview-icon"><Layers aria-hidden="true" /></span>{t("Bieżące grupy")}</h2>
       </div>
@@ -42,8 +43,8 @@ export function ProjectOverviewContext({ goals, knowledge, navigation, knowledge
         </li>;
       })}</ul> : <p className="project-overview-empty">{t("Brak bieżących grup.")}</p>}
       {goals.length > 5 ? <Button className="project-overview-more" variant="ghost" onClick={onShowGoals}>{t("Wszystkie grupy")} ({goals.length})<ArrowRight aria-hidden="true" /></Button> : null}
-    </section>
-    <section className="project-overview-card-section" aria-labelledby="project-recent-knowledge-title">
+    </section>}
+    {block !== "goals" && <section className="project-overview-card-section" aria-labelledby="project-recent-knowledge-title">
       <div className="project-overview-section-heading">
         <h2 id="project-recent-knowledge-title"><span className="project-overview-icon"><BookOpen aria-hidden="true" /></span>{reading ? t("Książki i Wiedza") : t("Ostatnia Wiedza")}</h2>
       </div>
@@ -62,6 +63,6 @@ export function ProjectOverviewContext({ goals, knowledge, navigation, knowledge
         </li>;
       })}</ul> : !knowledgeLoading && !knowledgeError ? <p className="project-overview-empty">{t("Nie ma jeszcze powiązanej Wiedzy.")}</p> : null}
       {knowledge.length > 6 ? <Button className="project-overview-more" variant="ghost" onClick={onShowKnowledge}>{t("Cała Wiedza Projektu")} ({knowledge.length})<ArrowRight aria-hidden="true" /></Button> : null}
-    </section>
+    </section>}
   </aside>;
 }

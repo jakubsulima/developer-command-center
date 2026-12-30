@@ -26,3 +26,47 @@
   padding: 0 16px;
   font-size: 14px;
 }
+.layout-editor, .project-preset-field fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.layout-editor ol { padding: 0; margin: 0; }
+.layout-editor label, .layout-editor details[open] > label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-block: 8px;
+}
+.layout-editor label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.layout-editor label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--ring);
+}
+.layout-editor .project-type-row { flex-wrap: nowrap; }
+.layout-editor .project-type-row .button { padding: 0; width: 40px; min-height: 44px; }
+.layout-editor summary, details:has(> #project-start) > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 8px;
+  color: var(--ring);
+}
+.layout-editor select { width: 100%; min-width: 0; }
+.layout-editor small { color: var(--muted-foreground); }
+.project-filter-reset { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.project-filter-reset input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; }

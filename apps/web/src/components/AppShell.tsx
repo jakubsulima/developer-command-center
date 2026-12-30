@@ -58,6 +58,8 @@ export type AppShellAddAction = {
   onClick?: () => void;
   quickAdd?: AppShellQuickAddRequest;
   menu?: AddMenuItem[];
+  menuLabel?: string;
+  shortcutCount?: number;
 };
 
 export function AppShell({ children, aside, addAction, searchScope, appearance, loadingView = false, navigationReady = true }: { children: ReactNode; aside?: ReactNode; addAction?: AppShellAddAction; searchScope?: PageSearchScope; appearance?: "focus-detail"; loadingView?: boolean; navigationReady?: boolean }) {
@@ -263,7 +265,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
           title={addAction.label} aria-expanded={addAction.inline ? undefined : addIsOpen} aria-haspopup={addAction.inline ? undefined : "dialog"} onClick={triggerAdd}>
           <Plus /><span>{addAction.label}</span>
         </Button>}
-        {addAction.menu && <AddMenu iconOnly={Boolean(addAction.quickAdd)} label={addAction.label} ariaLabel={addAction.ariaLabel}
+        {addAction.menu && <AddMenu iconOnly={Boolean(addAction.quickAdd)} label={addAction.menuLabel ?? addAction.label} ariaLabel={addAction.menuLabel ?? addAction.ariaLabel} shortcutCount={addAction.shortcutCount}
           items={addAction.menu} disabled={loadingView} onSelect={openQuickAdd} />}
       </> : null
     }>

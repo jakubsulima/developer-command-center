@@ -10,7 +10,22 @@ export type KnowledgeRelationMeaning = "material" | "result" | "decision" | "ref
 export type ProjectPreset = "standard" | "reading" | "study" | "knowledge";
 export type ProjectTab = "overview" | "goals" | "actions" | "knowledge";
 export type ProjectPrimary = "action" | "goal" | "note" | "resource" | "decision" | "book";
+export type ProjectActionFilter = "open" | ActionStatus | "waiting" | "today" | "overdue" | "unscheduled" | "history";
+export type OverviewBlock = "next" | "goals" | "knowledge" | "blocked";
+export interface ProjectLayout {
+  sectionOrder?: ProjectTab[];
+  hidden?: ProjectTab[];
+  primary?: ProjectPrimary;
+  books?: boolean;
+  grouped?: boolean;
+  knowledgeKind?: KnowledgeKind | "all";
+  actionFilter?: ProjectActionFilter;
+  overview?: OverviewBlock[];
+  shortcuts?: ProjectPrimary[];
+}
+
 export interface ProjectType {
+  layout?: ProjectLayout;
   id: string;
   name: string;
   description: string;
@@ -40,6 +55,7 @@ export interface Area {
   parentProjectId?: string | null;
   preset?: ProjectPreset;
   projectTypeId?: string;
+  layout?: ProjectLayout;
   id: string;
   name: string;
   description?: string;
@@ -58,6 +74,7 @@ export interface Project {
   parentProjectId?: string | null;
   preset?: ProjectPreset;
   projectTypeId?: string;
+  layout?: ProjectLayout;
   id: string;
   name: string;
   description?: string;
@@ -461,6 +478,7 @@ export interface AppState {
   aiReviewSettings?: AIReviewSettings;
   areas: Area[];
   projectTypes?: ProjectType[];
+  layoutUnavailable?: boolean;
   projectCategories?: ProjectCategory[];
   goalTemplates: GoalTemplate[];
   goals: Goal[];

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveLayout } from "./projectPresets";
 import { emptyState } from "../data/empty";
 import { demoState } from "../data/demo";
 import { executeDomainCommand } from "./commands";
@@ -508,6 +509,22 @@ describe("własne rodzaje projektów", () => {
   };
   const state = executeDomainCommand(emptyState, { type: "save_project_type", value });
   const create = { type: "create_area", id: "a", name: "Projekt", preset: value.preset, projectTypeId: value.id, createdAt: "now" } as const;
+
+  it("dziedziczy zmiany szablonu poza dostosowanymi polami i obsługuje reset", () => {
+    const first = executeDomainCommand(state, { ...create, layout: { primary: "decision" } });
+    const both = executeDomainCommand(first, { ...create, id: "b", name: "Drugi" });
+    const changed = executeDomainCommand(both, { type: "save_project_type", value: {
+      ...value, primary: "action", sectionOrder: ["actions", "knowledge", "goals", "overview"], defaultView: "actions"
+    } });
+    const edit = { type: "update_area", areaId: "a", name: "Nowa nazwa", changedAt: "later" } as const;
+    const renamed = executeDomainCommand(changed, edit);
+    const layouts = renamed.areas.map(area => resolveLayout(value.preset, renamed.projectTypes![0], area.layout));
+    expect(layouts.map(item => item.primary)).toEqual(["decision", "action"]);
+    expect(layouts.map(item => item.visible[0])).toEqual(["actions", "actions"]);
+    const reset = executeDomainCommand(renamed, { ...edit, layout: null });
+    expect(reset.areas[0]?.layout).toBeUndefined();
+    expect(() => executeDomainCommand(reset, { ...edit, layout: { hidden: ["actions", "actions"] } })).toThrow("project_layout_invalid");
+  });
 
   it("utrzymuje przypisanie po archiwizacji i blokuje tylko nowe przypisania", () => {
     const created = executeDomainCommand(state, create);

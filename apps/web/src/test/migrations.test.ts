@@ -111,6 +111,7 @@ describe("migracje Supabase", () => {
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216091000_shortcut_capture.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261216100251_shortcut_capture_activity.sql", import.meta.url), "utf8"));
     await database.exec(await readFile(new URL("../../../../supabase/migrations/20261229160000_project_types.sql", import.meta.url), "utf8"));
+    await database.exec(await readFile(new URL("../../../../supabase/migrations/20261229170000_project_layout.sql", import.meta.url), "utf8"));
     expect(await scalar("select priority from public.actions where id=$1", [action])).toBe("normal");
     expect(await scalar("select has_function_privilege('anon', 'public.update_action_with_priority_checked(uuid, integer, jsonb, uuid)', 'EXECUTE')")).toBe(false);
     expect(await scalar("select to_jsonb(item)-'priority' from public.actions item where id=$1", [action])).toEqual(oldAction);
@@ -138,6 +139,11 @@ describe("migracje Supabase", () => {
       values ($1,$2,'Badania','knowledge',array['goals','actions','overview','knowledge'],'knowledge','note')`, [type, workspace]);
     const add = "insert into public.areas(id,workspace_id,name,preset,project_type_id) values ($1,$2,'Projekt','knowledge',$3)";
     await database.query(add, [area, workspace, type]);
+    const change = "update public.areas set project_layout=$1 where id=$2";
+    await database.query(change, [JSON.stringify({ hidden: ["actions", "goals", "overview"], primary: "note" }), area]);
+    await expect(database.query(change, ['{"hidden":["actions","actions"]}', area])).rejects.toThrow("project_layout");
+    await expect(database.query(change, ['{"hidden":["actions","goals","overview","knowledge"]}', area])).rejects.toThrow("project_layout");
+    await database.query(`update public.project_types set project_layout='{"books":true}', primary_action='book' where id=$1`, [type]);
     await database.query("update public.project_types set archived=true where id=$1", [type]);
     await database.query("update public.areas set name='Inna nazwa', project_type_id=$1 where id=$2", [type, area]);
     expect(await scalar("select project_type_id from public.areas where id=$1", [area])).toBe(type);

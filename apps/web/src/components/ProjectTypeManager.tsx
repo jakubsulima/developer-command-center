@@ -1,24 +1,28 @@
+import { ProjectLayoutEditor } from "./ProjectLayoutEditor";
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+
 import { useStore } from "../app/useStore";
-import { primaryLabels, projectPresets, tabLabels, validProjectType } from "../domain/projectPresets";
-import type { ProjectPreset, ProjectType } from "../domain/types";
+import { projectPresets, resolveLayout, validProjectType } from "../domain/projectPresets";
+import type { ProjectLayout, ProjectPreset, ProjectType } from "../domain/types";
 import { t } from "../i18n/language";
 import { Modal } from "./Modal";
 import { Button } from "./ui";
 import "./project-types.css";
 
-function fresh(preset: ProjectPreset = "standard"): ProjectType {
-  const base = projectPresets[preset];
-  return { id: crypto.randomUUID(), name: "", description: "", preset, archived: false,
-    primary: preset === "reading" ? "book" : preset === "knowledge" ? "note" : "action",
-    defaultView: base.defaultView, sectionOrder: [...base.sectionOrder] };
+function fresh(preset: ProjectPreset, source?: ProjectType, changes?: ProjectLayout): ProjectType {
+  const { primary, defaultView, sectionOrder, ...rest } = resolveLayout(preset, source, changes);
+  const layout = { hidden: rest.hidden, overview: [...rest.overview], shortcuts: rest.shortcuts,
+    grouped: rest.grouped, books: rest.books, knowledgeKind: rest.knowledgeKind, actionFilter: rest.actionFilter };
+  return { id: crypto.randomUUID(), name: "", description: "", preset, archived: false, primary, defaultView, sectionOrder, layout };
 }
 
-export function ProjectTypeManager({ onClose, onSelect }: { onClose: () => void; onSelect?: (type: ProjectType) => void }) {
+export function ProjectTypeManager({ onClose, fromProject }: {
+  onClose: () => void;
+  fromProject?: { preset: ProjectPreset; source?: ProjectType; changes?: ProjectLayout };
+}) {
   const { state, saveProjectType } = useStore();
   const types = state.projectTypes ?? [];
-  const [draft, setDraft] = useState<ProjectType | null>(null);
+  const [draft, setDraft] = useState<ProjectType | null>(() => fromProject ? fresh(fromProject.preset, fromProject.source, fromProject.changes) : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const count = (id: string) => state.areas.filter(area => area.projectTypeId === id).length;
@@ -32,49 +36,53 @@ export function ProjectTypeManager({ onClose, onSelect }: { onClose: () => void;
     setError(false);
     try {
       await saveProjectType({ ...value, name: value.name.trim(), description: value.description.trim() });
-      if (onSelect && !value.archived && draft) onSelect(value);
+      if (fromProject) onClose();
       else start(null);
     } catch { setError(true); }
     finally { setBusy(false); }
   };
-  const move = (index: number, offset: number) => {
-    if (!draft) return;
-    const sectionOrder = [...draft.sectionOrder];
-    sectionOrder.splice(index + offset, 0, ...sectionOrder.splice(index, 1));
-    setDraft({ ...draft, sectionOrder });
-  };
-  return <Modal open title={draft ? editing ? t("Edytuj rodzaj") : t("Utwórz rodzaj") : t("Rodzaje projektów")}
+  const previous = types.find(type => type.id === draft?.id);
+  const affected = state.areas.filter(area => area.projectTypeId === draft?.id && draft && previous &&
+    (previous.name !== draft.name || previous.description !== draft.description ||
+      JSON.stringify(resolveLayout(previous.preset, previous, area.layout)) !== JSON.stringify(resolveLayout(draft.preset, draft, area.layout))));
+  const changedFields = draft && previous ? [
+    previous.name !== draft.name && t("Nazwa"),
+    previous.description !== draft.description && t("Opis"),
+    previous.primary !== draft.primary && t("Główna akcja"),
+    JSON.stringify(previous.sectionOrder) !== JSON.stringify(draft.sectionOrder) && t("Kolejność zakładek"),
+    ...Object.entries({ hidden: t("Widoczność"), overview: t("Przegląd"), grouped: t("Grupowanie"), books: t("Książki"),
+      knowledgeKind: t("Typ Wiedzy"), actionFilter: t("Filtr Działań"), shortcuts: t("Skróty dodawania") })
+      .filter(([key]) => JSON.stringify(previous.layout?.[key as keyof ProjectLayout]) !== JSON.stringify(draft.layout?.[key as keyof ProjectLayout])).map(([,label]) => label)
+  ].filter(Boolean) : [];
+  return <Modal open title={draft ? editing ? t("Edytuj szablon") : t("Utwórz szablon") : t("Szablony projektów")}
     onClose={onClose} closeDisabled={busy}>
-    {error && <p role="alert">{t("Nie udało się zapisać rodzaju. Sprawdź nazwę i spróbuj ponownie.")}</p>}
-    {draft ? <form className="project-type-editor" onSubmit={event => {
+    {error && <p role="alert">{t("Nie udało się zapisać szablonu. Sprawdź nazwę i spróbuj ponownie.")}</p>}
+    {state.layoutUnavailable ? <p>{t("Dostosowanie układu wymaga aktualizacji bazy danych.")}</p> : draft ? <form className="project-type-editor" onSubmit={event => {
       event.preventDefault(); event.stopPropagation();
       if (!invalid) void save(draft);
     }}>
       <fieldset disabled={busy}>
-        <label>{t("Nazwa rodzaju")}<input autoFocus required maxLength={100} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label>{t("Nazwa szablonu")}<input autoFocus required maxLength={100} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         {invalid && draft.name && <small role="alert">{t("Wybierz inną, niepowtarzalną nazwę.")}</small>}
         <label>{t("Opis")}<input value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
-        <label>{t("Zakładka startowa")}<select value={draft.defaultView} onChange={event => setDraft({ ...draft, defaultView: event.target.value as ProjectType["defaultView"] })}>
-          {draft.sectionOrder.map(tab => <option value={tab} key={tab}>{tabLabels[tab]}</option>)}
-        </select></label>
-        <label>{t("Główna akcja")}<select value={draft.primary} onChange={event => setDraft({ ...draft, primary: event.target.value as ProjectType["primary"] })}>
-          {Object.entries(primaryLabels).filter(([id]) => id !== "book" || draft.preset === "reading").map(([id, label]) => <option value={id} key={id}>{label}</option>)}
-        </select></label>
-        <strong>{t("Kolejność zakładek")}</strong>
-        <ol>{draft.sectionOrder.map((tab, index) => <li key={tab} className="project-type-row">
-          <span>{tabLabels[tab]}</span>
-          <Button type="button" variant="ghost" disabled={!index} aria-label={t("W górę — {0}", tabLabels[tab])} onClick={() => move(index, -1)}><ArrowUp /></Button>
-          <Button type="button" variant="ghost" disabled={index === 3} aria-label={t("W dół — {0}", tabLabels[tab])} onClick={() => move(index, 1)}><ArrowDown /></Button>
-        </li>)}</ol>
-        {editing && <small>{t("Zmiana obejmie projekty (także archiwalne): {0}", count(draft.id))}</small>}
+        <ProjectLayoutEditor preset={draft.preset} template value={{ ...draft.layout, primary: draft.primary, sectionOrder: draft.sectionOrder }}
+          onChange={value => {
+            const { sectionOrder, primary, ...layout } = value;
+            const resolved = resolveLayout(draft.preset, undefined, { ...layout, sectionOrder, primary });
+            const moved = JSON.stringify(draft.sectionOrder) !== JSON.stringify(resolved.sectionOrder);
+            setDraft({ ...draft, layout, primary: resolved.primary, sectionOrder: resolved.sectionOrder,
+              defaultView: !moved && resolved.visible.includes(draft.defaultView) ? draft.defaultView : resolved.visible[0]! });
+          }} />
+        {editing && changedFields.length > 0 && <small role="status">{changedFields.join(", ")} · {t("Projekty objęte zmianą: {0}, w tym archiwalne: {1}", affected.length, affected.filter(area => area.visibility === "archived").length)}</small>}
+        {fromProject && <small>{t("Zapiszesz sam układ. Projekt pozostanie bez zmian.")}</small>}
         <div className="project-type-actions">
-          <Button variant="primary" type="submit" disabled={!!invalid} loading={busy}>{editing ? t("Zastosuj do wszystkich") : onSelect ? t("Zapisz i wybierz") : t("Zapisz")}</Button>
-          {editing && <Button type="button" onClick={() => copy(draft)}>{t("Zapisz jako nowy rodzaj")}</Button>}
-          <Button type="button" variant="ghost" onClick={() => start(null)}>{t("Wróć")}</Button>
+          <Button variant="primary" type="submit" disabled={!!invalid} loading={busy}>{editing ? t("Zastosuj do wszystkich") : t("Zapisz")}</Button>
+          {editing && <Button type="button" onClick={() => copy(draft)}>{t("Zapisz jako nowy szablon")}</Button>}
+          <Button type="button" variant="ghost" onClick={() => fromProject ? onClose() : start(null)}>{t("Wróć")}</Button>
         </div>
       </fieldset>
     </form> : <div className="project-type-editor">
-      <Button type="button" variant="primary" disabled={busy} onClick={() => start(fresh())}><Plus />{t("Utwórz od zera")}</Button>
+      <strong>{t("Wybierz układ początkowy")}</strong>
       <strong>{t("Wbudowane")}</strong>
       {Object.values(projectPresets).map(base => <div key={base.id} className="project-type-row">
         <span>{base.label}</span><Button variant="ghost" disabled={busy} onClick={() => start(fresh(base.id))}>{t("Utwórz kopię")}</Button>

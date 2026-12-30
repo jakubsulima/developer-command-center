@@ -222,8 +222,9 @@ async function loadSupabaseStateLegacy(userId: string): Promise<AppState> {
     workspaceId,
     workspaceTimezone: workspace.timezone || "Europe/Warsaw",
     projectTypes,
+    layoutUnavailable: projectPresetsResult.layoutUnavailable,
     projectCategories: (dataOrThrow(await client.from("project_categories").select("id,name,color"), t("Kategorie projektów")) as Array<{ id: string; name: string; color: string }>).map((category) => ({ ...category, defaultPreset: categoryPresetById.get(category.id) })),
-    areas: areas.map((area) => ({ id: area.id, categoryIds: area.category_ids ?? [], parentProjectId: area.parent_project_id ?? undefined, preset: normalizeProjectPreset(projectPresetById.get(area.id)?.preset), projectTypeId: projectPresetById.get(area.id)?.project_type_id ?? undefined, name: area.name, description: area.description, color: area.color ?? undefined, visibility: area.trashed_at ? "trashed" : area.archived_at ? "archived" : "active", createdAt: area.created_at, updatedAt: area.updated_at })),
+    areas: areas.map((area) => ({ id: area.id, categoryIds: area.category_ids ?? [], parentProjectId: area.parent_project_id ?? undefined, preset: normalizeProjectPreset(projectPresetById.get(area.id)?.preset), layout: projectPresetById.get(area.id)?.project_layout ?? undefined, projectTypeId: projectPresetById.get(area.id)?.project_type_id ?? undefined, name: area.name, description: area.description, color: area.color ?? undefined, visibility: area.trashed_at ? "trashed" : area.archived_at ? "archived" : "active", createdAt: area.created_at, updatedAt: area.updated_at })),
     goalTemplates: templates.map((template) => ({ id: template.id, name: template.name, kind: template.kind, outcomePrompt: template.outcome_prompt, criterionPrompt: template.criterion_prompt ?? undefined, defaultActions: template.default_actions, system: template.is_system, visibility: template.trashed_at ? "trashed" : template.archived_at ? "archived" : "active", createdAt: template.created_at, updatedAt: template.updated_at })),
     goals: unifiedGoals.map((goal) => ({ id: goal.id, version: goal.version, title: goal.title, outcome: goal.outcome, groupType: goal.group_type ?? "task", kind: goal.kind, status: goal.status, priority: goal.priority, areaId: goal.area_id ?? undefined, templateId: goal.template_id ?? undefined, targetDate: goal.target_date ?? undefined, visibility: goal.trashed_at ? "trashed" : goal.archived_at ? "archived" : "active", legacySource: goal.legacy_source ?? undefined, createdAt: goal.created_at, updatedAt: goal.updated_at })),
     goalCriteria: criteria.map((criterion) => ({ id: criterion.id, goalId: criterion.goal_id, title: criterion.title, completed: criterion.completed, legacySourceId: criterion.legacy_source_id ?? undefined })),
@@ -330,6 +331,7 @@ export async function loadSupabaseState(userId: string): Promise<AppState> {
       aiReviewSettings: core.aiReviewSettings,
       areas: core.areas,
       projectTypes: core.projectTypes,
+      layoutUnavailable: core.layoutUnavailable,
       projectCategories: core.projectCategories ?? [],
       goalTemplates: core.goalTemplates,
       goals: core.goals,
@@ -612,16 +614,17 @@ export async function addProgressRemote(workspaceId: string, id: string, goalId:
   }), t("Aktualizacja postępu"));
 }
 
-export async function createAreaRemote(workspaceId: string, id: string, name: string, description?: string, parentProjectId?: string, categoryIds?: string[], preset: ProjectPreset = "standard", projectTypeId?: string) {
-  dataOrThrow(await getSupabase().from("areas").insert({ id, workspace_id: workspaceId, category_ids: categoryIds ?? [], parent_project_id: parentProjectId ?? null, project_type_id: projectTypeId, preset, name: name.trim(), description: description?.trim() ?? "" }).select("id").single(), t("Utworzenie Projektu"));
+export async function createAreaRemote(workspaceId: string, id: string, name: string, description?: string, parentProjectId?: string, categoryIds?: string[], preset: ProjectPreset = "standard", projectTypeId?: string, layout?: import("../domain/types").ProjectLayout) {
+  dataOrThrow(await getSupabase().from("areas").insert({ id, workspace_id: workspaceId, category_ids: categoryIds ?? [], parent_project_id: parentProjectId ?? null, project_type_id: projectTypeId, project_layout: layout, preset, name: name.trim(), description: description?.trim() ?? "" }).select("id").single(), t("Utworzenie Projektu"));
 }
 
-export async function updateAreaRemote(areaId: string, changes: { name?: string; description?: string; parentProjectId?: string | null; categoryIds?: string[]; preset?: ProjectPreset; projectTypeId?: string | null }) {
+export async function updateAreaRemote(areaId: string, changes: { name?: string; description?: string; parentProjectId?: string | null; categoryIds?: string[]; preset?: ProjectPreset; projectTypeId?: string | null; layout?: import("../domain/types").ProjectLayout | null }) {
   const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (changes.name !== undefined) payload.name = changes.name.trim();
   if (changes.description !== undefined) payload.description = changes.description.trim();
   if (changes.categoryIds !== undefined) payload.category_ids = changes.categoryIds;
   if (changes.parentProjectId !== undefined) payload.parent_project_id = changes.parentProjectId || null;
+  if (changes.layout !== undefined) payload.project_layout = changes.layout;
   if (changes.projectTypeId !== undefined) payload.project_type_id = changes.projectTypeId;
   if (changes.preset !== undefined) payload.preset = changes.preset;
   dataOrThrow(await getSupabase().from("areas").update(payload).eq("id", areaId).select("id").single(), t("Edycja Projektu"));

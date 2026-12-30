@@ -5,6 +5,8 @@
 [Szkic pięciu zmian](./2026-12-29-projekty-i-wiedza.md) obejmuje rolę grup Działań, powiązania Wiedzy, Bazę wiedzy, własne rodzaje Projektów i wybór zakładki startowej.
 [Plan wdrożenia](./2026-12-29-wdrozenie-projektow.md) dzieli prace na dwanaście zadań i siedem prób odbiorowych.
 
+[Dalszy plan konfiguracji Projektów](./2026-12-29-konfiguracja-projektow.md) obejmuje uproszczenie ustawień, dostosowanie pojedynczego Projektu i zapis układu jako szablonu.
+
 ## Codzienna praca i planowanie · 26 grudnia 2026
 
 [Szkic wdrożenia w 5 etapach i 20 zadaniach](./2026-12-26-codzienna-praca/README.md)

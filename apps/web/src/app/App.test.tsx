@@ -425,7 +425,7 @@ describe("goal-centric workspace", () => {
     await screen.findByRole("heading", { name: "Projekt menu" });
     await user.click(screen.getByLabelText("Opcje Projektu: Projekt menu"));
 
-    expect(screen.getByRole("menuitem", { name: "Edytuj Projekt" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Ustawienia projektu" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Archiwizuj Projekt" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Przenieś do Kosza" })).toBeInTheDocument();
 

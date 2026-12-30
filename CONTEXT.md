@@ -12,20 +12,26 @@ go jak zadania nadrzędnego. W bieżącym modelu danych jest addytywnie oparty n
 `areas`, aby zachować istniejące rekordy i relacje.
 _Avoid_: Goal, one-off outcome, temporary task list
 
-- Projekt ma jeden **rodzaj**. Standardowy otwiera Przegląd, a Czytelnia,
-  Nauka i Baza wiedzy otwierają Wiedzę. Czytelnia obsługuje status lektury.
-  Baza wiedzy pozwala zacząć od Notatki lub połączenia istniejącego wpisu.
-  W każdym rodzaju można dodać Działanie bez zakładania grupy.
-- Kategorie opisują tematy i mogą sugerować wbudowany rodzaj przy tworzeniu.
-  Ręczny wybór ma pierwszeństwo. Zmiana rodzaju zachowuje dane i powiązania.
-- Własne rodzaje są wspólne w Workspace. Określają nazwę, opis, kolejność
-  czterech zakładek, widok startowy i główną akcję. Kopia ma niezależne ID.
-  Zmiany dotyczą wszystkich przypisanych Projektów. Archiwizacja rodzaju
-  blokuje nowe przypisania i zachowuje dotychczasowe. Rodzaj można przywrócić.
-- Przy otwieraniu pierwszeństwo ma prawidłowy parametr `view`, następnie
-  ustawienie użytkownika dla Projektu i Workspace na tym urządzeniu,
-  potem rodzaj. Na szerokim ekranie widok wskazuje główną sekcję.
-  „Według rodzaju” usuwa ustawienie. Zmiana zakładki go nie zapisuje.
+- Projekt ma **szablon** (w danych rodzaj). Domyślnie Standardowy otwiera Przegląd,
+  Czytelnia, Nauka i Baza wiedzy otwierają Wiedzę. Kategorie opisują tematy
+  i mogą sugerować wbudowany szablon przy tworzeniu. Ręczny wybór ma pierwszeństwo.
+- „Ustawienia projektu” → „Dostosuj układ” pozwala zmieniać kolejność i widoczność
+  zakładek, główną akcję, skróty dodawania, bloki Przeglądu, obsługę książek,
+  grupowanie i typ Wiedzy oraz filtr Działań. Czytelnia domyślnie obsługuje książki.
+  Wyłączenie tej funkcji zachowuje status lektury. Akcję książki zastępuje Materiał.
+- Projekt dziedziczy ustawienia szablonu poza indywidualnie zmienionymi polami.
+  Przywrócenie ustawień usuwa wyjątki. „Zapisz jako szablon” tworzy niezależny
+  układ w Workspace bez treści i bez zmiany przypisania. Archiwizacja szablonu
+  blokuje nowe przypisania, zachowuje istniejące i jest odwracalna.
+- Co najmniej jedna zakładka i jeden blok Przeglądu pozostają wybrane.
+  Przy jednej zakładce znika pasek. Ukrycie nie zmienia danych ani dostępu.
+  Link z poprawnym `view` otwiera również ukrytą sekcję do czasu powrotu do układu.
+- Po linku pierwszeństwo ma widoczna zakładka z „Moich preferencji” urządzenia
+  dla konta, Workspace i Projektu, potem start szablonu lub pierwsza widoczna
+  zakładka po zmianie kolejności. Samo przełączenie nie zapisuje preferencji.
+  Filtr Działań z linku ma pierwszeństwo przed zapamiętanym, następnie domyślnym.
+  Na szerokim ekranie wybór wskazuje główną sekcję. Dotychczasowy pulpit
+  bez dostosowań pokazuje Działania jako główną sekcję Przeglądu.
 
 **Action Group / Grupa działań**:
 Jedna opcjonalna grupa dla Działania: **Kategoria**, np. UI/UX lub Wydajność,

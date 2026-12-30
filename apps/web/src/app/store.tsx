@@ -1020,15 +1020,15 @@ export function StoreProvider({ children, captureOnly = false }: { children: Rea
         if (mode !== "demo") await runRemote(async () => (await loadRepository()).deleteProjectCategoryRemote(id), `category:${id}`);
       });
     },
-    async createArea(name, description, parentProjectId, categoryIds, preset: ProjectPreset = "standard", projectTypeId) {
+    async createArea(name, description, parentProjectId, categoryIds, preset: ProjectPreset = "standard", projectTypeId, layout) {
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       const current = await ensureWorkspaceState();
       if (mode !== "demo" && !current.workspaceId) throw new Error(t("Brak aktywnej przestrzeni pracy."));
-      const command = { type: "create_area", id, name, description, parentProjectId, categoryIds, preset, projectTypeId, createdAt } as const;
+      const command = { type: "create_area", id, name, description, parentProjectId, categoryIds, preset, projectTypeId, layout, createdAt } as const;
       await runScopedCommand(mutationCoordinator, () => stateRef.current, `area:${id}`, command, [{ collection: "areas", ids: [id] }], async () => {
         if (mode === "demo") return localRepository.save(stateRef.current);
-        await runRemote(async () => (await loadRepository()).createAreaRemote(stateRef.current.workspaceId!, id, name, description, parentProjectId, categoryIds, preset, projectTypeId), `area:${id}`);
+        await runRemote(async () => (await loadRepository()).createAreaRemote(stateRef.current.workspaceId!, id, name, description, parentProjectId, categoryIds, preset, projectTypeId, layout), `area:${id}`);
       });
       return id;
     },

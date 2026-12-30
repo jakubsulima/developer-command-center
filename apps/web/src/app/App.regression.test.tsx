@@ -83,8 +83,8 @@ describe("regresje nowego modelu grup działań", () => {
     const user = userEvent.setup();
     renderApp("/projects/fintrack-api");
     await screen.findByRole("heading", { name: "FinTrack API", level: 1 });
-    await user.click(within(screen.getByRole("menu", { name: "Zarządzaj Projektem: FinTrack API" })).getByRole("menuitem", { name: "Edytuj Projekt" }));
-    const edit = await screen.findByRole("dialog", { name: "Edytuj Projekt" });
+    await user.click(within(screen.getByRole("menu", { name: "Zarządzaj Projektem: FinTrack API" })).getByRole("menuitem", { name: "Ustawienia projektu" }));
+    const edit = await screen.findByRole("dialog", { name: "Ustawienia projektu" });
     await user.click(within(edit).getByLabelText("Praca"));
     await user.click(within(edit).getByLabelText("AI"));
     await user.click(within(edit).getByRole("button", { name: "Zapisz Projekt" }));

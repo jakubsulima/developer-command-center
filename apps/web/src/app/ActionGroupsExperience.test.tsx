@@ -35,8 +35,8 @@ function open(path: string) {
 
 async function openProjectEditor(user: ReturnType<typeof userEvent.setup>, projectName = "Command test") {
   await user.click(await screen.findByLabelText(`Opcje Projektu: ${projectName}`));
-  await user.click(screen.getByRole("menuitem", { name: "Edytuj Projekt" }));
-  return screen.findByRole("dialog", { name: "Edytuj Projekt" });
+  await user.click(screen.getByRole("menuitem", { name: "Ustawienia projektu" }));
+  return screen.findByRole("dialog", { name: "Ustawienia projektu" });
 }
 
 it.each(["escape", "krzyżyk", "tło", "anuluj"])("zachowuje szkic projektu po zamknięciu przez %s i pozwala go odrzucić", async (closeMethod) => {
@@ -50,7 +50,7 @@ it.each(["escape", "krzyżyk", "tło", "anuluj"])("zachowuje szkic projektu po z
   else if (closeMethod === "krzyżyk") await user.click(within(editor).getByRole("button", { name: "Zamknij okno" }));
   else if (closeMethod === "tło") fireEvent.mouseDown(editor.parentElement!);
   else await user.click(within(editor).getByRole("button", { name: "Anuluj" }));
-  expect(screen.queryByRole("dialog", { name: "Edytuj Projekt" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Ustawienia projektu" })).not.toBeInTheDocument();
 
   const reopened = await openProjectEditor(user);
   expect(within(reopened).getByLabelText("Kontekst")).toHaveValue("Nowy kontekst projektu");
@@ -78,7 +78,7 @@ it("przywraca szkic wyłącznie w jego projekcie i usuwa go po zapisie", async (
   const editor = await openProjectEditor(user);
   expect(within(editor).getByLabelText("Kontekst")).toHaveValue("Przywrócony kontekst");
   await user.click(within(editor).getByRole("button", { name: "Zapisz Projekt" }));
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edytuj Projekt" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ustawienia projektu" })).not.toBeInTheDocument());
   expect(screen.getByText("Przywrócony kontekst")).toBeVisible();
   expect(localStorage.getItem(key)).toBeNull();
 });

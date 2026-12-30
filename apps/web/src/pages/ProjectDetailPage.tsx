@@ -52,43 +52,28 @@ import "../components/project-workspace.css";
 
 type ProjectView = "overview" | "goals" | "actions" | "knowledge";
 type ProjectHistoryFilter = "current" | "history";
-type ProjectActionFilter = "open" | ProjectActionStatus | "waiting" | "today" | "overdue" | "unscheduled" | "history";
-type ProjectEditValue = { name: string; description: string; categoryIds: string[]; projectTypeId?: string; preset: ProjectPreset };
+import type { ProjectActionFilter, ProjectLayout, ProjectPrimary } from "../domain/types";
+import { projectActionFilterLabels, resolveLayout, validLayout } from "../domain/projectPresets";
+type ProjectEditValue = { layout?: ProjectLayout; name: string; description: string; categoryIds: string[]; projectTypeId?: string; preset: ProjectPreset };
 
 function isProjectEditValue(value: unknown): value is ProjectEditValue {
   if (!value || typeof value !== "object") return false;
   const draft = value as Partial<ProjectEditValue>;
-  return typeof draft.name === "string" && typeof draft.description === "string"
+  return validLayout(draft.layout) && typeof draft.name === "string" && typeof draft.description === "string"
     && Array.isArray(draft.categoryIds) && draft.categoryIds.every((id) => typeof id === "string")
     && (draft.projectTypeId === undefined || typeof draft.projectTypeId === "string") && isProjectPreset(draft.preset);
 }
-
-const projectActionFilterLabels: Record<ProjectActionFilter, string> = {
-  open: t("Otwarte"),
-  ready: actionStatusLabels.ready,
-  in_progress: actionStatusLabels.in_progress,
-  testing: actionStatusLabels.testing,
-  blocked: actionStatusLabels.blocked,
-  waiting: t("Oczekujące"),
-  completed: actionStatusLabels.completed,
-  skipped: actionStatusLabels.skipped,
-  cancelled: actionStatusLabels.cancelled,
-  today: t("Na dziś lub przypięte"),
-  overdue: t("Zaległe"),
-  unscheduled: t("Bez terminu"),
-  history: t("Historia")
-};
 
 function isProjectActionFilter(value: string | null): value is ProjectActionFilter {
   return value !== null && Object.hasOwn(projectActionFilterLabels, value);
 }
 
-function readSavedActionFilter(key: string | undefined): ProjectActionFilter {
+function readSavedActionFilter(key: string | undefined): ProjectActionFilter | undefined {
   try {
     const value = key ? localStorage.getItem(key) : null;
     if (isProjectActionFilter(value)) return value;
   } catch { /* Storage may be disabled. */ }
-  return "open";
+  return undefined;
 }
 
 export function ProjectDetailPage() {
@@ -107,7 +92,7 @@ export function ProjectDetailPage() {
   const planRead = useCurrentWeekPlan(now);
   const currentPlan = planRead.plan;
   const signal = project ? projectSignal(state, project.id, now, currentPlan?.snapshot?.plan.selectedGoals.map((goal) => goal.id)) : undefined;
-  const [focusPreset, setFocusPreset] = useState(false);
+
   const [dialog, setDialog] = useState<"existing-material" | "existing-book" | "edit" | "archive" | "trash">();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -115,6 +100,7 @@ export function ProjectDetailPage() {
   const tabId = useId();
   const preset = normalizeProjectPreset(project?.preset);
   const custom = state.projectTypes?.find(type => type.id === project?.projectTypeId);
+  const layout = resolveLayout(preset, custom, project?.layout);
   const booksOnly = dialog === "existing-book";
   const choosingMaterial = (booksOnly || dialog === "existing-material") && project?.visibility === "active";
   const [search, setSearch] = useState("");
@@ -151,6 +137,7 @@ export function ProjectDetailPage() {
     description: project?.description ?? "",
     categoryIds: project?.categoryIds ?? [],
     projectTypeId: project?.projectTypeId,
+    layout: project?.layout,
     preset
   };
   const projectDraft = usePersistentDraft("project-edit", initialProjectForm, 450, {
@@ -166,28 +153,32 @@ export function ProjectDetailPage() {
   let savedStart: string | null = null;
   try { if (startKey) savedStart = localStorage.getItem(startKey); } catch { /* use the project default */ }
   const start = isProjectTab(savedStart) ? savedStart : "";
-  const defaultView = start || custom?.defaultView || projectPresets[preset].defaultView;
+  const defaultView = start && layout.visible.includes(start) ? start : layout.defaultView;
+  const preview = resolveLayout(projectForm.preset, state.projectTypes?.find(type => type.id === projectForm.projectTypeId), projectForm.layout);
   const requestedView = searchParams.get("view");
-  const view: ProjectView = requestedView && ["overview", "goals", "actions", "knowledge"].includes(requestedView) ? requestedView as ProjectView : defaultView;
+  const view = isProjectTab(requestedView) ? requestedView : defaultView;
+  const temporary = !layout.visible.includes(view);
+  const orderedViews = temporary ? [view] : layout.visible;
+  const tabbed = orderedViews.length > 1;
   const goalFilter: ProjectHistoryFilter = searchParams.get("goals") === "history" ? "history" : "current";
   const requestedActionFilter = searchParams.get("actions");
   const filterStorageKey = user && projectId && (state.workspaceId || mode === "demo")
     ? `command-project-action-filter:${user.id}:${state.workspaceId ?? "demo-workspace"}:${projectId}`
     : undefined;
-  const actionFilter = isProjectActionFilter(requestedActionFilter) ? requestedActionFilter : readSavedActionFilter(filterStorageKey);
+  const savedFilter = readSavedActionFilter(filterStorageKey);
+  const [resetFilter, setResetFilter] = useState(false);
+  const actionFilter = isProjectActionFilter(requestedActionFilter) ? requestedActionFilter : savedFilter ?? layout.actionFilter;
   const readingStatusValue = searchParams.get("readingStatus");
-  const readingStatusFilter = preset === "reading" && (["to_read", "reading", "read", "paused", "abandoned"] as string[]).includes(readingStatusValue ?? "") ? readingStatusValue as ReadingStatus : undefined;
+  const readingStatusFilter = layout.books && (["to_read", "reading", "read", "paused", "abandoned"] as string[]).includes(readingStatusValue ?? "") ? readingStatusValue as ReadingStatus : undefined;
   useEffect(() => {
     if (project && readingStatusValue && !readingStatusFilter) { const next = new URLSearchParams(searchParams); next.delete("readingStatus"); setSearchParams(next, { replace: true, state: location.state }); }
   }, [location.state, project, readingStatusFilter, readingStatusValue, searchParams, setSearchParams]);
-  const updateProjectParam = (key: "view" | "goals" | "actions" | "readingStatus", value: string, defaultValue?: string) => {
+  const updateProjectParam = (key: "view" | "goals" | "actions" | "readingStatus" | "kind", value: string, defaultValue?: string) => {
     const next = new URLSearchParams(searchParams);
     if (value === defaultValue) next.delete(key); else next.set(key, value);
     setSearchParams(next, { replace: true, state: location.state });
   };
   const setView = (next: ProjectView) => updateProjectParam("view", next, defaultView);
-  const orderedViews = custom?.sectionOrder ?? projectPresets[preset].sectionOrder;
-  const listSections = orderedViews.filter((section) => section !== "overview");
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const nextIndex = horizontalTabIndex(event.key, index, orderedViews.length);
     if (nextIndex === undefined) return;
@@ -211,7 +202,13 @@ export function ProjectDetailPage() {
       && (projectVisibility !== "active" || hasActiveActionContext(state, action));
   }), [goalIds, projectId, projectVisibility, state]);
   const knowledge = projectKnowledgeQuery.items;
-  const displayedKnowledge = readingStatusFilter ? knowledge.filter((item) => item.resourceFormat === "book" && item.readingStatus === readingStatusFilter) : knowledge;
+  const kindParam = searchParams.get("kind");
+  const knowledgeKind = kindParam === "all" || filterableKnowledgeKinds.some(key => key === kindParam) ? kindParam : layout.knowledgeKind;
+  const displayedKnowledge = knowledge.filter(item => (!readingStatusFilter || item.resourceFormat === "book" && item.readingStatus === readingStatusFilter)
+    && (knowledgeKind === "all" || item.type === knowledgeKind));
+  const knowledgeGroups = layout.grouped
+    ? filterableKnowledgeKinds.map(key => ({ key, items: displayedKnowledge.filter(item => item.type === key) })).filter(group => group.items.length)
+    : [{ key: undefined, items: displayedKnowledge }];
   const openActions = actions.filter(isOpenAction);
   const historicalActions = actions.filter((action) => !isOpenAction(action));
   const today = localDateForTimeZone(new Date(), state.workspaceTimezone);
@@ -311,9 +308,10 @@ export function ProjectDetailPage() {
       notifyActionStatus({ status, message: t("Status zmieniono na „{0}”.", actionStatusLabels[status]), undo: () => setActionStatus(action.id, previous.status, previous.blocker, action.version + 1, previous.reviewOn ?? null) });
     });
   };
-  const openProjectEditor = (presetFirst = false) => {
+  const openProjectEditor = () => {
     setStartDraft(start);
-    setFocusPreset(presetFirst);
+    setResetFilter(false);
+
     setError("");
     setDialog("edit");
   };
@@ -324,9 +322,10 @@ export function ProjectDetailPage() {
   const saveProject = () => void run(async () => {
     if (projectForm.projectTypeId && projectForm.projectTypeId !== project.projectTypeId &&
       !state.projectTypes?.some(type => type.id === projectForm.projectTypeId && !type.archived)) {
-      throw new Error(t("Wybierz dostępny rodzaj projektu."));
+      throw new Error(t("Wybierz dostępny szablon projektu."));
     }
     if (projectDraft.dirty) await updateArea(project.id, { ...projectForm,
+      layout: state.layoutUnavailable ? undefined : projectForm.layout ?? (project.layout ? null : undefined),
       projectTypeId: projectForm.projectTypeId ?? (project.projectTypeId ? null : undefined) });
   }, () => {
     let saved = true;
@@ -337,11 +336,17 @@ export function ProjectDetailPage() {
         setStorageError(false);
       } catch { saved = false; setStorageError(true); }
     }
+    if (resetFilter && filterStorageKey) {
+      try { localStorage.removeItem(filterStorageKey); setStorageError(false); }
+      catch { saved = false; setStorageError(true); }
+    }
     projectDraft.clear(projectForm);
-    if (projectForm.preset !== preset || projectForm.projectTypeId !== project.projectTypeId || start !== startDraft) {
+    if (resetFilter || JSON.stringify(projectForm.layout) !== JSON.stringify(project.layout) || projectForm.preset !== preset || projectForm.projectTypeId !== project.projectTypeId || start !== startDraft) {
       const next = new URLSearchParams(searchParams);
       next.delete("view");
       next.delete("readingStatus");
+      next.delete("kind");
+      next.delete("actions");
       setSearchParams(next, { replace: true, state: location.state });
     }
     if (saved || projectDraft.dirty) notifySuccess(t("Zapisano zmiany w Projekcie."));
@@ -351,52 +356,96 @@ export function ProjectDetailPage() {
   const openGroupForm = () => requestAppQuickAdd({ mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` });
   const selectedProjectCategories = (state.projectCategories ?? []).filter((category) => project.categoryIds?.includes(category.id));
   const bookRequest = { mode: "library" as const, libraryKind: "resource" as const, isBook: true, areaId: project.id, draftKey: `project-${project.id}-knowledge` };
-  const quickPrimary = (primary: keyof typeof primaryLabels) => {
-    if (primary === "goal") return openGroupForm();
-    if (primary === "action") return openActionForm();
-    if (primary === "book") return requestAppQuickAdd(bookRequest);
-    requestAppQuickAdd({ mode: "library", libraryKind: primary, areaId: project.id, draftKey: bookRequest.draftKey });
-  };
+  const actionsByKey = {
+    action: { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
+    goal: { label: t("Grupa działań"), icon: <Flag />, request: { mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` } },
+    book: { label: t("Książka"), icon: <BookMarked />, request: bookRequest },
+    note: { label: t("Notatka"), icon: <FileText />, request: { mode: "library", libraryKind: "note", areaId: project.id, draftKey: bookRequest.draftKey } },
+    resource: { label: t("Materiał"), icon: <FileText />, request: { mode: "library", libraryKind: "resource", areaId: project.id, draftKey: bookRequest.draftKey } },
+    decision: { label: t("Decyzja"), icon: <FileText />, request: { mode: "library", libraryKind: "decision", areaId: project.id, draftKey: bookRequest.draftKey } }
+  } as const;
+  const available = (key: ProjectPrimary) => layout.books || key !== "book";
+  const shortcuts = layout.shortcuts.filter(available);
+  const extra = (Object.keys(actionsByKey) as ProjectPrimary[]).filter(key => available(key) && !shortcuts.includes(key));
   const addAction: AppShellAddAction = {
-    label: t("Dodaj"),
-    ariaLabel: t("Dodaj w Projekcie {0}", project.name),
-    menu: [
-      { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
-      ...(preset === "reading" ? [{ label: t("Książka"), icon: <BookMarked />, request: bookRequest }] : []),
-      { label: t("Grupa działań"), icon: <Flag />, request: { mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` } },
-      ...([ [t("Notatka"), "note"], [t("Materiał"), "resource"], [t("Decyzja"), "decision"] ] as const).map(([label, libraryKind]) => ({ label, icon: <FileText />, request: { mode: "library" as const, libraryKind, areaId: project.id, draftKey: `project-${project.id}-knowledge` } }))
-    ]
+    label: primaryLabels[layout.primary], ariaLabel: primaryLabels[layout.primary],
+    quickAdd: actionsByKey[layout.primary].request,
+    menuLabel: t("Dodaj w Projekcie {0}", project.name),
+    shortcutCount: shortcuts.length,
+    menu: [...shortcuts, ...extra].map(key => actionsByKey[key])
   };
   const historyActionFilterOption = { value: "history" as const, label: projectActionFilterLabels.history, count: historicalActions.length, icon: <History /> };
-  const primarySection = view === "overview"
-    ? "actions" : view;
   const sectionClass = showAllSections ? "project-overview-card-section" : undefined;
   const sectionHeadingClass = showAllSections ? "project-list-heading" : "sr-only";
+  const blocked = openActions.filter(item => item.status === "blocked");
   const renderSection = {
+    overview: () => <div key="overview" className="project-overview-workspace">
+      {layout.overview.map(block => {
+        if (block === "next") return <section key="next" className="project-overview-priority" aria-labelledby="project-overview-title">
+              <div className="project-overview-section-heading">
+                <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>{t("Następne działanie")}</h2>
+              </div>
+              {signalAction && signal ? <>
+                {project.visibility === "active" ? <ActionStatusHoldHint /> : null}
+                <ul className="workspace-list" role="list">{renderAction(signalAction, { featured: true, description: signal.description })}</ul>
+              </> : <div className="project-overview-next-copy" data-navigation-card-id="project-now-card" tabIndex={-1}>
+                <div>
+                  {signal && <h3>{signal.title}</h3>}
+                  <p>{signal?.description ?? t("Jego Działania pozostają zachowane w tym kontekście.")}</p>
+                </div>
+                {!signal ? <Button variant="secondary" onClick={() => setView("actions")}>{t("Pokaż Działania")}</Button>
+                  : layout.books || preset === "knowledge" ? <Button variant="primary" onClick={() => setView("knowledge")}>{t("Otwórz Wiedzę")}</Button>
+                  : <div className="project-type-actions">
+                    {layout.primary !== "action" && <Button variant="primary" onClick={openActionForm}>{t("Dodaj Działanie")}</Button>}
+                    {!currentGoals.length && layout.primary !== "goal" && <Button variant="ghost" onClick={openGroupForm}>{t("Utwórz grupę działań")}</Button>}
+                  </div>}
+              </div>}
+              {project.visibility === "active" ? <Button className="project-overview-compact-actions" variant="ghost" onClick={() => setView("actions")}>
+                <span>{t("Działania")}</span><small>{t("Otwarte (")}{openActions.length})</small><ArrowRight aria-hidden="true" />
+              </Button> : null}
+            </section>;
+        if (block === "blocked") return <section key={block} className="project-overview-card-section">
+          <h2>{t("Blokady")}</h2>
+          {blocked.length ? <ul className="workspace-list">{blocked.map(item => renderAction(item))}</ul> : <p>{t("Brak blokad")}</p>}
+        </section>;
+        const paired = layout.overview.indexOf("knowledge") === layout.overview.indexOf("goals") + 1 && layout.overview.includes("goals");
+        if (paired && block === "knowledge") return null;
+        return <ProjectOverviewContext key={block} block={paired ? undefined : block} reading={layout.books} goals={currentGoals} knowledge={knowledge}
+              navigation={projectNavigation} knowledgeLoading={projectKnowledgeQuery.isPending} knowledgeError={projectKnowledgeQuery.isError}
+              onRetryKnowledge={() => void projectKnowledgeQuery.refetch()} onShowGoals={() => setView("goals")} onShowKnowledge={() => setView("knowledge")} />;
+      })}
+    </div>,
     knowledge: () => <section key="knowledge" className={sectionClass} aria-labelledby="project-knowledge-title">
       <div className="project-detail-section-header">
-        <h2 id="project-knowledge-title" className={sectionHeadingClass}>{preset === "reading" ? t("Książki i Wiedza") : t("Wiedza")}{!projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError && <span aria-hidden="true"> ({displayedKnowledge.length})</span>}</h2>
-        {preset === "reading" ? <div className="project-list-toolbar reading-project-toolbar">
+        <h2 id="project-knowledge-title" className={sectionHeadingClass}>{layout.books ? t("Książki i Wiedza") : t("Wiedza")}{!projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError && <span aria-hidden="true"> ({displayedKnowledge.length})</span>}</h2>
+        {layout.books ? <div className="project-list-toolbar reading-project-toolbar">
           <select aria-label={t("Status czytania")} value={readingStatusFilter ?? "all"} onChange={(event) => updateProjectParam("readingStatus", event.target.value, "all")}>
             <option value="all">{t("Wszystkie książki i materiały")}</option>
             {Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          {project.visibility === "active" && custom?.primary !== "book" && <Button onClick={() => requestAppQuickAdd(bookRequest)}><BookMarked aria-hidden="true" />{t("Dodaj książkę")}</Button>}
+          {project.visibility === "active" && layout.primary !== "book" && <Button onClick={() => requestAppQuickAdd(bookRequest)}><BookMarked aria-hidden="true" />{t("Dodaj książkę")}</Button>}
           {project.visibility === "active" && <Button variant="ghost" onClick={() => openLibrary(true)}><BookOpen aria-hidden="true" />{t("Połącz książkę")}</Button>}
         </div> : null}
       </div>
+      {(knowledge.length > 0 || knowledgeKind !== "all") && <div className="project-list-toolbar">
+        <select aria-label={t("Typ Wiedzy")} value={knowledgeKind ?? "all"} onChange={event => updateProjectParam("kind", event.target.value, layout.knowledgeKind)}>
+          <option value="all">{t("Wszystkie typy")}</option>
+          {filterableKnowledgeKinds.map(key => <option value={key} key={key}>{knowledgeKindLabels[key]}</option>)}
+        </select>
+      </div>}
       {projectKnowledgeQuery.isError ? <p className="inline-mutation-error" role="alert">{t("Nie udało się wczytać Wiedzy Projektu.")}{" "}<button type="button" onClick={() => void projectKnowledgeQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
       {showAllSections && projectKnowledgeQuery.isPending && !displayedKnowledge.length ? <p className="project-list-empty" role="status">{t("Ładowanie Wiedzy Projektu…")}</p> : null}
-      {displayedKnowledge.length ? <ul className="workspace-list" role="list">{displayedKnowledge.map((item) => {
+      {displayedKnowledge.length ? knowledgeGroups.map(group => <div key={group.key ?? "all"}>
+        {group.key && <h3 className="project-list-heading">{knowledgeKindLabels[group.key]} ({group.items.length})</h3>}
+        <ul className="workspace-list" role="list">{group.items.map((item) => {
         const book = item.resourceFormat === "book";
         const body = knowledgeListExcerpt(item);
         const details = book ? [item.resourceAuthor, readingPositionLabel(item), item.readingStatus ? readingStatusLabels[item.readingStatus] : undefined].filter(Boolean).join(" · ") || body : body;
         return <WorkspaceListRow key={item.id} id={item.id} type="knowledge" title={item.title} navigation={projectNavigation} linkLabel={t("Otwórz Wiedzę: {0}", item.title)}
           leading={book ? <BookMarked aria-hidden="true" /> : <FileText aria-hidden="true" />}
           description={[book ? t("Książka") : knowledgeKindLabels[item.type], details].filter(Boolean).join(" · ")} />;
-      })}</ul> : !projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError ? <p className="project-list-empty">{preset === "knowledge" ? projectPresets.knowledge.emptyState.description : preset === "study" ? projectPresets.study.emptyState.title : readingStatusFilter ? t("Brak: {0}", readingStatusLabels[readingStatusFilter]) : preset === "reading" ? t("Czytelnia jest pusta") : t("Brak Wiedzy")}</p> : null}
+      })}</ul></div>) : !projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError ? <p className="project-list-empty">{knowledgeKind !== "all" ? t("Brak wpisów tego typu") : preset === "knowledge" ? projectPresets.knowledge.emptyState.description : preset === "study" ? projectPresets.study.emptyState.title : readingStatusFilter ? t("Brak: {0}", readingStatusLabels[readingStatusFilter]) : layout.books ? t("Czytelnia jest pusta") : t("Brak Wiedzy")}</p> : null}
       {project.visibility === "active" && <div className="project-type-actions">
-        {preset === "knowledge" && custom?.primary !== "note" && <Button onClick={() => quickPrimary("note")}>{t("Dodaj Notatkę")}</Button>}
         <Button variant="ghost" onClick={() => openLibrary()}><BookOpen />{t("Połącz istniejący wpis")}</Button>
       </div>}
     </section>,
@@ -416,7 +465,7 @@ export function ProjectDetailPage() {
           leading={<Flag aria-hidden="true" />} description={details} />;
       })}</ul> : <div className="project-group-empty">
         <p className="project-list-empty">{goalFilter === "history" ? t("Historia grup działań jest pusta") : t("Brak bieżących grup")}</p>
-        {goalFilter === "current" && project.visibility === "active" && custom?.primary !== "goal" && <Button onClick={openGroupForm}>{t("Utwórz grupę działań")}</Button>}
+        {goalFilter === "current" && project.visibility === "active" && layout.primary !== "goal" && <Button onClick={openGroupForm}>{t("Utwórz grupę działań")}</Button>}
       </div>}
     </section>,
     actions: () => <section key="actions" className={showAllSections ? `${sectionClass} project-overview-actions` : "project-actions-section"} aria-labelledby="project-actions-title">
@@ -435,10 +484,13 @@ export function ProjectDetailPage() {
       {listedActions.length ? <GroupedProjectActions actions={listedActions} className="workspace-list" listAs="ul" renderAction={(action) => renderAction(action)} /> : null}
       {!displayedActions.length ? <>
         <p className="project-list-empty">{actionFilter === "history" ? t("Historia Działań jest pusta") : actionFilter === "open" ? t("Brak otwartych Działań") : t("Brak Działań dla wybranego filtra")}</p>
-        {showAllSections && actionFilter === "open" && project.visibility === "active" && custom?.primary !== "action" ? <Button onClick={openActionForm}>{t("Dodaj Działanie")}</Button> : null}
+        {showAllSections && actionFilter === "open" && project.visibility === "active" && layout.primary !== "action" ? <Button onClick={openActionForm}>{t("Dodaj Działanie")}</Button> : null}
       </> : null}
     </section>
   };
+  const dashboard = Boolean(project.layout?.sectionOrder || project.layout?.hidden || project.layout?.overview || custom?.layout);
+  const primarySection = !dashboard && view === "overview" ? "actions" : view;
+  const secondary = orderedViews.filter(key => key !== primarySection && (dashboard || key !== "overview"));
   return <AppShell addAction={project.visibility === "active" ? addAction : undefined}>
     <PageHeading
       className="project-detail-toolbar"
@@ -450,12 +502,7 @@ export function ProjectDetailPage() {
               event.currentTarget.closest("details")?.querySelector("summary")?.focus({ preventScroll: true });
               closeProjectMenu(event.currentTarget);
               openProjectEditor();
-            }}><Pencil aria-hidden="true" />{t("Edytuj Projekt")}</Button>
-            {(view === "knowledge" || showAllSections) && <Button role="menuitem" onClick={(event) => {
-              event.currentTarget.closest("details")?.querySelector("summary")?.focus({ preventScroll: true });
-              closeProjectMenu(event.currentTarget);
-              openProjectEditor(true);
-            }}><BookMarked aria-hidden="true" />{t("Zmień rodzaj projektu")}</Button>}
+            }}><Pencil aria-hidden="true" />{t("Ustawienia projektu")}</Button>
             <AIContextExport target={{ type: "project", id: project.id }} />
             <div className="project-menu-separator" />
             <Button role="menuitem" variant="ghost" onClick={(event) => { closeProjectMenu(event.currentTarget); setDialog("archive"); }}><Archive aria-hidden="true" />{t("Archiwizuj Projekt")}</Button>
@@ -463,15 +510,14 @@ export function ProjectDetailPage() {
           </div>
         </details>}
     />
-    {showAllSections || view === "overview" ? <CurrentWeekPlanNotice read={planRead} /> : null}
+    {showAllSections && orderedViews.includes("overview") || view === "overview" ? <CurrentWeekPlanNotice read={planRead} /> : null}
     <header className="project-detail-head persistent-project-head">
       <div>
         <div className="project-title-row"><h1>{project.name}</h1></div>
         {selectedProjectCategories.length ? <div className="project-title-categories">{selectedProjectCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}</div> : null}
-        {storageError && <p role="alert">{t("Nie zapisano zakładki na tym urządzeniu.")}</p>}
-        {project.projectTypeId && !custom && <p role="alert">{t("Rodzaj niedostępny")} <Button onClick={() => window.location.reload()}>{t("Spróbuj ponownie")}</Button></p>}
-        {custom && <div className="project-type-actions"><span>{custom.name}{custom.archived && " · " + t("Archiwum")}</span>
-          {project.visibility === "active" && <Button variant="primary" onClick={() => quickPrimary(custom.primary)}>{primaryLabels[custom.primary]}</Button>}</div>}
+        {storageError && <p role="alert">{t("Nie zapisano preferencji na tym urządzeniu.")}</p>}
+        {project.projectTypeId && !custom && <p role="alert">{t("Szablon niedostępny")} <Button onClick={() => window.location.reload()}>{t("Spróbuj ponownie")}</Button></p>}
+        {custom && <small>{custom.name}{custom.archived && " · " + t("Archiwum")}</small>}
         {project.description ? <p>{project.description}</p> : null}
         {project.visibility !== "active" && <>
           <p role="status">{project.visibility === "archived" ? t("Projekt w Archiwum") : t("Projekt w Koszu")}</p>
@@ -484,10 +530,11 @@ export function ProjectDetailPage() {
       </div>
     </header>
     <div className="project-workspace-container">
-      {showAllSections ? <div className="project-sections project-detail-sections">
+      {temporary && <Button variant="ghost" onClick={() => setView(defaultView)}>{t("Wróć do układu projektu")}</Button>}
+      {!tabbed ? renderSection[view]() : showAllSections ? <div className={`project-sections project-detail-sections columns-${secondary.length + 1}`}>
         {renderSection[primarySection]()}
         <div className="project-detail-context">
-          {listSections.filter((section) => section !== primarySection).map((section) => renderSection[section]())}
+          {secondary.map(section => renderSection[section]())}
         </div>
       </div> : <>
         <div className={`project-tabs ${compactTabsVariants()}`} role="tablist" aria-label={t("Zawartość Projektu")}>
@@ -509,34 +556,7 @@ export function ProjectDetailPage() {
           </button>)}
         </div>
         <div id={`${tabId}-panel-${view}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${view}`} tabIndex={0}>
-          {view === "overview" ? <div className="project-overview-workspace">
-            <section className="project-overview-priority" aria-labelledby="project-overview-title">
-              <div className="project-overview-section-heading">
-                <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>{t("Następne działanie")}</h2>
-              </div>
-              {signalAction && signal ? <>
-                {project.visibility === "active" ? <ActionStatusHoldHint /> : null}
-                <ul className="workspace-list" role="list">{renderAction(signalAction, { featured: true, description: signal.description })}</ul>
-              </> : <div className="project-overview-next-copy" data-navigation-card-id="project-now-card" tabIndex={-1}>
-                <div>
-                  {signal && <h3>{signal.title}</h3>}
-                  <p>{signal?.description ?? t("Jego Działania pozostają zachowane w tym kontekście.")}</p>
-                </div>
-                {!signal ? <Button variant="secondary" onClick={() => setView("actions")}>{t("Pokaż Działania")}</Button>
-                  : preset === "reading" || preset === "knowledge" ? <Button variant="primary" onClick={() => setView("knowledge")}>{t("Otwórz Wiedzę")}</Button>
-                  : <div className="project-type-actions">
-                    {custom?.primary !== "action" && <Button variant="primary" onClick={openActionForm}>{t("Dodaj Działanie")}</Button>}
-                    {!currentGoals.length && custom?.primary !== "goal" && <Button variant="ghost" onClick={openGroupForm}>{t("Utwórz grupę działań")}</Button>}
-                  </div>}
-              </div>}
-              {project.visibility === "active" ? <Button className="project-overview-compact-actions" variant="ghost" onClick={() => setView("actions")}>
-                <span>{t("Działania")}</span><small>{t("Otwarte (")}{openActions.length})</small><ArrowRight aria-hidden="true" />
-              </Button> : null}
-            </section>
-            {project.visibility === "active" ? <ProjectOverviewContext reading={preset === "reading"} goals={currentGoals} knowledge={knowledge}
-              navigation={projectNavigation} knowledgeLoading={projectKnowledgeQuery.isPending} knowledgeError={projectKnowledgeQuery.isError}
-              onRetryKnowledge={() => void projectKnowledgeQuery.refetch()} onShowGoals={() => setView("goals")} onShowKnowledge={() => setView("knowledge")} /> : null}
-          </div> : <div className="project-sections">{renderSection[view]()}</div>}
+          {renderSection[view]()}
         </div>
         {orderedViews.filter((value) => value !== view).map((value) => <div key={value}
           id={`${tabId}-panel-${value}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${value}`} hidden />)}
@@ -574,18 +594,22 @@ export function ProjectDetailPage() {
     </Modal>
         {(() => { const action = actions.find((candidate) => candidate.id === statusTarget?.action.id); const key = action ? `project-action-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} busy={Boolean(key && mutation.isBusy(key))} error={key ? mutation.error(key) : undefined} compact onClose={closeStatusEditor} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
 
-    <Modal initialFocusSelector={focusPreset ? "#project-preset" : undefined} open={dialog === "edit"} closeDisabled={saving} title={t("Edytuj Projekt")} onClose={closeProjectEditor}>
+    <Modal open={dialog === "edit"} closeDisabled={saving} title={t("Ustawienia projektu")} onClose={closeProjectEditor}>
       <form onSubmit={(event) => { event.preventDefault(); saveProject(); }}>
         <label className="field-label" htmlFor="edit-project-name">{t("Nazwa")}</label>
         <input id="edit-project-name" value={projectForm.name} disabled={saving} onChange={(event) => setProjectForm((current) => ({ ...current, name: event.target.value }))} required />
         <label className="field-label" htmlFor="edit-project-description">{t("Kontekst")}</label>
         <textarea id="edit-project-description" rows={3} value={projectForm.description} disabled={saving} onChange={(event) => setProjectForm((current) => ({ ...current, description: event.target.value }))} />
-        <ProjectPresetPicker projectTypeId={projectForm.projectTypeId} value={projectForm.preset} categories={state.projectCategories ?? []} categoryIds={projectForm.categoryIds} onChange={(preset, projectTypeId) => setProjectForm((current) => ({ ...current, preset, projectTypeId }))} disabled={saving} />
+        <ProjectPresetPicker layout={projectForm.layout} start={startDraft} onLayout={layout => setProjectForm(current => ({ ...current, layout }))} projectTypeId={projectForm.projectTypeId} value={projectForm.preset} categories={state.projectCategories ?? []} categoryIds={projectForm.categoryIds} onChange={(preset, projectTypeId) => setProjectForm((current) => ({ ...current, preset, projectTypeId }))} disabled={saving} />
+        <details><summary>{t("Moje preferencje")}</summary>
         <label className="field-label" htmlFor="project-start">{t("Otwieraj na tym urządzeniu")}</label>
         <select id="project-start" value={startDraft} disabled={saving || !startKey} onChange={event => setStartDraft(event.target.value)}>
-          <option value="">{t("Według rodzaju")}</option>
-          {Object.entries(tabLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          <option value="">{t("Według szablonu")}</option>
+          {Object.entries(tabLabels).map(([id, label]) => <option key={id} value={id} disabled={!preview.visible.includes(id as ProjectView)}>{label}</option>)}
         </select>
+        {savedFilter && <label className="project-filter-reset"><input type="checkbox" checked={resetFilter} onChange={event => setResetFilter(event.target.checked)} />
+          {t("Usuń zapamiętany filtr Działań ({0})", projectActionFilterLabels[savedFilter])}</label>}
+        </details>
         <ProjectCategoryPicker value={projectForm.categoryIds} onChange={(categoryIds) => setProjectForm((current) => ({ ...current, categoryIds }))} />
         <DraftStatus status={projectDraft.status} errorMessage={projectDraft.errorMessage} restored={projectDraft.restored} onRetry={() => void projectDraft.retry()} />
         {projectDraft.dirty ? <Button type="button" variant="ghost" disabled={saving} onClick={() => projectDraft.clear(initialProjectForm)}>{t("Odrzuć szkic")}</Button> : null}

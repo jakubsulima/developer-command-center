@@ -75,7 +75,7 @@ export function ProjectsPage() {
             <Button role="menuitemradio" aria-checked={view === "trashed"} aria-pressed={view === "trashed"} variant={view === "trashed" ? "primary" : "ghost"} onClick={(event) => { setView("trashed"); closeCategoryMenu(event.currentTarget); }}><Trash2 />{t("Kosz")}</Button>
             <div className="project-menu-separator" />
             <Button role="menuitemcheckbox" aria-checked={grouped} aria-pressed={grouped} variant={grouped ? "primary" : "ghost"} onClick={(event) => { setGrouped(!grouped); closeCategoryMenu(event.currentTarget); }}>{t("Grupuj kategoriami")}</Button>
-            <Button role="menuitem" variant="ghost" onClick={event => { setManageTypes(true); closeCategoryMenu(event.currentTarget); }}>{t("Rodzaje projektów")}</Button>
+            <Button role="menuitem" variant="ghost" onClick={event => { setManageTypes(true); closeCategoryMenu(event.currentTarget); }}>{t("Szablony projektów")}</Button>
             <Button role="menuitem" variant="ghost" onClick={(event) => { setManageCategories(true); closeCategoryMenu(event.currentTarget); }}>{t("Zarządzaj kategoriami")}</Button>
           </div>
         </div>
@@ -89,7 +89,7 @@ export function ProjectsPage() {
         <Button variant={view === "trashed" ? "primary" : "ghost"} aria-pressed={view === "trashed"} onClick={() => setView("trashed")}><Trash2 />{t("Kosz")}</Button>
       </div>
       <label className="projects-index-category"><span>{t("Kategoria")}</span><select aria-label={t("Filtruj po kategorii")} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">{t("Wszystkie kategorie")}</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">{t("Bez kategorii")}</option></select></label>
-      <div className="projects-index-options"><Button variant="ghost" onClick={() => setManageTypes(true)}>{t("Rodzaje projektów")}</Button><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{t("Grupuj kategoriami")}</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>{t("Zarządzaj kategoriami")}</Button></div>
+      <div className="projects-index-options"><Button variant="ghost" onClick={() => setManageTypes(true)}>{t("Szablony projektów")}</Button><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{t("Grupuj kategoriami")}</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>{t("Zarządzaj kategoriami")}</Button></div>
     </div> : null}
     {groups.length ? groups.map((group) => <section className="project-category-section" key={group.id}
       style={grouped && group.id !== "uncategorized" ? { "--project-category-color": group.color } as CSSProperties : undefined}>
