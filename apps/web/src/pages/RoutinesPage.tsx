@@ -92,7 +92,7 @@ export function RoutinesPage() {
       <div className="routine-page-title" aria-hidden="true">{t("Rutyny")}</div>
       {!groupByStatus && <div className="routine-toolbar" role="group" aria-label={t("Stan Rutyn")}>
         {filters.map(({ value, label, count }) => <Button key={value} variant="ghost" aria-pressed={filter === value} onClick={() => setFilter(value)}>
-          {label}<span className="routine-filter-count">{count}</span>
+          {label}<span className={count ? "routine-filter-count" : "routine-filter-count is-empty"}>{count}</span>
         </Button>)}
       </div>}
       <p className="sr-only" role="status">{formatCount(routines.length, "rutyna", "rutyny", "rutyn")}</p>

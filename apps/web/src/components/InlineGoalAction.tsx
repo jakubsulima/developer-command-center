@@ -42,6 +42,14 @@ export function InlineGoalAction({ goal, inputRef, onWeeklyCreated }: { goal: Go
       completion.remember(receipt);
       if (!completion.finish(() => draft.clear({ ...draft.initial, knowledgeIdempotencyKey: crypto.randomUUID() }))) { setError(t("Działanie zapisano. Usuń zapisany szkic.")); return; }
       onWeeklyCreated?.();
+      if (inputRef && typeof inputRef !== "function" && context.goalId === goal.id) {
+        window.requestAnimationFrame(() => {
+          const input = inputRef.current;
+          if (!input || (document.activeElement !== document.body && !input.form?.contains(document.activeElement))) return;
+          input.focus({ preventScroll: true });
+          input.form?.scrollIntoView?.({ block: "nearest" });
+        });
+      }
       notifySuccess(receipt.message, { label: t("Otwórz"), onClick: () => navigate(receipt.url) });
     } catch (caught) {
       const canCorrect = !confirmed && !value.attempted && isOperationRejected(caught);

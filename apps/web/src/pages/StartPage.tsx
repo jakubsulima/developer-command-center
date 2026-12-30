@@ -1,3 +1,5 @@
+import { knowledgeSearchText } from "../domain/knowledgeFilters";
+import { actionProjectId } from "../domain/actionGroups";
 import { locale, t } from "../i18n/language";
 import { useRecentWork, useResumeAction } from "../hooks/useRecentWork";
 import { StartActionSource } from "../components/StartActionSource";
@@ -8,7 +10,7 @@ import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, CalendarClock, ChevronDown, ListRestart, Pin, ShieldAlert, Sparkles, SquarePen } from "lucide-react";
+import { CircleCheck, CalendarClock, ChevronDown, ListRestart, Pin, ListPlus, ShieldAlert, Sparkles, SquarePen } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { requestAppQuickAdd } from "../components/appQuickAddRequest";
@@ -136,14 +138,28 @@ export function StartPage() {
   const candidates = state.actions.filter((action) => !visibleToday.has(action.id) &&
     isOpenAction(action) && action.status !== "blocked" && isActionVisibleInList(state, action)
   );
-  const selected = candidates.find((action) => action.id === pickId);
-  const pinKey = `start-pin:${pickId ?? ""}`;
+  const [pinQuery, setPinQuery] = useState("");
+  const query = knowledgeSearchText(pinQuery.trim());
+  const options = pickId === undefined ? [] : candidates.flatMap(action => {
+    const context = resolveActionContext(action, state);
+    const projectId = actionProjectId(state, action);
+    const project = context.kind === "goal" ? state.areas.find(area => area.id === projectId)?.name : undefined;
+    const label = [action.title, context.name, project === context.name ? undefined : project].filter(Boolean).join(" · ");
+    if (query && !knowledgeSearchText(label).includes(query)) return [];
+    const date = action.scheduledFor ? describeActionSchedule(action, currentDate, state.workspaceTimezone) : t("Bez terminu");
+    return [{ action, label: label + " · " + date }];
+  });
+  const selected = options.find(option => option.action.id === pickId)?.action;
+  const pinKey = "start-pin";
   const pinning = mutation.isBusy(pinKey);
   const pinError = mutation.error(pinKey);
-  const closePinPicker = () => setPickId(undefined);
-  const pinSelected = async () => {
-    if (!selected) return;
-    const saved = await mutation.run(pinKey, () => setStartPinWithUndo(selected, true, updateAction, notifyUndo));
+  const closePinPicker = () => {
+    mutation.clearError(pinKey);
+    setPickId(undefined);
+    setPinQuery("");
+  };
+  const pinSelected = async (action: GoalAction) => {
+    const saved = await mutation.run(pinKey, () => setStartPinWithUndo(action, true, updateAction, notifyUndo));
     if (saved) {
       closePinPicker();
       window.requestAnimationFrame(() => todayHeading.current?.focus({ preventScroll: true }));
@@ -174,10 +190,11 @@ export function StartPage() {
               <CalendarClock aria-hidden="true" />{t("Zaległe")} {summary.overdueActions.length}
             </Link>}
             {candidates.length > 0 && <Button variant="ghost" aria-label={t("Przypnij istniejące")} title={t("Przypnij istniejące")} aria-haspopup="dialog" onClick={() => setPickId("")}>
-              <Pin aria-hidden="true" />
+              <ListPlus aria-hidden="true" />
             </Button>}
           </div>
         </header>
+        {summary.routines.length > 0 && <p className="start-plan-hint">{t("Działania: {0} · Rutyny: {1}", summary.dayPlan.length, summary.routines.length)}</p>}
         {summary.planCompleted && <p className="start-plan-complete" role="status"><CircleCheck aria-hidden="true" />{t("Plan na dziś wykonany")}</p>}
         {!summary.planCompleted && !summary.todayActions.length && !summary.isPristineWorkspace && <p className="start-plan-hint">{t("Brak zaplanowanych działań na dziś")}</p>}
         {(summary.isPristineWorkspace || todayItems.length > 0) && <div className="start-plan">
@@ -216,21 +233,25 @@ export function StartPage() {
         </details>
       </div>
     </div>
-    <Modal open={pickId !== undefined} title={t("Przypnij na dziś")} closeDisabled={pinning} onClose={closePinPicker}>
-      <form className="start-pick-action" onSubmit={(event) => { event.preventDefault(); void pinSelected(); }}>
-        <label className="field-label" htmlFor="start-existing-action">{t("Wybierz istniejące Działanie")}</label>
-        <select id="start-existing-action" value={selected?.id ?? ""} disabled={pinning} onChange={(event) => setPickId(event.target.value)}>
-          <option value="">{t("Wybierz z listy")}</option>
-          {candidates.map((action) => {
-            const context = resolveActionContext(action, state);
-            const date = action.scheduledFor ? describeActionSchedule(action, currentDate, state.workspaceTimezone) : t("Bez terminu");
-            return <option key={action.id} value={action.id}>{[action.title, context.name, date].filter(Boolean).join(" · ")}</option>;
-          })}
-        </select>
+    <Modal initialFocus="input" open={pickId !== undefined} title={t("Przypnij na dziś")} closeDisabled={pinning} onClose={closePinPicker}>
+      <form className="start-pick-action" onSubmit={(event) => {
+        event.preventDefault();
+        if (selected) void pinSelected(selected);
+      }}>
+        {selected ? <p>{options.find(option => option.action.id === selected.id)?.label}</p> : <>
+          <label className="field-label" htmlFor="pin-search">{t("Szukaj po tytule, Projekcie lub grupie")}</label>
+          <input id="pin-search" type="search" value={pinQuery} disabled={pinning} onChange={event => setPinQuery(event.target.value)} />
+          <div className="start-pin-results" role="group" aria-label={t("Wybierz istniejące Działanie")}>
+            {options.length === 0 && <p role="status">{t("Brak wyników.")}</p>}
+            {options.map(({ action, label }) => <button key={action.id} type="button" disabled={pinning} onClick={() => void pinSelected(action)}>
+              <ListPlus aria-hidden="true" />{label}
+            </button>)}
+          </div>
+        </>}
         {pinError && <p className="inline-mutation-error" role="alert">{pinError}</p>}
         <div className="modal-actions">
           <Button type="button" disabled={pinning} onClick={closePinPicker}>{t("Anuluj")}</Button>
-          <Button type="submit" variant="primary" disabled={!selected} loading={pinning}>{t("Przypnij na dziś")}</Button>
+          {selected && <Button type="submit" variant="primary" loading={pinning}>{t("Przypnij na dziś")}</Button>}
         </div>
       </form>
     </Modal>

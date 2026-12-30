@@ -1,3 +1,4 @@
+import { AddMenu } from "../components/AddMenu";
 import { knowledgeListExcerpt } from "../domain/knowledgeNote";
 import { t } from "../i18n/language";
 import { GroupedProjectActions } from "../components/GroupedProjectActions";
@@ -203,7 +204,7 @@ export function ProjectDetailPage() {
   }), [goalIds, projectId, projectVisibility, state]);
   const knowledge = projectKnowledgeQuery.items;
   const kindParam = searchParams.get("kind");
-  const knowledgeKind = kindParam === "all" || filterableKnowledgeKinds.some(key => key === kindParam) ? kindParam : layout.knowledgeKind;
+  const knowledgeKind = kindParam === "all" ? "all" : filterableKnowledgeKinds.find(key => key === kindParam) ?? layout.knowledgeKind;
   const displayedKnowledge = knowledge.filter(item => (!readingStatusFilter || item.resourceFormat === "book" && item.readingStatus === readingStatusFilter)
     && (knowledgeKind === "all" || item.type === knowledgeKind));
   const knowledgeGroups = layout.grouped
@@ -239,6 +240,9 @@ export function ProjectDetailPage() {
     if (actionFilter === "unscheduled") return openActions.includes(action) && !action.scheduledFor;
     return openActions.includes(action);
   });
+  const signalHeading = signal?.kind === "blocked" || signal?.kind === "overdue" ? t("Do decyzji")
+    : signal?.kind === "today" ? t("Na dziś")
+    : signal?.kind === "next" ? t("Następne działanie") : t("Najbliższy krok");
   const signalAction = signal?.actionId ? actions.find((action) => action.id === signal.actionId) : undefined;
   const featuredAction = showAllSections && signalAction && displayedActions.includes(signalAction) ? signalAction : undefined;
   const listedActions = showAllSections
@@ -273,7 +277,7 @@ export function ProjectDetailPage() {
     const error = mutation.error(statusKey);
     const group = action.goalId ? goals.find((goal) => goal.id === action.goalId) : undefined;
     const cardId = featured && !showAllSections ? "project-now-card" : undefined;
-    const indicator = featured ? (showAllSections ? t("Następne działanie") : undefined) : action.isNext ? t("Następne") : undefined;
+    const indicator = featured ? (showAllSections ? signalHeading : undefined) : action.isNext ? t("Następne") : undefined;
     const hasBlocker = action.status === "blocked" && Boolean(action.blocker);
     const signalDescription = hasBlocker || action.scheduledFor ? undefined : signal?.description;
     const rowDescription = showAllSections
@@ -294,8 +298,7 @@ export function ProjectDetailPage() {
         }
       }}
       context={group ? { label: t("Grupa: {0}", group.title), to: `/goals/${encodeURIComponent(group.id)}` } : undefined}
-      indicator={featured && signal ? <span className="action-next-badge">{indicator ? `${indicator} · ` : ""}{signal.label}</span>
-        : indicator ? <span className="action-next-badge">{indicator}</span> : null}
+      indicator={indicator ? <span className="action-next-badge">{indicator}</span> : null}
       tools={featured ? <ChevronRight aria-hidden="true" /> : undefined}
       description={rowDescription}>
       {error && !readOnly ? <p className="inline-mutation-error" role="alert">{error} <button type="button" onClick={() => void mutation.retry(statusKey)?.()}>{t("Spróbuj ponownie")}</button></p> : null}
@@ -364,7 +367,7 @@ export function ProjectDetailPage() {
     resource: { label: t("Materiał"), icon: <FileText />, request: { mode: "library", libraryKind: "resource", areaId: project.id, draftKey: bookRequest.draftKey } },
     decision: { label: t("Decyzja"), icon: <FileText />, request: { mode: "library", libraryKind: "decision", areaId: project.id, draftKey: bookRequest.draftKey } }
   } as const;
-  const available = (key: ProjectPrimary) => layout.books || key !== "book";
+  const available = (key: ProjectPrimary) => key !== layout.primary && (layout.books || key !== "book");
   const shortcuts = layout.shortcuts.filter(available);
   const extra = (Object.keys(actionsByKey) as ProjectPrimary[]).filter(key => available(key) && !shortcuts.includes(key));
   const addAction: AppShellAddAction = {
@@ -375,6 +378,10 @@ export function ProjectDetailPage() {
     menu: [...shortcuts, ...extra].map(key => actionsByKey[key])
   };
   const historyActionFilterOption = { value: "history" as const, label: projectActionFilterLabels.history, count: historicalActions.length, icon: <History /> };
+  const knowledgeTypeFilter = <select aria-label={t("Typ Wiedzy")} value={knowledgeKind} onChange={event => updateProjectParam("kind", event.target.value, layout.knowledgeKind)}>
+    <option value="all">{t("Wszystkie typy")}</option>
+    {filterableKnowledgeKinds.map(key => <option value={key} key={key}>{knowledgeKindLabels[key]}</option>)}
+  </select>;
   const sectionClass = showAllSections ? "project-overview-card-section" : undefined;
   const sectionHeadingClass = showAllSections ? "project-list-heading" : "sr-only";
   const blocked = openActions.filter(item => item.status === "blocked");
@@ -383,7 +390,7 @@ export function ProjectDetailPage() {
       {layout.overview.map(block => {
         if (block === "next") return <section key="next" className="project-overview-priority" aria-labelledby="project-overview-title">
               <div className="project-overview-section-heading">
-                <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>{t("Następne działanie")}</h2>
+                <h2 id="project-overview-title"><span className="project-overview-icon"><Flag aria-hidden="true" /></span>{signalHeading}</h2>
               </div>
               {signalAction && signal ? <>
                 {project.visibility === "active" ? <ActionStatusHoldHint /> : null}
@@ -418,20 +425,20 @@ export function ProjectDetailPage() {
     knowledge: () => <section key="knowledge" className={sectionClass} aria-labelledby="project-knowledge-title">
       <div className="project-detail-section-header">
         <h2 id="project-knowledge-title" className={sectionHeadingClass}>{layout.books ? t("Książki i Wiedza") : t("Wiedza")}{!projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError && <span aria-hidden="true"> ({displayedKnowledge.length})</span>}</h2>
-        {layout.books ? <div className="project-list-toolbar reading-project-toolbar">
+        {layout.books && project.visibility === "active" && <AddMenu textOnly label={t("Połącz")} ariaLabel={t("Połącz z projektem")} items={[
+          { label: t("Połącz książkę"), icon: <BookMarked />, onClick: () => openLibrary(true) },
+          { label: t("Połącz istniejący wpis"), icon: <BookOpen />, onClick: () => openLibrary() }
+        ]} />}
+      </div>
+      {(knowledge.length > 0 || knowledgeKind !== "all" || readingStatusFilter) && <div className="project-list-toolbar">
+        {layout.books ? <details className="project-reading-filters">
+          <summary>{t("Filtry")} · {readingStatusFilter ? readingStatusLabels[readingStatusFilter] : t("Wszystkie książki i materiały")}{knowledgeKind !== "all" && ` · ${knowledgeKindLabels[knowledgeKind]}`}</summary>
           <select aria-label={t("Status czytania")} value={readingStatusFilter ?? "all"} onChange={(event) => updateProjectParam("readingStatus", event.target.value, "all")}>
             <option value="all">{t("Wszystkie książki i materiały")}</option>
             {Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          {project.visibility === "active" && layout.primary !== "book" && <Button onClick={() => requestAppQuickAdd(bookRequest)}><BookMarked aria-hidden="true" />{t("Dodaj książkę")}</Button>}
-          {project.visibility === "active" && <Button variant="ghost" onClick={() => openLibrary(true)}><BookOpen aria-hidden="true" />{t("Połącz książkę")}</Button>}
-        </div> : null}
-      </div>
-      {(knowledge.length > 0 || knowledgeKind !== "all") && <div className="project-list-toolbar">
-        <select aria-label={t("Typ Wiedzy")} value={knowledgeKind ?? "all"} onChange={event => updateProjectParam("kind", event.target.value, layout.knowledgeKind)}>
-          <option value="all">{t("Wszystkie typy")}</option>
-          {filterableKnowledgeKinds.map(key => <option value={key} key={key}>{knowledgeKindLabels[key]}</option>)}
-        </select>
+          {knowledgeTypeFilter}
+        </details> : knowledgeTypeFilter}
       </div>}
       {projectKnowledgeQuery.isError ? <p className="inline-mutation-error" role="alert">{t("Nie udało się wczytać Wiedzy Projektu.")}{" "}<button type="button" onClick={() => void projectKnowledgeQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
       {showAllSections && projectKnowledgeQuery.isPending && !displayedKnowledge.length ? <p className="project-list-empty" role="status">{t("Ładowanie Wiedzy Projektu…")}</p> : null}
@@ -445,7 +452,7 @@ export function ProjectDetailPage() {
           leading={book ? <BookMarked aria-hidden="true" /> : <FileText aria-hidden="true" />}
           description={[book ? t("Książka") : knowledgeKindLabels[item.type], details].filter(Boolean).join(" · ")} />;
       })}</ul></div>) : !projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError ? <p className="project-list-empty">{knowledgeKind !== "all" ? t("Brak wpisów tego typu") : preset === "knowledge" ? projectPresets.knowledge.emptyState.description : preset === "study" ? projectPresets.study.emptyState.title : readingStatusFilter ? t("Brak: {0}", readingStatusLabels[readingStatusFilter]) : layout.books ? t("Czytelnia jest pusta") : t("Brak Wiedzy")}</p> : null}
-      {project.visibility === "active" && <div className="project-type-actions">
+      {!layout.books && project.visibility === "active" && <div className="project-type-actions">
         <Button variant="ghost" onClick={() => openLibrary()}><BookOpen />{t("Połącz istniejący wpis")}</Button>
       </div>}
     </section>,
@@ -601,7 +608,7 @@ export function ProjectDetailPage() {
         <label className="field-label" htmlFor="edit-project-description">{t("Kontekst")}</label>
         <textarea id="edit-project-description" rows={3} value={projectForm.description} disabled={saving} onChange={(event) => setProjectForm((current) => ({ ...current, description: event.target.value }))} />
         <ProjectPresetPicker layout={projectForm.layout} start={startDraft} onLayout={layout => setProjectForm(current => ({ ...current, layout }))} projectTypeId={projectForm.projectTypeId} value={projectForm.preset} categories={state.projectCategories ?? []} categoryIds={projectForm.categoryIds} onChange={(preset, projectTypeId) => setProjectForm((current) => ({ ...current, preset, projectTypeId }))} disabled={saving} />
-        <details><summary>{t("Moje preferencje")}</summary>
+        <details><summary>{t("Moje preferencje na tym urządzeniu")}</summary>
         <label className="field-label" htmlFor="project-start">{t("Otwieraj na tym urządzeniu")}</label>
         <select id="project-start" value={startDraft} disabled={saving || !startKey} onChange={event => setStartDraft(event.target.value)}>
           <option value="">{t("Według szablonu")}</option>

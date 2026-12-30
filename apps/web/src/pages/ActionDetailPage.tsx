@@ -1,3 +1,4 @@
+import { useActionStatusPress } from "../components/useActionStatusPress";
 import { t } from "../i18n/language";
 import { actionGroupAssignment, actionProjectId } from "../domain/actionGroups";
 import { AIContextExport } from "../components/AIContextExport";
@@ -23,7 +24,7 @@ import { ActionKnowledgeRelations } from "../components/ActionKnowledgeRelations
 import { ContextNavigation, NavigationLink } from "../components/ContextNavigation";
 import { breadcrumbsForPage, locationAddress, readNavigationState, type NavigationBreadcrumb } from "../domain/navigation";
 import { createSupabaseWorkspaceRepository } from "../data/supabaseWorkspaceRepository";
-import { ActionOriginMarker, ActionStatusTrigger, ActionStatusDialog, type ProjectActionStatus } from "../components/ActionStatusControls";
+import { ActionOriginMarker, ActionStatusToggle, ActionStatusTrigger, ActionStatusDialog, type ProjectActionStatus } from "../components/ActionStatusControls";
 import { ActionSignals } from "../components/ActionSignals";
 import { actionPriorityMenuItems, changeActionPriority } from "../components/actionPriorityMenu";
 import { ActionEditDialog, type ActionEditValue } from "../components/ActionEditDialog";
@@ -51,6 +52,7 @@ export function ActionDetailPage() {
   const [resultOpen, setResultOpen] = useState(false);
   const [noteSaving, setNoteSaving] = useState(false);
   const [statusView, setStatusView] = useState<"statuses" | "blocker">();
+  const statusPress = useActionStatusPress(() => setStatusView("statuses"));
   const [editOpen, setEditOpen] = useState(false);
   const actionQuery = useQuery({
     queryKey: ["workspace-action", mode, state.workspaceId, actionId],
@@ -68,12 +70,13 @@ export function ActionDetailPage() {
   const pinKey = `action-detail:${action.id}`;
   const changePin = () => mutation.run(pinKey, () => setStartPinWithUndo(action, !action.pinnedToToday, updateAction, notifyUndo));
   const statusKey = `action-detail-status:${action.id}`;
-  const changeStatus = (status: ProjectActionStatus, blocker?: string, reviewOn?: string | null) => mutation.run(statusKey, async () => {
+  const changeStatus = (status: ProjectActionStatus, blocker?: string, reviewOn?: string | null, keyboardTrigger?: HTMLButtonElement) => mutation.run(statusKey, async () => {
     if (status === "completed") {
       await completeActionWithUndo({
         action,
         setActionStatus,
         undoActionCompletion,
+        keyboardTrigger,
         notifyActionStatus,
         hasResult: state.knowledgeLinks.some((link) => link.actionId === action.id && link.meaning === "result"),
         onAddResult: () => setResultOpen(true),
@@ -192,7 +195,7 @@ export function ActionDetailPage() {
                 {action.pinnedToToday ? t("Odepnij od Startu") : t("Przypnij do Startu")}
               </Button> : null}
               {actionPriorityMenuItems(action, (priority) => void changeActionPriority(action, priority, updateAction, mutation.run)).map((item) =>
-                <Button key={item.label} variant="ghost" aria-pressed={item.checked} disabled={priorityBusy} onClick={(event) => {
+                <Button key={item.label} variant="ghost" disabled={priorityBusy} onClick={(event) => {
                   const menu = event.currentTarget.closest("details");
                   if (menu) {
                     menu.open = false;
@@ -217,7 +220,11 @@ export function ActionDetailPage() {
     />
     <DetailSurface title={action.title}
       titleAction={focused && readOnly ? <Badge>{t("W Archiwum")}</Badge> :
-        <ActionStatusTrigger action={action} density="detail" disabled={statusBusy} onClick={openStatus} />}
+        <div className="detail-status-actions" {...(openStatus && !statusBusy && !blocked && !noteSaving && isOpenAction(action) ? statusPress : {})}>
+          {openStatus && !blocked && isOpenAction(action) && <ActionStatusToggle action={action} disabled={statusBusy || noteSaving}
+            onOpenStatus={openStatus} onToggleComplete={trigger => void changeStatus("completed", undefined, undefined, trigger)} />}
+          <ActionStatusTrigger action={action} density="detail" disabled={statusBusy || noteSaving} onClick={openStatus} />
+        </div>}
       metadata={focused ? primary : <div className="action-detail-metadata">
         <ActionSignals action={action} timeZone={state.workspaceTimezone} today={today} density="detail"
           showStatus={false} showUnscheduled={false} showPriority />

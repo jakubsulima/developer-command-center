@@ -142,7 +142,7 @@
 .inbox-dialog .intent-list > button[aria-describedby] svg { color: var(--ring); }
 .inbox-dialog #capture-reason { font-size: 13px; line-height: 18px; margin: 0; color: var(--secondary-foreground); }
 .inbox-dialog #capture-reason b { font-weight: 400; }
-.inbox-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; padding-block: 8px; border-top: 1px solid var(--border); }
+.inbox-quick { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr; gap: 8px; padding-block: 8px; border-top: 1px solid var(--border); }
 .inbox-quick .button, .inbox-more .button { padding: 8px; gap: 8px; min-height: 48px; font-size: 14px; background: transparent; border: 0; white-space: normal; }
 .inbox-more > summary, .inbox-original > summary, .inbox-knowledge-type > summary { cursor: pointer; min-height: 44px; padding: 8px 0; color: var(--secondary-foreground); font-size: 14px; }
 .inbox-more[open] > .button { width: 100%; justify-content: flex-start; }
@@ -235,3 +235,9 @@
 .inbox-long-entry > summary span { display: block; margin-top: 8px; overflow-wrap: anywhere; }
 .inbox-long-entry[open] > summary span { display: none; }
 .inbox-long-entry[open] > .inbox-source-preview { max-height: none; overflow: visible; }
+
+.inbox-return { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.inbox-return > .button { justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 16px; }
+.inbox-return input { min-width: 0; width: 100%; }
+
+.inbox-defer { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); }

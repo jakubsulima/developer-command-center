@@ -32,7 +32,7 @@ type SearchState = { query: string; search: ReturnType<typeof useStore>["search"
   | { status: "success"; results: SearchResult[] }
 );
 
-interface SearchProps { id?: string; onNavigate?: () => void; visible?: boolean; disabled?: boolean; autoFocus?: boolean }
+interface SearchProps { initialQuery?: string; id?: string; onNavigate?: () => void; visible?: boolean; disabled?: boolean; autoFocus?: boolean }
 
 export function GlobalSearch(props: SearchProps) {
   const scope = useContext(PageSearchContext);
@@ -116,17 +116,17 @@ function PageSearch({ scope, id = "global-search", onNavigate, visible = true, d
         }} />
       <button className="page-search-submit" type="submit" aria-label={t("Szukaj")} disabled={disabled}><Search aria-hidden="true" /></button>
     </form>
-    {expanded ? <SearchResults total={page.data?.totalCount} id={id} status={status} results={results} active={active} onSelect={choose} onHighlight={setActive} onRetry={() => {
+    {expanded ? <SearchResults onSearchEverywhere={scope.onSearchEverywhere ? () => { setOpen(false); scope.onSearchEverywhere?.(normalized); } : undefined} total={page.data?.totalCount} id={id} status={status} results={results} active={active} onSelect={choose} onHighlight={setActive} onRetry={() => {
       void page.refetch();
       document.getElementById(id)?.focus();
     }} /> : null}
   </SearchSurface>;
 }
 
-function WorkspaceSearch({ id = "global-search", onNavigate, visible = true, disabled = false, autoFocus = false }: SearchProps) {
+function WorkspaceSearch({ initialQuery, id = "global-search", onNavigate, visible = true, disabled = false, autoFocus = false }: SearchProps) {
   const { search } = useStore();
   const navigate = useNavigate();
-  const [query, setQuery] = useState(() => sessionStorage.getItem(GLOBAL_SEARCH_STORAGE_KEY) ?? "");
+  const [query, setQuery] = useState(() => initialQuery ?? sessionStorage.getItem(GLOBAL_SEARCH_STORAGE_KEY) ?? "");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [state, setState] = useState<SearchState | null>(null);
@@ -201,11 +201,13 @@ function searchResultDetail(title: string, detail = "") {
   return description.startsWith(`${heading} `) ? description.slice(heading.length + 1) : description;
 }
 
-function SearchResults<T extends SearchSuggestion>({ id, total, results, active, status, onSelect, onHighlight, onRetry }: {
+function SearchResults<T extends SearchSuggestion>({ id, total, results, active, status, onSelect, onHighlight, onRetry, onSearchEverywhere }: {
+  onSearchEverywhere?: () => void;
   id: string; total?: number; results: T[]; active?: number; status: SearchStatus;
   onSelect: (result: T) => void; onHighlight: (index: number) => void; onRetry: () => void;
 }) {
   return <div className="search-results">
+    {onSearchEverywhere && <Button type="button" variant="ghost" onClick={onSearchEverywhere}>{t("Szukaj wszędzie")}</Button>}
     {results.length ? <>
       <div className="search-results-summary" role="status"><span>{t("Wyniki")}</span><strong>{total ?? results.length}</strong></div>
       <div id={`${id}-results`} className="search-result-list" role="listbox" aria-label={t("Wyniki wyszukiwania")}>

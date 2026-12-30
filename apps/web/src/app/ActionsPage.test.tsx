@@ -106,7 +106,7 @@ describe("lista wszystkich Działań", () => {
     const app = renderApp("/actions?priority=high&schedule=unscheduled&project=" + areaId);
     await user.click(await screen.findByRole("button", { name: "Opcje działania: Test 40" }));
     expect(screen.queryByText("Test 39")).toBeNull();
-    await user.click(screen.getByRole("menuitemradio", { name: "Priorytet: Normalny" }));
+    await user.click(screen.getByRole("menuitem", { name: "Przywróć normalny priorytet" }));
     await waitFor(() => expect(document.querySelector("[data-actions-empty]")).toHaveFocus());
     expect(app.store().state.actions.find(a => a.id === "40")).toMatchObject({ priority: "normal", status: "ready" });
     await user.click(screen.getByRole("button", { name: "Filtry Działań, aktywne: 3" }));
@@ -262,8 +262,8 @@ describe("lista wszystkich Działań", () => {
     expect(screen.queryByRole("link", { name: "Krok 31" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Pokaż więcej" }));
     await user.click(await screen.findByRole("button", { name: "Opcje działania: Krok 31" }));
-    expect(screen.getByRole("menuitemradio", { name: "Priorytet: Normalny" })).toHaveAttribute("aria-checked", "true");
-    await user.click(screen.getByRole("menuitemradio", { name: "Priorytet: Wysoki" }));
+    expect(screen.queryByRole("menuitem", { name: "Przywróć normalny priorytet" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Ustaw wysoki priorytet" }));
     await waitFor(() => expect(document.querySelector(".actions-list-row")?.getAttribute("data-action-id")).toBe(actionId));
     expect(within(screen.getByRole("link", { name: "Krok 31" }).closest("section")!).getByText("Wysoki priorytet")).toBeInTheDocument();
     const repository = createLocalWorkspaceRepository({ indexedDb: undefined, storage: localStorage });
@@ -276,8 +276,8 @@ describe("lista wszystkich Działań", () => {
     expect(within(promoted.closest("li")!).getByText("Wysoki priorytet")).toBeInTheDocument();
     await user.click(promoted);
     await user.click(await screen.findByLabelText("Więcej opcji Działania"));
-    expect(screen.getByRole("button", { name: "Priorytet: Wysoki" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "Priorytet: Normalny" }));
+    expect(screen.queryByRole("button", { name: "Ustaw wysoki priorytet" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Przywróć normalny priorytet" }));
     await waitFor(() => expect(screen.queryByText("Wysoki priorytet")).not.toBeInTheDocument());
     await waitFor(async () => expect(await repository.loadAction(actionId)).toMatchObject({ priority: "normal", scheduledFor: today, pinnedToToday: false, version: 3 }));
     start.unmount();
@@ -299,7 +299,7 @@ describe("lista wszystkich Działań", () => {
       updateAction: async (...args) => { await attempts(...args); await store.updateAction(...args); }
     }));
     await user.click(await screen.findByRole("button", { name: "Opcje działania: Krok do zmiany" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Priorytet: Wysoki" }));
+    await user.click(screen.getByRole("menuitem", { name: "Ustaw wysoki priorytet" }));
     const row = screen.getByRole("link", { name: "Krok do zmiany" }).closest("section")!;
     expect(await within(row).findByRole("alert")).toHaveTextContent("Działanie zmieniło się w międzyczasie.");
     expect(within(row).queryByText("Wysoki priorytet")).not.toBeInTheDocument();

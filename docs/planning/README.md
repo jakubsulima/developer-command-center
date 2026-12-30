@@ -1,5 +1,9 @@
 # Plan rozwoju aplikacji opartej na Projektach i Celach
 
+## Poprawki interfejsu · 30 grudnia 2026
+
+[Plan 27 poprawek z wynikami kontroli](2026-12-30-plan-poprawek-ui.md) łączy [raport wizualny](../design/analiza-ui-2026-12-29.html) z pięcioma etapami wdrożenia, kryteriami odbioru i testami.
+
 ## Projekty i Wiedza · 29 grudnia 2026
 
 [Szkic pięciu zmian](./2026-12-29-projekty-i-wiedza.md) obejmuje rolę grup Działań, powiązania Wiedzy, Bazę wiedzy, własne rodzaje Projektów i wybór zakładki startowej.

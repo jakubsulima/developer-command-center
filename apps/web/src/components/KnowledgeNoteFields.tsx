@@ -35,7 +35,7 @@ export function KnowledgeNoteFields({
 
   return <div className="knowledge-note-fields">
     <label className="knowledge-note-content-label" htmlFor={`${idPrefix}-content`}>
-      <span className="sr-only">{t("Treść notatki")}</span>
+      <span className={describedBy ? "field-label" : "sr-only"}>{describedBy ? t("Treść") : t("Treść notatki")}</span>
       <textarea aria-describedby={describedBy} id={`${idPrefix}-content`} required rows={5} placeholder={t("Zapisz myśl…")} value={content} disabled={disabled} onChange={(event) => onContentChange(event.target.value)} onKeyDown={handleKeyDown} />
     </label>
     {context && !contextInDetails ? <p className="knowledge-note-context">{context}</p> : null}

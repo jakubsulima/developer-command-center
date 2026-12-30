@@ -47,10 +47,13 @@ export function GoalsPage() {
   const status = (params.get("status") ?? "active") as GoalStatus | "archived" | "trashed" | "all";
   const groupType = params.get("groupType");
   const kind = params.get("kind") as GoalKind | null;
-  const activeFilterCount = Number(status !== "active") + Number(Boolean(kind)) + Number(Boolean(groupType));
+  const selectedHistoryView = goalHistoryViews.find(({ value }) => value === status);
+  const activeFilterCount = Number(!selectedHistoryView && status !== "active") + Number(Boolean(kind)) + Number(Boolean(groupType));
   const clearFilters = () => {
     const next = new URLSearchParams(params);
-    for (const key of ["status", "groupType", "kind"]) next.delete(key);
+    if (!selectedHistoryView) next.delete("status");
+    next.delete("groupType");
+    next.delete("kind");
     return next;
   };
   const updateFilter = (key: string, value: string, mobile = false) => {
@@ -60,11 +63,10 @@ export function GoalsPage() {
     if (mobile) setDraft(next);
     else setParams(next);
   };
-  const statusButtons = (includeHistory: boolean, mobile = false) => {
+  const statusButtons = (mobile = false) => {
     const selected = mobile ? draft?.get("status") ?? "active" : status;
     return <div className="filter-pills goal-status-filters" role="group" aria-label={t("Stan grup działań")}>
       {goalStatusViews.map(([value, label]) => <Button type="button" key={value} aria-pressed={selected === value} variant={selected === value ? "secondary" : "ghost"} onClick={() => updateFilter("status", value, mobile)}>{label}</Button>)}
-      {includeHistory && goalHistoryViews.map(({ value, label, Icon }) => <Button type="button" key={value} aria-pressed={selected === value} variant={selected === value ? "secondary" : "ghost"} onClick={() => updateFilter("status", value, mobile)}><Icon aria-hidden="true" />{label}</Button>)}
     </div>;
   };
   useEffect(() => {
@@ -101,14 +103,16 @@ export function GoalsPage() {
 
 
   const groupQuickAdd = { mode: "goal" as const, pinnedToToday: false, draftKey: "goals-list", groupType: groupType === "task" ? "task" as const : "category" as const, goalKind: kind ?? undefined };
-  const selectedHistoryView = goalHistoryViews.find(({ value }) => value === status);
+
   return (
     <AppShell addAction={{ label: t("Nowa grupa działań"), shortLabel: t("Grupa działań"), ariaLabel: t("Dodaj nową grupę działań"), quickAdd: groupQuickAdd,
       menu: desktop ? [
         { label: t("Utwórz grupę działań"), icon: <Flag aria-hidden="true" />, request: groupQuickAdd },
         { label: t("Szablony zadań"), icon: <Settings2 aria-hidden="true" />, onClick: () => setSettingsOpen(true) }
       ] : undefined }}>
-      <PageHeading mobileTitle={t("Grupy działań")} title={t("Grupy działań")} eyebrow={t("Kategorie i zadania nadrzędne z działaniami")} />
+      <PageHeading mobileTitle={t("Grupy działań")} title={t("Grupy działań")} eyebrow={t("Kategorie i zadania nadrzędne z działaniami")} action={!desktop && <AddMenu iconOnly label={t("Opcje listy grup")} ariaLabel={t("Opcje listy grup")}
+        items={[{ label: t("Aktywne"), icon: <Flag />, checked: status === "active", onClick: () => updateFilter("status", "active") },
+          ...goalHistoryViews.map(({ value, label, Icon }) => ({ label, icon: <Icon aria-hidden="true" />, checked: status === value, onClick: () => updateFilter("status", value) }))]} />} />
       <div className="goals-index">
       <div className="mobile-filters-toggle">
         <ActionFilterControl inline label={t("Filtry")} active={activeFilterCount > 0} count={activeFilterCount}
@@ -116,12 +120,12 @@ export function GoalsPage() {
           dialogTitle={t("Filtry grup działań")} open={Boolean(draft)}
           onOpenChange={open => setDraft(open ? new URLSearchParams(params) : undefined)}
           footer={<>
-            <Button variant="ghost" disabled={!draft?.has("status") && !draft?.has("groupType") && !draft?.has("kind")} onClick={() => setDraft(clearFilters())}>{t("Wyczyść")}</Button>
+            <Button variant="ghost" disabled={(Boolean(selectedHistoryView) || !draft?.has("status") || draft.get("status") === "active") && !draft?.has("groupType") && !draft?.has("kind")} onClick={() => setDraft(clearFilters())}>{t("Wyczyść")}</Button>
             <Button variant="primary" onClick={() => { if (draft) setParams(draft); setDraft(undefined); }}>{t("Pokaż wyniki")}</Button>
           </>}>
           <div className="mobile-filter-sheet">
             {groupTypeFilter("mobile-group-type", true)}
-            {statusButtons(true, true)}
+            {!selectedHistoryView && statusButtons(true)}
             <label htmlFor="mobile-goal-kind">{t("Rodzaj zadania")}</label>
             <select id="mobile-goal-kind" value={draft?.get("kind") ?? ""} onChange={event => updateFilter("kind", event.target.value, true)}>
               <option value="">{t("Wszystkie rodzaje")}</option>
@@ -131,16 +135,16 @@ export function GoalsPage() {
         </ActionFilterControl>
       </div>
       <div className="goal-toolbar">
-        {statusButtons(!desktop)}
+        {statusButtons()}
         <div className="goal-toolbar-side"><div className="goal-kind-filter">{groupTypeFilter("desktop-group-type")}</div>
           <label className="field-label goal-kind-filter">{t("Rodzaj zadania")}<select aria-label={t("Rodzaj zadania")} value={kind ?? ""} onChange={event => updateFilter("kind", event.target.value)}><option value="">{t("Wszystkie rodzaje")}</option>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           {desktop ? <AddMenu iconOnly label={t("Opcje listy grup")} ariaLabel={t("Opcje listy grup")}
             items={goalHistoryViews.map(({ value, label, Icon }) => ({ label, icon: <Icon aria-hidden="true" />, checked: status === value, onClick: () => updateFilter("status", value) }))} />
             : <Button onClick={() => setSettingsOpen(true)}><Settings2 />{t("Szablony zadań")}</Button>}
-          {(kind || groupType || status !== "active") ? <Button variant="ghost" onClick={() => setParams(clearFilters())}>{t("Wyczyść filtry")}</Button> : null}
+          {activeFilterCount > 0 ? <Button variant="ghost" onClick={() => setParams(clearFilters())}>{t("Wyczyść filtry")}</Button> : null}
         </div>
       </div>
-      <p className="results-summary">{desktop && selectedHistoryView ? `${selectedHistoryView.label} · ` : ""}{goalCountLabel(goals.length)}{kind ? t(" · typ: {0}", kindLabels[kind]) : ""}</p>
+      <p className="results-summary">{selectedHistoryView ? `${selectedHistoryView.label} · ` : ""}{goalCountLabel(goals.length)}{kind ? t(" · typ: {0}", kindLabels[kind]) : ""}</p>
       {storeLoading ? <ListSkeleton label={t("Ładowanie grup działań")} /> : null}
 
       {goals.length ? <><div className="goal-list-columns" aria-hidden="true"><span>{t("Grupa")}</span><span>{t("Projekt")}</span><span>{t("Następne Działanie")}</span></div><div className="workspace-list goal-grid">{goals.map((goal) => {
@@ -162,7 +166,7 @@ export function GoalsPage() {
               <h2>{goal.title}</h2>
               <div className="goal-card-meta">
                 <span>{actionGroupTypeLabels[type]}</span>
-                {!desktop && areaName && <span className="goal-meta-project"><Folder aria-hidden="true" />{areaName}</span>}
+                {!desktop && areaName && <span className={areaName === goal.title ? "sr-only" : "goal-meta-project"}><Folder aria-hidden="true" />{areaName}</span>}
                 {status !== "active" && <span className="goal-card-status" data-status={goal.status}>{statusLabels[goal.status]}</span>}
                 {goal.priority === "high" ? <span className="sr-only">{t("Wysoki priorytet")}</span> : null}
               </div>
@@ -183,11 +187,15 @@ export function GoalsPage() {
         </>;
         return isHistory
           ? <Panel className="goal-card" key={goal.id}>{card}<Button onClick={() => void setGoalVisibility(goal.id, "active")}><RotateCcw aria-hidden="true" />{t("Przywróć")}</Button></Panel>
-          : <NavigationLink className="goal-card goal-card-link" key={goal.id} data-navigation-card-id={cardId} to={routeForEntity({ type: "goal", id: goal.id })} breadcrumbs={[{ label: t("Grupy działań"), to: locationAddress(location) }]} returnTo={locationAddress(location)} returnLabel={t("Wszystkie grupy")} sourceCardId={cardId} aria-label={t("Otwórz grupę: {0}", goal.title)}>{card}</NavigationLink>;
+          : <NavigationLink className="goal-card goal-card-link" key={goal.id} data-navigation-card-id={cardId} to={routeForEntity({ type: "goal", id: goal.id })} breadcrumbs={[{ label: t("Grupy działań"), to: locationAddress(location) }]} returnTo={locationAddress(location)} returnLabel={t("Wszystkie grupy")} sourceCardId={cardId} aria-label={t("Otwórz grupę: {0}", goal.title)} aria-description={areaName ? t("Projekt: {0}", areaName) : undefined}>{card}</NavigationLink>;
       })}</div></> : activeFilterCount ? (
         <EmptyState icon={<Flag />} title={t("Brak grup spełniających filtry")}
           detail={t("Zmień lub wyczyść filtry, aby zobaczyć inne grupy.")}
           action={<Button onClick={() => setParams(clearFilters())}>{t("Wyczyść filtry")}</Button>} />
+      ) : selectedHistoryView ? (
+        <EmptyState icon={<selectedHistoryView.Icon />} title={status === "archived" ? t("Archiwum grup jest puste") : t("Kosz grup jest pusty")}
+          detail={status === "archived" ? t("Tu pojawią się zarchiwizowane grupy.") : t("Tu pojawią się usunięte grupy.")}
+          action={<Button onClick={() => updateFilter("status", "active")}>{t("Pokaż aktywne grupy")}</Button>} />
       ) : (
         <EmptyState icon={<Flag />} title={t("Nie ma tu jeszcze grup działań")}
           detail={t("Dodaj kategorię lub zadanie nadrzędne, aby pogrupować działania.")} />

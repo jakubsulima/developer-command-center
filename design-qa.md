@@ -1,3 +1,45 @@
+# Kontrola interfejsu · 30 grudnia 2026
+
+[Plan](docs/planning/2026-12-30-plan-poprawek-ui.md) · [Stan przed zmianami](docs/design/analiza-ui-2026-12-29.html)
+
+W tabeli numer otwiera opis problemu, a „Po” prowadzi do przykładowego zrzutu z demo. Wyniki łączą oględziny, pomiary DOM, testy komponentów i próby w Chromium. Nie każda zmiana ma pomiar liczbowy.
+
+| Punkt | Widok | Wynik |
+|---|---|---|
+| [U01](docs/design/analiza-ui-2026-12-29.html#u1) | [Po](docs/design/ui-2026-12-30/pl390-2.jpg) | Do decyzji odróżnia zaległość od wybranego następnego kroku. |
+| [U02](docs/design/analiza-ui-2026-12-29.html#u2) | [Po](docs/design/ui-2026-12-30/pl390-padd.jpg) | Strzałka pomija główną akcję. Do notatki prowadzą dwa dotknięcia. |
+| [U03](docs/design/analiza-ui-2026-12-29.html#u3) | [Po](docs/design/ui-2026-12-30/pl390-colors.jpg) | Edycja i kosz 36 × 44 → 44 × 44 px, próbki 28 × 28 → 44 × 44 px. Kontrolka listy kroków ma teraz 44 px wysokości zamiast 32. |
+| [U04](docs/design/analiza-ui-2026-12-29.html#u4) | [Po](docs/design/ui-2026-12-30/pl390-more2.jpg) | Skrzynka podaje liczbę i opis „Do uporządkowania” bez przyrostka o rutynach. Nazwę sprawdza test. |
+| [U05](docs/design/analiza-ui-2026-12-29.html#u5) | [Po](docs/design/ui-2026-12-30/pl390-pin.jpg) | Wyszukiwanie „api” daje bezpośrednio trzy wyniki. Przypięcie i cofnięcie przeszły w obu językach. |
+| [U06](docs/design/analiza-ui-2026-12-29.html#u6) | [Po](docs/design/ui-2026-12-30/pl390-0.jpg) | Krótsza wskazówka gestu. Podział na Działania i Rutyny jest warunkowy. Na zrzucie dzień bez rutyn. |
+| [U07](docs/design/analiza-ui-2026-12-29.html#u7) | [Po](docs/design/ui-2026-12-30/pl390-search.jpg) | Fraza „bud” trafia z Wiedzy do wyszukiwania globalnego bez ponownego wpisywania. |
+| [U08](docs/design/analiza-ui-2026-12-29.html#u8) | [Po](docs/design/ui-2026-12-30/pl390-arch.jpg) | Archiwum i kosz grup są przy tytule. Po wyczyszczeniu filtrów pozostaje archiwum. W Działaniach zachowano bezpośredni skrót. |
+| [U09](docs/design/analiza-ui-2026-12-29.html#u9) | [Po](docs/design/ui-2026-12-30/pl390-1.jpg) | Na telefonie znikają zerowe liczniki. Na desktopie dane mają stałe kolumny. |
+| [U10](docs/design/analiza-ui-2026-12-29.html#u10) | [Po](docs/design/ui-2026-12-30/pl390-rf.jpg) | Czytelnia ma jeden wybór „Połącz” i dwa filtry ze wspólnym podsumowaniem. |
+| [U11](docs/design/analiza-ui-2026-12-29.html#u11) | [Po](docs/design/ui-2026-12-30/pl390-templates.jpg) | Tworzenie kopii ma osobną etykietę oraz opis widoku i akcji. |
+| [U12](docs/design/analiza-ui-2026-12-29.html#u12) | [Po](docs/design/ui-2026-12-30/pl390-layout.jpg) | Rozwinięty edytor nie powtarza kolejności zakładek. Preferencje urządzenia są opisane osobno. |
+| [U13](docs/design/analiza-ui-2026-12-29.html#u13) | [Po](docs/design/ui-2026-12-30/pl390-rows.jpg) | Pierwszy wiersz Działań w PL przy 390 px skrócił się ze 131 do 123 px. Kontrolka statusu na liście ma 48 × 44 px, w szczegółach 44 × 44 px. |
+| [U14](docs/design/analiza-ui-2026-12-29.html#u14) | [Po](docs/design/ui-2026-12-30/pl390-range.jpg) | „Na dziś lub przypięte” pozostaje zaznaczone w filtrach. Escape przywraca fokus. Menu priorytetu oferuje zmianę na przeciwną wartość. |
+| [U15](docs/design/analiza-ui-2026-12-29.html#u15) | [Po](docs/design/ui-2026-12-30/pl390-status.jpg) | Przytrzymanie otwiera status. Kliknięcie w szczegółach i cofnięcie sprawdzone w przeglądarce. |
+| [U16](docs/design/analiza-ui-2026-12-29.html#u16) | [Po](docs/design/ui-2026-12-30/pl390-6.jpg) | Identyczna nazwa projektu znika z drugiego wiersza, opis linku nadal ją podaje. Po zapisie nowego kroku fokus pozostaje w polu. |
+| [U17](docs/design/analiza-ui-2026-12-29.html#u17) | [Po](docs/design/ui-2026-12-30/pl390-9.jpg) | Odłączenie notatki jest obok jej tytułu. |
+| [U18](docs/design/analiza-ui-2026-12-29.html#u18) | [Po](docs/design/ui-2026-12-30/pl390-ka.jpg) | Jeden wybór rodzaju, pole „Treść” i konkretny przycisk zapisu. Pełny filtr zachowany dla typów spoza zakładek. |
+| [U19](docs/design/analiza-ui-2026-12-29.html#u19) | [Po](docs/design/ui-2026-12-30/pl1440-inshort.jpg) | Konwersje i odkładanie są pogrupowane. Krótki oryginał na desktopie rozwija się na żądanie. |
+| [U20](docs/design/analiza-ui-2026-12-29.html#u20) | [Po](docs/design/ui-2026-12-30/pl390-11.jpg) | Jedno pytanie i zapis w Skrzynce. Instrukcja iPhone’a pozostaje w ustawieniach. |
+| [U21](docs/design/analiza-ui-2026-12-29.html#u21) | [Po](docs/design/ui-2026-12-30/pl390-13.jpg) | Link nazywa bieżący tydzień. Wybór okresu korzysta z istniejącego mechanizmu. |
+| [U22](docs/design/analiza-ui-2026-12-29.html#u22) | [Po](docs/design/ui-2026-12-30/pl390-13.jpg) | Trzy zerowe karty zastępuje jedno zdanie po załadowaniu danych. Wariant niezerowy sprawdza test. |
+| [U23](docs/design/analiza-ui-2026-12-29.html#u23) | [Po](docs/design/ui-2026-12-30/pl390-12.jpg) | Puste zakładki nadal można wybrać. Formularze pomijają puste podsumowania kontekstu. |
+| [U24](docs/design/analiza-ui-2026-12-29.html#u24) | [Po](docs/design/ui-2026-12-30/pl390-14.jpg) | „Analizuj grupy” zastępuje ogólną akcję. Informacja o symulacji pozostaje. |
+| [U25](docs/design/analiza-ui-2026-12-29.html#u25) | [Po](docs/design/ui-2026-12-30/pl390-more2.jpg) | Skrzynka i grupy są przed skrótami. Wyszukiwanie globalne pozostaje przy lokalnym zakresie. |
+| [U26](docs/design/analiza-ui-2026-12-29.html#u26) | [Po](docs/design/ui-2026-12-30/pl360-signup.jpg) | Nazwę przestrzeni można edytować na żądanie. Sprawdzono także logowanie i odzyskiwanie bez wysyłania danych. |
+| [U27](docs/design/analiza-ui-2026-12-29.html#u27) | [Po](docs/design/ui-2026-12-30/pl390-missing.jpg) | Zachowano oba wyjścia z błędu. Pole wyszukiwania dostaje fokus. Sprawdzono też link z brakującego wpisu do historii tygodni. |
+
+**Zakres.** Chromium, demo, PL i EN, 360 i 390 × 844, 768 × 900 oraz 1440 × 900. Dodatkowe przejście przez 18 tras przy 768 × 1024 i 720 × 450. Brak przewijania poziomego dokumentu w zebranych próbach. Sprawdzono m.in. wybór zakresu, Escape, Tab, fokus, przytrzymanie, cofanie i archiwum. W emulacji dotyku przy 360 i 390 px w obu językach sprawdzono dwa dotknięcia do notatki z projektu, powrót ze strony błędu i cofnięcie ukończenia Działania. Testy obejmują też nazwy dostępne, zmianę tygodnia, wyszukiwanie i formularze.
+
+**Ograniczenia.** Zmniejszone okno sprawdza układ, nie zastępuje pełnej próby powiększenia 200%. Nie przeprowadzono kontroli wszystkich kombinacji klawiatury, czytnika, fizycznego telefonu, usług produkcyjnych ani wysyłki formularzy konta. Próby ekranów konta korzystały z lokalnej konfiguracji z zablokowanymi żądaniami zewnętrznymi.
+
+---
+
 # Kontrola redesignu A / Focus
 
 Data: 12 września 2026. Zakres: szczegóły pojedynczego Działania, Celu i Wiedzy.

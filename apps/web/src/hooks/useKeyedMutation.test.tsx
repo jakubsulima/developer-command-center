@@ -18,5 +18,8 @@ describe("useKeyedMutation", () => {
     expect(result.current.error("archive:one")).toBe("offline");
     await act(async () => result.current.retry("archive:one")?.());
     expect(failure).toHaveBeenCalledTimes(2);
+    act(() => result.current.clearError("archive:one"));
+    expect(result.current.error("archive:one")).toBeUndefined();
+    expect(result.current.retry("archive:one")).toBeUndefined();
   });
 });

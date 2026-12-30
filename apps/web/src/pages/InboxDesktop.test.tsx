@@ -337,6 +337,9 @@ it("zachowuje formularz po zmianie szerokości z desktopu na mobile i z powrotem
 it("po zwężeniu okna otwiera automatycznie wybrany wpis na żądanie użytkownika", async () => {
   const user = userEvent.setup();
   start();
+  expect(within(row("a")).getByRole("link")).toHaveAccessibleName("Pierwsza myśl");
+  expect(within(panel()).getByText("Pierwsza myśl")).not.toBeVisible();
+  await user.click(within(panel()).getByText("Oryginalny wpis"));
   expect(within(panel()).getByText("Pierwsza myśl")).toBeVisible();
   await act(async () => { desktop = false; mediaListeners.forEach((listener) => listener()); });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

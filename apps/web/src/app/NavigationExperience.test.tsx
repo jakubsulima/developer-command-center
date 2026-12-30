@@ -528,6 +528,7 @@ it("zmienia układ z Wiedzy bez zmiany wpisów i łączy książkę raz", async 
   };
   await save("reading");
   expect(await screen.findByText("Dodaj książkę")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Połącz z projektem" }));
   await user.click(screen.getByText("Połącz książkę"));
   await user.click(screen.getByRole("button", { name: "Połącz" }));
   await screen.findByRole("link", { name: "Otwórz Wiedzę: Lektura" });
@@ -549,6 +550,7 @@ it("otwiera pustą Czytelnię z opcjami dodania i połączenia", async () => {
   localStorage.setItem("command-center-state-v1", JSON.stringify(state));
   renderApp("/projects/empty");
   expect(await screen.findByText("Dodaj książkę")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Połącz z projektem" }));
   expect(screen.getByText("Połącz książkę")).toBeVisible();
 });
 
@@ -650,6 +652,7 @@ function renderReading(count: number) {
 
 it("distinguishes loading, failure and empty results when opening the picker", async () => {
   renderReading(0);
+  fireEvent.click(await screen.findByRole("button", { name: "Połącz z projektem" }));
   const open = await screen.findByText("Połącz książkę");
   const read = vi.spyOn(localPages, "pageLocalKnowledge").mockImplementationOnce(() => { throw Error("offline"); });
   try {
@@ -666,6 +669,7 @@ it("distinguishes loading, failure and empty results when opening the picker", a
 it("retries the next page after 50 linked books and links the last book once", async () => {
   renderReading(51);
   const user = userEvent.setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Połącz z projektem" }));
   await user.click(await screen.findByText("Połącz książkę"));
   const next = await screen.findByText("Załaduj starsze");
   expect(screen.queryByText("Brak dostępnych książek")).toBeNull();
@@ -678,6 +682,7 @@ it("retries the next page after 50 linked books and links the last book once", a
     expect(read.mock.calls[1]?.[1].cursor).toEqual(expect.objectContaining({ id: "book-49" }));
     await user.dblClick(screen.getByRole("button", { name: "Połącz" }));
     await screen.findByRole("link", { name: "Otwórz Wiedzę: Lektura 50" });
+    fireEvent.click(await screen.findByRole("button", { name: "Połącz z projektem" }));
     await user.click(screen.getByText("Połącz książkę"));
     const more = screen.queryByText("Załaduj starsze");
     if (more) await user.click(more);
@@ -954,6 +959,68 @@ it("po nieudanym zapisie w skupieniu zachowuje treść i umożliwia ponowienie",
   expect(attempt).toHaveBeenCalledTimes(2);
 });
 
+it("wyszukuje ostatnie Działanie po odziedziczonym Projekcie i czyści ukryty wybór", async () => {
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  state.areas[0]!.name = "Łódź";
+  state.actions = Array.from({length: 60}, (_, position) => ({
+    ...state.actions[0]!, id: "step-" + position, position, areaId: undefined, isNext: false,
+    goalId: position === 59 ? "nav-goal" : undefined, title: position < 58 ? "Inny " + position : "Krok"
+  }));
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderApp("/");
+  const open = await screen.findByRole("button", {name: "Przypnij istniejące"});
+  const search = () => screen.getByLabelText("Szukaj po tytule, Projekcie lub grupie");
+  await user.click(open);
+  await user.type(search(), "krok");
+  expect(within(screen.getByLabelText("Wybierz istniejące Działanie")).getAllByRole("button")).toHaveLength(2);
+  expect(screen.getByRole("button", {name: /Łódź/})).toBeVisible();
+  await user.type(search(), "xyz{Enter}");
+  expect(screen.getByText("Brak wyników.")).toBeVisible();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(open).toHaveFocus());
+  await user.click(open);
+  await user.type(search(), "LODZ");
+  await user.click(screen.getByRole("button", {name: /Krok.*Grupa działań Nawigacji.*Łódź/}));
+  await screen.findByRole("button", {name: "Cofnij"});
+  await user.click(open);
+  await user.type(search(), "lodz");
+  expect(screen.queryByRole("button", {name: /Łódź/})).toBeNull();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", {name: "Cofnij"}));
+  await user.click(open);
+  await user.type(search(), "nawigacji");
+  expect(await screen.findByRole("button", {name: /Łódź/})).toBeVisible();
+});
+
+it("przekłada wpis na piątek i po cofnięciu odczytuje poprzedni wtorek", async () => {
+  seedNavigationState();
+  const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+  const original = { id:"entry", kind:"text" as const, content:"Wracam we wtorek", status:"snoozed" as const,
+    createdAt:"2026-01-01T10:00:00.000Z", snoozedUntil:"2099-12-01T08:00:00.000Z", resolvedToIds:["nav-action"] };
+  state.inbox = [original];
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  const path = "/inbox?status=snoozed";
+  const page = renderApp(path);
+  const read = () => JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.inbox[0];
+  await user.click(await screen.findByRole("button", {name:/Więcej opcji wpisu/}));
+  await user.click(await screen.findByRole("menuitem", {name:"Wybierz datę powrotu"}));
+  const input = screen.getByLabelText(/Własna data/);
+  fireEvent.change(input, {target:{value:"2000-01-01"}});
+  expect(screen.getByRole("button", {name:"Odłóż"})).toBeDisabled();
+  fireEvent.change(input, {target:{value:"2099-12-04"}});
+  await user.click(screen.getByRole("button", {name:"Odłóż"}));
+  await waitFor(() => expect(read().snoozedUntil).toBe("2099-12-04T08:00:00.000Z"));
+  await user.click(await screen.findByRole("button", {name:"Cofnij"}));
+  await waitFor(() => expect(read()).toMatchObject(original));
+  page.unmount();
+  renderApp(path);
+  expect(await screen.findByText(/Wróci .*2099/)).toBeVisible();
+  expect(read()).toMatchObject(original);
+});
+
 it("tworzy rodzaj w edytorze, zapamiętuje wyjątek urządzenia i przywraca układ rodzaju", async () => {
   seedNavigationState();
   const user = userEvent.setup();
@@ -979,7 +1046,7 @@ it("tworzy rodzaj w edytorze, zapamiętuje wyjątek urządzenia i przywraca ukł
   expect(screen.getAllByRole("tab")[0]).toHaveAttribute("aria-selected", "true");
   for (const [value, name] of [["actions", "Działania"], ["", "Wiedza"]] as const) {
     await edit();
-    await user.click(screen.getByText("Moje preferencje"));
+    await user.click(screen.getByText("Moje preferencje na tym urządzeniu"));
     await user.selectOptions(screen.getByLabelText("Otwieraj na tym urządzeniu"), value);
     await click("Zapisz Projekt");
     await waitFor(() => expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true"));
@@ -1055,6 +1122,7 @@ it("otwiera ukrytą sekcję tylko z linku i zachowuje filtry oraz skróty układ
   expect(screen.queryByRole("tabpanel")).toBeNull();
   expect(screen.getByRole("button", { name: "Dodaj książkę" })).toBeVisible();
   expect(await screen.findByText("Brak wpisów tego typu")).toBeVisible();
+  await user.click(screen.getByText(/^Filtry ·/));
   await user.selectOptions(screen.getByLabelText("Typ Wiedzy"), "all");
   expect(await screen.findByRole("heading", { name: "Notatka (1)" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Dodaj w Projekcie Projekt Nawigacji" }));

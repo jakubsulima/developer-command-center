@@ -350,7 +350,9 @@ export function ReviewPage() {
             <div className="weekly-overview-layout">
               <Panel className="weekly-overview-results">
                 <WeeklyMetricsNotice available={weekly.metricsAvailable} />
-                <div className="weekly-overview-metrics" role="group" aria-label={t("Wyniki tego tygodnia")}>
+                {weekly.metricsAvailable && activityKinds.every(kind => activityCounts[kind] === 0)
+                  ? <p className="muted-copy">{t("W tym tygodniu nie ukończono działań ani nie dodano wiedzy lub postępów.")}</p>
+                  : <div className="weekly-overview-metrics" role="group" aria-label={t("Wyniki tego tygodnia")}>
                   {activityKinds.map((kind) => {
                     const { label, icon: Icon } = activityMetrics[kind];
                     const count = activityCounts[kind];
@@ -369,7 +371,7 @@ export function ReviewPage() {
                       <ChevronDown className="weekly-metric-chevron" aria-hidden="true" />
                     </button>;
                   })}
-                </div>
+                </div>}
                 <div id="weekly-activity-panel" hidden={!activityKind}>
                   {activityKind ? <section className="weekly-activity-detail" aria-labelledby="weekly-activity-title">
                     <div className="weekly-activity-detail-heading">
@@ -456,7 +458,7 @@ export function ReviewPage() {
                   <CurrentWeekPlanNotice read={planRead} />
                   {!planForThisWeek ? !planRead.pending && !planRead.error && <div className="weekly-overview-plan-empty">
                     <p className="muted-copy">{t("Brak planu na ten tydzień.")}</p>
-                    <Link className="weekly-overview-text-link" to={tabHref("plan", "current")}>{t("Otwórz Plan")}<ChevronRight aria-hidden="true" /></Link>
+                    <Link className="weekly-overview-text-link" to={tabHref("plan", "current")}>{t("Otwórz plan tego tygodnia")}<ChevronRight aria-hidden="true" /></Link>
                   </div> : executionPage.isPending ? <p className="muted-copy" role="status">{t("Wczytuję wykonanie zapisanego Planu…")}</p>
                     : executionPage.isError ? <p className="muted-copy" role="alert">
                       {t("Nie udało się pobrać wykonania Planu.")}{" "}<Button variant="ghost" onClick={() => void executionPage.refetch()}>{t("Spróbuj ponownie")}</Button>

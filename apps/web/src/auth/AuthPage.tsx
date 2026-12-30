@@ -34,6 +34,7 @@ export function AuthPage({ unavailableReset = false, recover = false }: { unavai
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [editingWorkspace, setEditingWorkspace] = useState(false);
   const [workspaceName, setWorkspaceName] = useState(t("Osobiste"));
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -105,8 +106,12 @@ export function AuthPage({ unavailableReset = false, recover = false }: { unavai
           {mode === "sign-up" && <>
             <Label htmlFor="auth-name">{t("Imię i nazwisko")}</Label>
             <Input id="auth-name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required />
-            <Label htmlFor="workspace-name">{t("Nazwa przestrzeni pracy")}</Label>
-            <Input id="workspace-name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} required />
+            {editingWorkspace || !workspaceName.trim() ? <>
+              <Label htmlFor="workspace-name">{t("Nazwa przestrzeni pracy")}</Label>
+              <Input id="workspace-name" autoFocus pattern=".*[^ ].*" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} required />
+            </> : <button type="button" className="auth-workspace-name" onClick={() => setEditingWorkspace(true)}>
+              {t("Nazwa przestrzeni pracy")} · {workspaceName} <span>{t("Zmień nazwę")}</span>
+            </button>}
           </>}
           <Label htmlFor="auth-email">{t("Adres e-mail")}</Label>
           <div className="input-with-icon"><Mail /><Input ref={emailInput} id="auth-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>

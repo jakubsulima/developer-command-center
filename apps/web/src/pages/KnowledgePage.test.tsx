@@ -425,12 +425,12 @@ it("otwiera nową notatkę pomimo zapisanych szkiców i umożliwia wznowienie st
   }
   start("/knowledge");
   for (const [kind, field, value] of [
-    ["Notatka", "Treść notatki", "Treść starej notatki"],
+    ["Notatka", "Treść", "Treść starej notatki"],
     ["Materiał", "Nazwa materiału", "Stary materiał"],
     ["Decyzja", "Co zostało zdecydowane?", "Stara decyzja"]
   ]) {
     await user.click(screen.getByText("Dodaj test"));
-    expect(await screen.findByLabelText("Treść notatki")).toHaveValue("");
+    expect(await screen.findByLabelText("Treść")).toHaveValue("");
     await user.click(screen.getByRole("button", { name: new RegExp(`^Wznów szkic: ${kind}`) }));
     expect(await screen.findByLabelText(field!)).toHaveValue(value);
     await user.keyboard("{Escape}");
@@ -441,7 +441,7 @@ it("zachowuje treść po zmianie rodzaju i zapisuje ją z klawiatury", async () 
   const user = userEvent.setup();
   start("/knowledge");
   await user.click(screen.getByText("Dodaj test"));
-  const note = await screen.findByLabelText("Treść notatki");
+  const note = await screen.findByLabelText("Treść");
   await waitFor(() => expect(note).toHaveFocus());
   expect(screen.queryByRole("button", { name: /^Wznów szkic/ })).not.toBeInTheDocument();
   await user.keyboard("Treść, która ma zostać");
@@ -449,8 +449,8 @@ it("zachowuje treść po zmianie rodzaju i zapisuje ją z klawiatury", async () 
   await user.selectOptions(kind, "decision");
   expect(screen.getByLabelText("Uzasadnienie i konsekwencje")).toHaveValue("Treść, która ma zostać");
   await user.selectOptions(kind, "note");
-  expect(screen.getByLabelText("Treść notatki")).toHaveValue("Treść, która ma zostać");
-  screen.getByLabelText("Treść notatki").focus();
+  expect(screen.getByLabelText("Treść")).toHaveValue("Treść, która ma zostać");
+  screen.getByLabelText("Treść").focus();
   await user.keyboard("{Control>}{Enter}{/Control}");
   await waitFor(() => expect(createdInputs).toHaveLength(1));
   expect(createdInputs[0]).toMatchObject({ kind: "note", detail: "Treść, która ma zostać" });
@@ -478,7 +478,7 @@ it("pokazuje nową notatkę poza pierwszą stroną, deduplikuje ją i respektuje
   pageItems = state.knowledge.slice(0, 50);
   start("/knowledge?kind=note");
   await user.click(screen.getByText("Dodaj test"));
-  await user.type(await screen.findByLabelText("Treść notatki"), "Nowa myśl");
+  await user.type(await screen.findByLabelText("Treść"), "Nowa myśl");
   await user.click(screen.getByRole("button", { name: "Zapisz notatkę" }));
   expect(await screen.findByRole("link", { name: "Nowa myśl" })).toBeInTheDocument();
   await user.click(screen.getByText("Doładuj stronę test"));
@@ -494,7 +494,7 @@ it("wybiera źródłową książkę spoza początkowo załadowanej Wiedzy", asyn
   mocks.page.mockImplementation((_collection, _size, options) => ({ data: { items: options?.knowledgeKind === "resource" ? [book] : [], totalCount: 1 }, isPending: false, isError: false, hasNextPage: false }));
   start("/knowledge");
   await user.click(screen.getByText("Dodaj test"));
-  await user.type(await screen.findByLabelText("Treść notatki"), "Notatka do źródła");
+  await user.type(await screen.findByLabelText("Treść"), "Notatka do źródła");
   await user.click(screen.getByText("Szczegóły", { exact: true }));
   await user.selectOptions(screen.getByLabelText(/Materiał źródłowy/), "off-page-book");
   await user.click(screen.getByRole("button", { name: "Zapisz notatkę" }));

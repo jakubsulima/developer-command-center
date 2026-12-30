@@ -1,5 +1,11 @@
 # Kierunek wizualny i projektowanie z AI
 
+## Akcje i liczniki
+
+- Rozdziel główną akcję projektu od strzałki z pozostałymi możliwościami. Nie powtarzaj jej w rozwijanym menu.
+- Przy małej ikonie lub próbce koloru zachowaj pole dotyku co najmniej 44 × 44 px. Zostaw 8 px między próbkami i pozwól palecie się zawijać.
+- Licznik w nawigacji opisuj w kontekście jego sekcji. Jeżeli suma obejmuje różne rodzaje wpisów, pokaż podział przy liczniku.
+
 ## Cel
 
 Interfejs ma przypominać spokojne centrum operacyjne, a nie rozbudowany panel analityczny. Najważniejsze pytanie każdego ekranu brzmi:
@@ -30,8 +36,8 @@ Punkty odniesienia:
 - Lewa nawigacja: 224–240 px.
 - Prawy panel kontekstowy: 300–340 px.
 - Środkowa kolumna: elastyczna, maksymalnie około 1000 px.
-- Bazowa siatka odstępów: 4 px.
-- Skala odstępów: 4, 8, 12, 16, 24, 32 i 48 px.
+- Bazowa siatka odstępów wynosi 8 px.
+- Stosujemy odstępy 0, 8, 16, 24, 32 i 48 px oraz większe wielokrotności 8 px.
 - Maksymalnie trzy poziomy powierzchni: canvas, panel, element interaktywny.
 - Promień: 8 px dla kontrolek, 12 px dla paneli.
 - Cień tylko dla elementów unoszących się nad interfejsem; zwykłe panele oddziela border.

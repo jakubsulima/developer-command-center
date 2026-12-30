@@ -95,6 +95,7 @@ describe("AuthPage", () => {
     renderAuth({ signUp });
     await user.click(screen.getByRole("tab", { name: "Nowe konto" }));
     await user.type(screen.getByLabelText("Imię i nazwisko"), "Ada Lovelace");
+    await user.click(screen.getByRole("button", { name: /Zmień nazwę/ }));
     await user.clear(screen.getByLabelText("Nazwa przestrzeni pracy"));
     await user.type(screen.getByLabelText("Nazwa przestrzeni pracy"), "Laboratorium");
     await user.type(screen.getByLabelText("Adres e-mail"), "ada@example.com");

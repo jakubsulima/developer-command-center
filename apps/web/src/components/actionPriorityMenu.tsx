@@ -1,22 +1,16 @@
-import { Check, Circle, Flag } from "lucide-react";
+import { Circle, Flag } from "lucide-react";
 import { t } from "../i18n/language";
 import type { ActionPriority, GoalAction } from "../domain/types";
 import type { useStore } from "../app/useStore";
 import type { useKeyedMutation } from "../hooks/useKeyedMutation";
 
-const priorities = ["normal", "high"] as const;
-
 export function actionPriorityMenuItems(action: GoalAction, onChange: (priority: ActionPriority) => void) {
-  return priorities.map((priority) => {
-    const checked = (action.priority ?? "normal") === priority;
-    const Icon = checked ? Check : priority === "high" ? Flag : Circle;
-    return {
-      label: priority === "high" ? t("Priorytet: Wysoki") : t("Priorytet: Normalny"),
-      icon: <Icon aria-hidden="true" />,
-      checked,
-      onClick: () => { if (!checked) onChange(priority); }
-    };
-  });
+  const high = action.priority === "high";
+  return [{
+    label: high ? t("Przywróć normalny priorytet") : t("Ustaw wysoki priorytet"),
+    icon: high ? <Circle aria-hidden="true" /> : <Flag aria-hidden="true" />,
+    onClick: () => onChange(high ? "normal" : "high")
+  }];
 }
 
 export function changeActionPriority(

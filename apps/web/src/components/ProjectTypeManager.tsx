@@ -2,7 +2,7 @@ import { ProjectLayoutEditor } from "./ProjectLayoutEditor";
 import { useState } from "react";
 
 import { useStore } from "../app/useStore";
-import { projectPresets, resolveLayout, validProjectType } from "../domain/projectPresets";
+import { projectPresets, primaryLabels, tabLabels, resolveLayout, validProjectType } from "../domain/projectPresets";
 import type { ProjectLayout, ProjectPreset, ProjectType } from "../domain/types";
 import { t } from "../i18n/language";
 import { Modal } from "./Modal";
@@ -76,16 +76,16 @@ export function ProjectTypeManager({ onClose, fromProject }: {
         {editing && changedFields.length > 0 && <small role="status">{changedFields.join(", ")} · {t("Projekty objęte zmianą: {0}, w tym archiwalne: {1}", affected.length, affected.filter(area => area.visibility === "archived").length)}</small>}
         {fromProject && <small>{t("Zapiszesz sam układ. Projekt pozostanie bez zmian.")}</small>}
         <div className="project-type-actions">
-          <Button variant="primary" type="submit" disabled={!!invalid} loading={busy}>{editing ? t("Zastosuj do wszystkich") : t("Zapisz")}</Button>
           {editing && <Button type="button" onClick={() => copy(draft)}>{t("Zapisz jako nowy szablon")}</Button>}
-          <Button type="button" variant="ghost" onClick={() => fromProject ? onClose() : start(null)}>{t("Wróć")}</Button>
+          <Button type="button" variant="ghost" onClick={() => fromProject ? onClose() : start(null)}>{t("Anuluj")}</Button>
+          <Button variant="primary" type="submit" disabled={!!invalid} loading={busy}>{editing ? t("Zastosuj do wszystkich") : t("Zapisz")}</Button>
         </div>
       </fieldset>
     </form> : <div className="project-type-editor">
-      <strong>{t("Wybierz układ początkowy")}</strong>
-      <strong>{t("Wbudowane")}</strong>
+      <strong>{t("Utwórz własny szablon na podstawie wbudowanego")}</strong>
+      <small>{t("Szablon wybierzesz podczas tworzenia lub edycji projektu.")}</small>
       {Object.values(projectPresets).map(base => <div key={base.id} className="project-type-row">
-        <span>{base.label}</span><Button variant="ghost" disabled={busy} onClick={() => start(fresh(base.id))}>{t("Utwórz kopię")}</Button>
+        <span>{base.label}<br /><small>{tabLabels[base.defaultView]} · {primaryLabels[base.primary]}</small></span><Button variant="ghost" disabled={busy} onClick={() => start(fresh(base.id))}>{t("Utwórz kopię")}</Button>
       </div>)}
       {!!types.length && <strong>{t("Własne")}</strong>}
       {types.map(type => <div key={type.id}>

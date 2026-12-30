@@ -28,14 +28,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useInboxItem } from "../hooks/useInboxItem";
 import { KnowledgeSuggestions } from "../components/KnowledgeSuggestions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlarmClock, Archive, Check, File, Flag, Inbox, Link2, ListPlus, Mic, RotateCcw, Sparkles, TextCursorInput, Trash2 } from "lucide-react";
+import { AlarmClock, Archive, CalendarDays, Check, File, Flag, Inbox, Link2, ListPlus, Mic, RotateCcw, Sparkles, TextCursorInput, Trash2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { Modal } from "../components/Modal";
 import { useActionFeedback } from "../components/action-feedback-context";
 import { Button, EmptyState, ListSkeleton, Panel } from "../components/ui";
 import type { GoalKind, InboxItem, InboxKind, ReadingStatus } from "../domain/types";
-import { tomorrowAtLocalTime } from "../domain/inbox";
+import { inboxReturnDates, inboxReturnTime, tomorrowAtLocalTime } from "../domain/inbox";
 import { useKeyedMutation } from "../hooks/useKeyedMutation";
 import { mergePagedItems, useWorkspaceInfinitePage } from "../hooks/useWorkspaceInfinitePage";
 import { recordFirstFlowStage } from "../lib/firstFlow";
@@ -472,11 +472,23 @@ export function KnowledgeInbox() {
     await setInboxStatus(candidate.id, "someday");
     notifyUndo({ message: t("Przeniesiono do Kiedyś / Może."), undo: () => setInboxStatus(candidate.id, candidate.status) });
   };
-  const changeStatus = async (candidate: InboxItem, status: "snoozed" | "discarded") => {
-    const until = status === "snoozed" ? tomorrowAtLocalTime(new Date(), state.workspaceTimezone) : undefined;
+  const [snoozeTarget, setSnoozeTarget] = useState<InboxItem>();
+  const [returnDate, setReturnDate] = useState("");
+  const returnDates = inboxReturnDates(today);
+  const returnLabel = (until: string) => t("Wróci {0}", new Date(until).toLocaleString(locale, {
+    timeZone: state.workspaceTimezone, dateStyle: "medium", timeStyle: "short"
+  }));
+  const closeSnooze = () => { setSnoozeTarget(undefined); setReturnDate(""); };
+  const changeStatus = async (candidate: InboxItem, status: "snoozed" | "discarded", date?: string) => {
+    const now = new Date();
+    const zone = state.workspaceTimezone;
+    if (date && date <= localDateForTimeZone(now, zone)) throw new Error(t("Wybierz przyszły dzień."));
+    const until = status === "discarded" ? undefined : date ? inboxReturnTime(date, zone) : tomorrowAtLocalTime(now, zone);
     await setInboxStatus(candidate.id, status, until);
-    notifyUndo({ message: status === "snoozed" ? t("Odłożono do jutra.") : t("Przechwycenie odrzucone."), undo: () => setInboxStatus(candidate.id, candidate.status, candidate.snoozedUntil) });
+    notifyUndo({ message: until ? returnLabel(until) : t("Przechwycenie odrzucone."), undo: () => setInboxStatus(candidate.id, candidate.status, candidate.snoozedUntil) });
   };
+  const snoozeOn = (candidate: InboxItem, date: string) =>
+    runInboxOperation(candidate, () => changeStatus(candidate, "snoozed", date));
   const runInboxOperation = async (candidate: InboxItem, operation?: () => Promise<void>) => {
     if (busyRef.current || aiLoading) return;
     if (!formDraft.flush() || !noteDraft.flush()) {
@@ -489,6 +501,7 @@ export function KnowledgeInbox() {
     try {
       const succeeded = operation ? await mutation.run(key, operation) : await mutation.retry(key)?.();
       if (succeeded) {
+        closeSnooze();
         dismissSuccess.current?.();
         if (candidate.status === "unprocessed") setCompleted(true);
         if (batchLeft > 1 && candidate.id === item?.id) {
@@ -537,7 +550,10 @@ export function KnowledgeInbox() {
   const linkedActions = (inboxItems.find(entry => entry.id === item?.id)?.resolvedToIds ?? item?.resolvedToIds ?? []).filter(id => state.actions.some(a => a.id === id));
   const quickDecisions = <>
     <Button onClick={() => item && runInboxOperation(item, () => done(item))}><Check />{t("Oznacz jako wykonane")}</Button>
-    <Button variant={desktop ? "ghost" : "secondary"} onClick={() => item && runInboxOperation(item, () => changeStatus(item, "snoozed"))}><AlarmClock aria-hidden="true" />{t("Odłóż do jutra")}</Button>
+    <div className="inbox-defer" role="group" aria-label={t("Odłóż")}>
+      <Button variant={desktop ? "ghost" : "secondary"} onClick={() => item && runInboxOperation(item, () => changeStatus(item, "snoozed"))}><AlarmClock aria-hidden="true" />{t("Odłóż do jutra")}</Button>
+      <Button variant={desktop ? "ghost" : "secondary"} onClick={() => setSnoozeTarget(item)}><CalendarDays aria-hidden="true" />{t("Wybierz datę powrotu")}</Button>
+    </div>
   </>;
   const secondaryDecisions = <>
     <Button onClick={() => item && runInboxOperation(item, () => someday(item))}><Inbox aria-hidden="true" />{t("Kiedyś / Może")}</Button>
@@ -595,7 +611,7 @@ export function KnowledgeInbox() {
     : view === "unprocessed" ? completed ? t("Wszystko uporządkowane") : t("Skrzynka jest pusta")
     : t("Brak elementów w tym widoku");
   const emptyDetail = filtered ? filterSummary : hasNextPage ? t("Możesz wczytać kolejne wpisy.")
-    : view === "snoozed" ? t("Tutaj zobaczysz wpisy odłożone do jutra.")
+    : view === "snoozed" ? t("Tutaj zobaczysz odłożone wpisy i daty ich powrotu.")
     : view !== "unprocessed" ? t("Możesz wrócić do innego widoku Skrzynki.")
     : completed ? t("Nie ma więcej wpisów do przejrzenia.") : t("Dodaj link lub treść do Skrzynki. Uporządkujesz go później bez tracenia oryginału.");
   const finishedContent = desktop && finished ? <Panel className="inbox-finished">
@@ -663,6 +679,9 @@ export function KnowledgeInbox() {
         label: t("Odłóż do jutra"), icon: <AlarmClock />,
         onClick: () => void runInboxOperation(candidate, () => changeStatus(candidate, "snoozed"))
       };
+      const chooseDate = {
+        label: t("Wybierz datę powrotu"), icon: <CalendarDays />, onClick: () => setSnoozeTarget(candidate)
+      };
       const discard = {
         label: t("Odrzuć"), icon: <Trash2 />,
         onClick: () => void runInboxOperation(candidate, () => changeStatus(candidate, "discarded"))
@@ -671,6 +690,7 @@ export function KnowledgeInbox() {
         complete,
         assign,
         snooze,
+        chooseDate,
         {label:t("Kiedyś / Może"), icon:<Inbox/>, onClick: () => void runInboxOperation(candidate, () => someday(candidate))},
         discard
       ];
@@ -707,7 +727,7 @@ export function KnowledgeInbox() {
           <small id={`inbox-meta-${candidate.id}`} className="inbox-result-meta">
             {source && description ? `${new URL(source).hostname.replace(/^www\./,"")} · ` : ""}
             {candidate.snoozedUntil
-              ? t("Wróci {0}", new Date(candidate.snoozedUntil).toLocaleString(locale, { timeZone: state.workspaceTimezone, dateStyle: "medium", timeStyle: "short" }))
+              ? returnLabel(candidate.snoozedUntil)
               : day(candidate) !== t("Wcześniej") && view === "unprocessed"
               ? new Date(candidate.createdAt).toLocaleTimeString(locale, { timeZone: state.workspaceTimezone, timeStyle: "short" })
               : new Date(candidate.createdAt).toLocaleDateString(locale, { timeZone: state.workspaceTimezone, dateStyle: "medium" })}
@@ -715,8 +735,8 @@ export function KnowledgeInbox() {
           {mutation.error(key) ? <p className="inline-mutation-error" role="alert">{mutation.error(key)} <button type="button" disabled={saving || aiLoading} onClick={() => void runInboxOperation(candidate)}>{t("Spróbuj ponownie")}</button></p> : null}
         </div>
         <div className="inbox-result-actions">
-          {view === "unprocessed" ? <AddMenu iconOnly label={t("Więcej opcji wpisu")} ariaLabel={t("Więcej opcji wpisu") + " · " + content.slice(0, 60)} disabled={saving || aiLoading}
-            items={actions} />
+          {view === "unprocessed" || view === "snoozed" ? <AddMenu iconOnly label={t("Więcej opcji wpisu")} ariaLabel={t("Więcej opcji wpisu") + " · " + content.slice(0, 60)} disabled={saving || aiLoading}
+            items={view === "snoozed" ? [restore, chooseDate] : actions} />
           : <Button variant="ghost" title={restore.label} aria-label={restore.label} loading={mutation.isBusy(key)} disabled={saving || aiLoading} onClick={restore.onClick}>{restore.icon}</Button>}
         </div>
       </InboxRow></Fragment>;
@@ -725,12 +745,14 @@ export function KnowledgeInbox() {
     {inboxPage.hasNextPage && !isError ? <div className="list-pagination"><Button loading={inboxPage.isFetchingNextPage} onClick={() => void inboxPage.fetchNextPage()}>{t("Załaduj starsze")}</Button></div> : null}
     </div>
     </div>
-    <InboxProcessingSurface onBack={intent && !completion.receipt ? backToDecision : undefined} desktop={desktop} open={Boolean(item) && (desktop || !automaticSelection || Boolean(intent))} busy={saving || aiLoading} title={panelTitle} focusKey={item ? `process:${item.id}` : finished ? "finished" : requestedId ? `source:${requestedId}` : ""} focusOnOpen={!automaticSelection} onClose={() => close()} idle={finished ? finishedContent : requestedId ? <div className="inbox-readonly-source">{sourcePreview}</div> : null}><div className={intent || aiProposal ? "quick-add" : "quick-add inbox-decision"}><CreationBody><fieldset className="creation-fields" disabled={saving || aiLoading || Boolean(completion.receipt)}>
+    <InboxProcessingSurface onBack={intent && !completion.receipt ? backToDecision : undefined} desktop={desktop} open={Boolean(item) && (desktop || (!snoozeTarget && (!automaticSelection || Boolean(intent))))} busy={saving || aiLoading} title={panelTitle} focusKey={item ? `process:${item.id}` : finished ? "finished" : requestedId ? `source:${requestedId}` : ""} focusOnOpen={!automaticSelection} onClose={() => close()} idle={finished ? finishedContent : requestedId ? <div className="inbox-readonly-source">{sourcePreview}</div> : null}><div className={intent || aiProposal ? "quick-add" : "quick-add inbox-decision"}><CreationBody><fieldset className="creation-fields" disabled={saving || aiLoading || Boolean(completion.receipt)}>
       {item && !intent && <>{item.content.length > 520 || item.content.split("\n").length > 8 ?
         <details className="inbox-original inbox-long-entry">
           <summary>{t("Oryginalny wpis")}<span>{Array.from(item.content.split("\n").slice(0, 3).join(" ")).slice(0, 100).join("")}…</span></summary>
           <blockquote className="inbox-source-preview">{item.content}</blockquote>
-        </details> : <blockquote className="inbox-source-preview" tabIndex={0}>{item.content}</blockquote>}
+        </details> : desktop && !sourceAddress && item.content.length <= 60 && !item.content.includes("\n") && visible.some(entry => entry.id === item.id)
+          ? <details className="inbox-original" key={item.id}><summary>{t("Oryginalny wpis")}</summary><blockquote className="inbox-source-preview">{item.content}</blockquote></details>
+          : <blockquote className="inbox-source-preview" tabIndex={0}>{item.content}</blockquote>}
         {sourceAddress && <LinkPreview entry={item} address={sourceAddress} expanded />}</>}
       {item && !intent && linkedActions.map(id => <Panel key={id}>
         <Link to={routeForEntity({type:"action",id})}>{state.actions.find(action => action.id === id)?.title}</Link>
@@ -754,11 +776,10 @@ export function KnowledgeInbox() {
             <span><strong>{label}</strong>{suggested && <small id="capture-reason" aria-hidden="true"><b>{reason}</b></small>}</span>
           </button>;
         })}
-        {!desktop && <div className="inbox-quick">{quickDecisions}</div>}
+        <div className="inbox-quick">{quickDecisions}</div>
         <details key={item?.id} className="inbox-more">
           <summary>{t("Więcej możliwości")}</summary>
           <Button onClick={() => chooseIntent("goal")}><Flag aria-hidden="true" />{t("Utwórz grupę")}</Button>
-          {desktop && quickDecisions}
           {secondaryDecisions}
           {aiErrorMessage}
         </details>
@@ -785,6 +806,25 @@ export function KnowledgeInbox() {
 
       </>}
     </fieldset>{error ? <p className="auth-message error" role="alert">{error}</p> : null}</CreationBody>{intent || completion.receipt ? <CreationFooter><Button variant="ghost" disabled={saving} onClick={() => close()}>{t("Anuluj")}</Button><Button variant="primary" loading={saving} disabled={!completion.receipt && ((intent === "knowledge" && form.knowledgeKind === "note" ? !noteDraft.value.detail.trim() : !form.title.trim()) || (intent === "knowledge" && form.knowledgeKind !== "note" && knowledgeKindGuidance[form.knowledgeKind].detailRequired && !form.detail.trim()))} onClick={() => void finish()}><Check />{completion.receipt ? t("Usuń zapisany szkic") : intent === "knowledge" && form.knowledgeKind === "note" ? t("Zapisz notatkę") : intent === "knowledge" ? knowledgeKindGuidance[form.knowledgeKind].saveLabel : t("Zapisz")}</Button></CreationFooter> : null}</div></InboxProcessingSurface>
+    <Modal open={Boolean(snoozeTarget)} title={t("Wybierz datę powrotu")} closeDisabled={saving} onClose={closeSnooze}>
+      {snoozeTarget && <form className="inbox-return" onSubmit={event => {
+        event.preventDefault();
+        if (returnDate > today) void snoozeOn(snoozeTarget, returnDate);
+      }}>
+        {returnDates.map((date, index) => <Button key={date} type="button" disabled={saving} onClick={() => snoozeOn(snoozeTarget, date)}>
+          {index === 0 ? t("Jutro") : index === returnDates.length - 1 ? t("Za 7 dni") : t("Najbliższy poniedziałek")}
+          <small>{returnLabel(inboxReturnTime(date, state.workspaceTimezone))}</small>
+        </Button>)}
+        <label className="field-label" htmlFor="inbox-return-date">{t("Własna data")} · {state.workspaceTimezone}</label>
+        <input type="date" id="inbox-return-date" required min={returnDates[0]} disabled={saving} value={returnDate} onChange={event => setReturnDate(event.target.value)} />
+        {returnDate && <small role="status">{returnDate > today ? returnLabel(inboxReturnTime(returnDate, state.workspaceTimezone)) : t("Wybierz przyszły dzień.")}</small>}
+        {(mutation.error(`status:${snoozeTarget.id}`) || error) && <p role="alert">{mutation.error(`status:${snoozeTarget.id}`) || error}</p>}
+        <div className="modal-actions">
+          <Button type="button" disabled={saving} onClick={closeSnooze}>{t("Anuluj")}</Button>
+          <Button type="submit" variant="primary" loading={saving} disabled={returnDate <= today}>{t("Odłóż")}</Button>
+        </div>
+      </form>}
+    </Modal>
   </div>;
 }
 

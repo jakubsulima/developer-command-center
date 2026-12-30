@@ -70,3 +70,6 @@
 .layout-editor small { color: var(--muted-foreground); }
 .project-filter-reset { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .project-filter-reset input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; }
+
+.project-preset-field:has(> details[open]) .project-tab-preview { display: none; }
+.project-type-actions .button-primary { margin-inline-start: auto; }

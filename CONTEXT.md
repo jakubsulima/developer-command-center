@@ -121,6 +121,8 @@ pozostaje niezależna od Projektu, grupy i notatki źródłowej.
 - **Na dziś** na Starcie obejmuje otwarte, niezablokowane Działania zaplanowane
   na dziś lub przypięte. Termin i przypięcie są niezależne. Licznik **Zaległe**
   odpowiada filtrowi listy, także dla blokad. Blokada nie jest gotowym krokiem.
+- „Przypnij istniejące” wyszukuje po tytule, grupie i Projekcie, także odziedziczonym z grupy. Wybór wyniku przypina od razu z możliwością cofnięcia. Wybrana wcześniej podpowiedź wymaga potwierdzenia.
+- Na liście i w szczegółach przycisk ukończenia pozwala cofnąć zmianę. Przytrzymanie otwiera wybór statusu.
 - **Do sprawdzenia dzisiaj** pokazuje blokady z osiągniętą datą kontroli i aktywną
   Wiedzę z terminem powrotu do dziś włącznie, według strefy Workspace.
 - **Kontynuuj** wznawia ostatnio otwarte Działanie w toku, niezależnie od

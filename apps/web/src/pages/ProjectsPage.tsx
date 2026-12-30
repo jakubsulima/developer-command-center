@@ -117,9 +117,10 @@ export function ProjectsPage() {
         </div> : null}
         {view !== "active" && project.description?.trim() ? <p className="project-row-description">{project.description.trim()}</p> : null}
         <div className="project-row-metrics">
-          <span><small>{t("Grupy")}</small><strong>{counts.goals}</strong></span>
-          <span><small>{t("Działania")}</small><strong>{counts.actions}</strong></span>
-          <span><small>{t("Wiedza")}</small><strong>{counts.knowledge}</strong></span>
+          {!desktop && !counts.goals && !counts.actions && !counts.knowledge && <span>{t("Brak powiązań")}</span>}
+          {(desktop || counts.goals > 0) && <span><small>{t("Grupy")}</small><strong>{counts.goals}</strong></span>}
+          {(desktop || counts.actions > 0) && <span><small>{t("Działania")}</small><strong>{counts.actions}</strong></span>}
+          {(desktop || counts.knowledge > 0) && <span><small>{t("Wiedza")}</small><strong>{counts.knowledge}</strong></span>}
         </div>
         {view !== "active" ? <div className="project-row-history">
           <Badge tone="neutral">{view === "archived" ? t("Archiwum") : t("W koszu")}</Badge>

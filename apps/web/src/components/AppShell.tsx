@@ -3,7 +3,7 @@ import { locale, t } from "../i18n/language";
 import { CreationDialog } from "./CreationForm";
 import { AddMenu, type AddMenuItem } from "./AddMenu";
 import { lazy, Suspense, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Cloud, CloudOff, Download, Flag, FolderKanban, Inbox, LogOut, Menu, Plus, Repeat2, RotateCcw, Search, Settings, Sparkles, SquarePen } from "lucide-react";
+import { Archive, CalendarCheck, CalendarDays, CheckSquare, ChevronRight, Cloud, CloudOff, Download, Flag, FolderKanban, Inbox, LogOut, Menu, Plus, Repeat2, RotateCcw, Search, Settings, Sparkles, SquarePen } from "lucide-react";
 import { Link, matchPath, NavLink, useLocation } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { useAuth } from "../auth/useAuth";
@@ -91,7 +91,9 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
   const quickAddReturnFocus = useRef<HTMLElement | null>(null);
   const mobileLayout = useMobileLayout();
   const desktop = useDesktopLayout();
+  const [searchTerm, setSearchTerm] = useState<string>();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const closeGlobalSearch = () => { setMobileSearchOpen(false); setSearchTerm(undefined); };
   const [profileCenterOpen, setProfileCenterOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileHeaderHidden, setMobileHeaderHidden] = useState(false);
@@ -177,6 +179,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
     setQuickAddOpen(false);
     setCaptureOpen(false);
     setMobileSearchOpen(false);
+    setSearchTerm(undefined);
     setProfileCenterOpen(false);
     setProfileMenuOpen(false);
   }, [loadingView]);
@@ -257,7 +260,10 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
   if (loading) return <AppLoading label={t("Ładowanie przestrzeni pracy…")} />;
 
   return (
-    <PageSearchContext.Provider value={searchScope}>
+    <PageSearchContext.Provider value={searchScope && { ...searchScope, onSearchEverywhere: (term) => {
+      setSearchTerm(term);
+      setMobileSearchOpen(true);
+    } }}>
     <PageActionsContext.Provider value={
       addAction ? <>
         {(!addAction.menu || addAction.quickAdd) && <Button className={`page-add-button${addIsOpen ? " is-active" : ""}`}
@@ -265,7 +271,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
           title={addAction.label} aria-expanded={addAction.inline ? undefined : addIsOpen} aria-haspopup={addAction.inline ? undefined : "dialog"} onClick={triggerAdd}>
           <Plus /><span>{addAction.label}</span>
         </Button>}
-        {addAction.menu && <AddMenu iconOnly={Boolean(addAction.quickAdd)} label={addAction.menuLabel ?? addAction.label} ariaLabel={addAction.menuLabel ?? addAction.ariaLabel} shortcutCount={addAction.shortcutCount}
+        {!!addAction.menu?.length && <AddMenu iconOnly={Boolean(addAction.quickAdd)} label={addAction.menuLabel ?? addAction.label} ariaLabel={addAction.menuLabel ?? addAction.ariaLabel} shortcutCount={addAction.shortcutCount}
           items={addAction.menu} disabled={loadingView} onSelect={openQuickAdd} />}
       </> : null
     }>
@@ -295,7 +301,7 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
             {exportState === "error" ? <p className="inline-mutation-error" role="alert">{t("Nie udało się wyeksportować danych. Spróbuj ponownie.")}</p> : null}
             {mode === "supabase" ? <button className="danger" role="menuitem" onClick={() => { setProfileMenuOpen(false); leaveAccount(); }}><LogOut /><span>{t("Wyloguj się")}</span></button> : null}
           </div> : null}
-          <button className="profile-row" type="button" disabled={loadingView} aria-disabled={loadingView || undefined} aria-expanded={profileMenuOpen} aria-controls="profile-menu" aria-label={t("Otwórz menu profilu")} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar className="avatar"><AvatarFallback className="bg-transparent text-inherit">{initials}</AvatarFallback></Avatar><span><strong>{user?.name}</strong><small>{mode === "demo" ? t("Tryb demonstracyjny") : user?.email}</small></span><ChevronDown /></button>
+          <button title={t("Ustawienia")} className="profile-row" type="button" disabled={loadingView} aria-disabled={loadingView || undefined} aria-expanded={profileMenuOpen} aria-controls="profile-menu" aria-label={t("Otwórz menu profilu")} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar className="avatar"><AvatarFallback className="bg-transparent text-inherit">{initials}</AvatarFallback></Avatar><span><strong>{user?.name}</strong><small>{mode === "demo" ? t("Tryb demonstracyjny") : user?.email}</small></span><Settings aria-hidden="true" /></button>
         </div>
       </aside>
 
@@ -334,18 +340,9 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
       </nav>
       <CreationDialog open={captureOpen} closeDisabled={captureSaving} title={t("Szybki zapis")} className="quick-capture-modal" onClose={() => { if (!captureCloseGuard.current || captureCloseGuard.current()) setCaptureOpen(false); }}><QuickCapture onSavingChange={setCaptureSaving} closeGuard={captureCloseGuard} onClose={() => setCaptureOpen(false)} /></CreationDialog>
       {quickAddSession ? <Suspense fallback={<CreationDialog open={quickAddOpen} title={t("Dodaj")} initialFocus="none" onClose={closeQuickAdd}><p role="status">{t("Otwieranie formularza…")}</p></CreationDialog>}><QuickAdd key={quickAddSession} open={quickAddOpen} request={quickAddRequest} onClose={closeQuickAdd} /></Suspense> : null}
-      <Modal open={mobileSearchOpen} title={t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocusSelector="#mobile-global-search" initialFocus="input" exitDurationMs={160} onClose={() => setMobileSearchOpen(false)}><PageSearchContext.Provider value={undefined}><div className="mobile-global-search"><GlobalSearch visible={mobileSearchOpen} id="mobile-global-search" onNavigate={() => setMobileSearchOpen(false)} /></div></PageSearchContext.Provider></Modal>
+      <Modal open={mobileSearchOpen} title={t("Wyszukiwanie globalne")} className="search-modal" backdropClassName="search-backdrop" initialFocusSelector="#mobile-global-search" initialFocus="input" exitDurationMs={160} onClose={closeGlobalSearch}><PageSearchContext.Provider value={undefined}><div className="mobile-global-search"><GlobalSearch key={searchTerm} initialQuery={searchTerm} visible={mobileSearchOpen} id="mobile-global-search" onNavigate={closeGlobalSearch} /></div></PageSearchContext.Provider></Modal>
       <Sheet open={profileCenterOpen} title={t("Więcej")} onOpenChange={setProfileCenterOpen} className="mobile-more-sheet">
         <div className="mobile-more-content">
-          <div className="mobile-more-tools" role="group" aria-label={t("Szybkie narzędzia")}>
-            <button type="button" onClick={() => { setProfileCenterOpen(false); setMobileSearchOpen(true); }}>
-              <Search aria-hidden="true" /> {t("Wyszukaj")}
-            </button>
-            <button type="button" onClick={() => { setProfileCenterOpen(false); openQuickAdd(); }}>
-              <Plus aria-hidden="true" /> {t("Dodaj")}
-            </button>
-          </div>
-
           <section>
             <h3 id="mobile-more-work-heading">{t("Przestrzeń pracy")}</h3>
             <nav className="mobile-more-group" aria-labelledby="mobile-more-work-heading">
@@ -356,13 +353,22 @@ export function AppShell({ children, aside, addAction, searchScope, appearance, 
                   <Link key={path} className="mobile-more-row" to={path} aria-current={current ? "page" : undefined} onClick={() => setProfileCenterOpen(false)}>
                     <span className="mobile-more-icon"><Icon aria-hidden="true" /></span>
                     <span className="mobile-more-copy"><strong>{label}</strong><small>{description}</small></span>
-                    {count !== undefined && <span className="mobile-more-count">{count}<span className="sr-only">{path === "/goals" ? t(" aktywnych grup") : t(" aktywnych rutyn")}</span></span>}
+                    {count !== undefined && <span className="mobile-more-count">{count}</span>}
                     <ChevronRight className="mobile-more-chevron" aria-hidden="true" />
                   </Link>
                 );
               })}
             </nav>
           </section>
+
+          <div className="mobile-more-tools" role="group" aria-label={t("Szybkie narzędzia")}>
+            {searchScope && <button type="button" onClick={() => { setProfileCenterOpen(false); setMobileSearchOpen(true); }}>
+              <Search aria-hidden="true" /> {t("Wyszukaj")}
+            </button>}
+            <button type="button" onClick={() => { setProfileCenterOpen(false); openQuickAdd(); }}>
+              <Plus aria-hidden="true" /> {t("Dodaj")}
+            </button>
+          </div>
 
           <section aria-labelledby="mobile-more-account-heading">
             <h3 id="mobile-more-account-heading">{t("Konto i dane")}</h3>

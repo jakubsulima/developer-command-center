@@ -77,6 +77,8 @@
   overflow-wrap: anywhere;
 }
 
+.mobile-more-tools > button:only-child { grid-column: 1 / -1; }
+
 .mobile-more-tools > button:last-child {
   border-color: var(--selection-border);
   background: color-mix(in srgb, var(--primary) 24%, var(--secondary));

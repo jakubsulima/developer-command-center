@@ -39,7 +39,7 @@ export function ProjectPresetPicker({ value, projectTypeId, categories, category
         <option key={type.id} value={type.id} disabled={type.archived}>{type.name}{type.archived ? " · " + t("Archiwum") : ""}</option>)}</optgroup>}
     </select>
     <small id="project-preset-description" aria-live="polite">
-      {preview.visible.map(tab => tabLabels[tab]).join(" · ")}<br />
+      <span className="project-tab-preview">{preview.visible.map(tab => tabLabels[tab]).join(" · ")}<br /></span>
       {t("Start: {0}", tabLabels[first])} · {primaryLabels[preview.primary]}
     </small>
     {suggestion.conflict && <small role="status">{t("Kategorie sugerują różne szablony. Wybierz układ projektu.")}</small>}
