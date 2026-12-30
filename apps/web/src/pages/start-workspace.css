@@ -47,7 +47,6 @@
 .start-overdue-count svg { width: 16px; }
 .start-plan-hint { margin: 8px 0 0; color: var(--muted-foreground); font-size: 14px; }
 .start-today-actions .button { width: 44px; min-height: 44px; padding: 0; color: var(--muted-foreground); }
-.start-pick-action select { min-width: 0; width: 100%; min-height: 44px; }
 .start-layout .section-link { min-height: 44px; margin-top: var(--space-2); }
 .start-workspace .start-context { min-width: 0; grid-template-columns: minmax(0, 1fr); display: grid; align-content: start; gap: 0; }
 .start-context > .start-context-link, .start-context > .return-to-work, .start-ai-help > summary {
@@ -245,3 +244,9 @@
 .start-checks a:hover, .start-checks button { text-decoration: underline; }
 .start-checks svg { width: 16px; height: 16px; color: var(--muted-foreground); }
 .start-checks strong { padding: 0 8px; border-radius: var(--radius-control); background: var(--secondary); }
+
+.start-pick-action { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.start-pin-results { max-height: 36dvh; overflow-y: auto; }
+.start-pin-results button { width: 100%; color: inherit; background: transparent; border: 0; font: inherit; text-align: left; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px; overflow-wrap: anywhere; cursor: pointer; }
+.start-pin-results button:is(:hover, :focus-visible) { background: var(--surface-hover); }
+.start-pin-results svg { flex: none; width: 18px; height: 18px; }

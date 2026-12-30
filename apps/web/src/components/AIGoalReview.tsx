@@ -117,7 +117,7 @@ export function AIGoalReview() {
               onClick={begin}
             >
               {busy ? <LoaderCircle className="spin" aria-hidden="true" /> : aiGoalReview ? <RefreshCw aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-              {aiGoalReview ? t("Aktualizuj analizę") : t("Przeanalizuj moje grupy działań")}
+              {aiGoalReview ? t("Aktualizuj analizę") : t("Analizuj grupy")}
             </Button>
             <details
               ref={optionsRef}
@@ -160,11 +160,10 @@ export function AIGoalReview() {
           </div>
           <div className="ai-review-direction">
             <h3>{humanize(aiGoalReview.review.headline)}</h3>
-            <Badge tone={aiGoalReview.review.overallStatus === "on_track" ? "success" : aiGoalReview.review.overallStatus === "stuck" ? "danger" : "warning"}>{statusLabel[aiGoalReview.review.overallStatus]}</Badge>
             <p>{humanize(aiGoalReview.review.summary)}</p>
           </div>
         </> : <div className="ai-review-placeholder" role="status">
-          <p>{busy ? t("Analizuję aktywne grupy działań…") : checking ? t("Sprawdzam zapisaną analizę…") : aiGoalReviewReadError ? t("Status zapisanej analizy jest niedostępny.") : t("Brak zapisanej analizy. Uruchom ją, aby zobaczyć zalecenia dla aktywnych grup działań.")}</p>
+          <p>{busy ? t("Analizuję aktywne grupy działań…") : checking ? t("Sprawdzam zapisaną analizę…") : aiGoalReviewReadError ? t("Status zapisanej analizy jest niedostępny.") : t("Analiza pokaże zalecenia dla aktywnych grup działań.")}</p>
           {mode === "demo" ? <Badge tone="neutral">{t("Symulacja")}</Badge> : null}
         </div>}
         {aiGoalReviewReadError ? <div className="ai-review-error" role="alert"><AlertTriangle /><div><strong>{t("Nie udało się sprawdzić aktualności.")}</strong><small>{aiGoalReviewReadError}</small></div><Button variant="ghost" onClick={() => void refreshLatestGoalReview()}>{t("Ponów odczyt")}</Button></div> : null}

@@ -34,6 +34,9 @@ export function useKeyedMutation({ inlineErrors = false } = {}) {
 
   return {
     run,
+    clearError: (key: string) => setStates(current => current[key]?.error
+      ? { ...current, [key]: { busy: false } }
+      : current),
     isBusy: (key: string) => states[key]?.busy ?? false,
     error: (key: string) => states[key]?.error,
     retry: (key: string) => states[key]?.retry

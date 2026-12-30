@@ -191,7 +191,8 @@ export function createSupabaseWorkspaceRepository(): WorkspaceRepository {
       const projectPresetById = new Map((projectFields.data ?? []).map((row) => [row.id, row]));
       const categoryPresetById = new Map((categoryFields.data ?? []).map((row) => [row.id, isProjectPreset(row.default_preset) ? row.default_preset : undefined]));
       core.projectTypes = types;
-      core.areas = core.areas.map((area) => ({ ...area, preset: normalizeProjectPreset(projectPresetById.get(area.id)?.preset), projectTypeId: projectPresetById.get(area.id)?.project_type_id ?? undefined }));
+      core.layoutUnavailable = projectFields.layoutUnavailable;
+      core.areas = core.areas.map((area) => ({ ...area, preset: normalizeProjectPreset(projectPresetById.get(area.id)?.preset), layout: projectPresetById.get(area.id)?.project_layout ?? undefined, projectTypeId: projectPresetById.get(area.id)?.project_type_id ?? undefined }));
       core.projectCategories = (core.projectCategories ?? []).map((category) => ({ ...category, defaultPreset: categoryPresetById.get(category.id) }));
       const settingsResult = await getSupabase().from("workspaces")
         .select("ai_review_window_days,ai_review_cache_hours")

@@ -1,6 +1,6 @@
 import { quickAddModes, splitQuickAddContent, type QuickAddMode } from "../domain/quickAdd";
 import type { ActionGroupType, GoalKind, ProjectPreset, ReadingStatus } from "../domain/types";
-import { isProjectPreset } from "../domain/projectPresets";
+import { isProjectPreset, validLayout } from "../domain/projectPresets";
 import type { CreatableKnowledgeKind } from "../domain/knowledge-kinds";
 export type QuickAddRequest = {
   suggestedTitle?: string;
@@ -25,7 +25,7 @@ export type QuickAddRequest = {
 };
 
 export type CreationReceipt = { id: string; url: string; message: string; pendingOccurrences?: boolean };
-export type QuickAddDraft = { groupType?: ActionGroupType; schemaVersion?: 2 | 3; attempted?: boolean; goalKind?: GoalKind; goalTemplateId?: string; goalCriteria?: string; firstActionTitle?: string; isBook?: boolean; resourceAuthor?: string; readingStatus?: ReadingStatus; sourceMaterialId?: string; sourceMaterialTitle?: string; actionId?: string; actionMeaning?: "material" | "reference" | "decision"; routineEndsOn?: string; routineChecklist?: string; routineMissedPolicy?: "skip_missed" | "carry_one"; receipt?: CreationReceipt; materialKnowledgeIds?: string[]; projectCategoryIds?: string[]; projectTypeId?: string; projectPreset?: ProjectPreset; projectPresetManuallyChosen?: boolean; mode: QuickAddMode; content: string; title: string; detail: string; context: string; scheduledFor: string; pinnedToToday: boolean; libraryKind: CreatableKnowledgeKind; sourceUrl: string; goalIds: string[]; routineUnit: "day" | "week" | "month"; routineInterval: string; routineStartsOn: string; routineWeekdays: number[]; knowledgeIdempotencyKey: string; contexts?: Partial<Record<QuickAddMode, string>> };
+export type QuickAddDraft = { groupType?: ActionGroupType; schemaVersion?: 2 | 3; attempted?: boolean; goalKind?: GoalKind; goalTemplateId?: string; goalCriteria?: string; firstActionTitle?: string; isBook?: boolean; resourceAuthor?: string; readingStatus?: ReadingStatus; sourceMaterialId?: string; sourceMaterialTitle?: string; actionId?: string; actionMeaning?: "material" | "reference" | "decision"; routineEndsOn?: string; routineChecklist?: string; routineMissedPolicy?: "skip_missed" | "carry_one"; receipt?: CreationReceipt; materialKnowledgeIds?: string[]; projectCategoryIds?: string[]; projectTypeId?: string; projectLayout?: import("../domain/types").ProjectLayout; projectPreset?: ProjectPreset; projectPresetManuallyChosen?: boolean; mode: QuickAddMode; content: string; title: string; detail: string; context: string; scheduledFor: string; pinnedToToday: boolean; libraryKind: CreatableKnowledgeKind; sourceUrl: string; goalIds: string[]; routineUnit: "day" | "week" | "month"; routineInterval: string; routineStartsOn: string; routineWeekdays: number[]; knowledgeIdempotencyKey: string; contexts?: Partial<Record<QuickAddMode, string>> };
 export const emptyDraft: QuickAddDraft = { schemaVersion: 3, mode: "action", content: "", title: "", detail: "", context: "", scheduledFor: "", pinnedToToday: false, libraryKind: "note", sourceUrl: "", goalIds: [], routineUnit: "week", routineInterval: "1", routineStartsOn: "", routineWeekdays: [], knowledgeIdempotencyKey: "", projectPreset: "standard", projectPresetManuallyChosen: false };
 export const isQuickAddDraft = (value: unknown): value is QuickAddDraft => {
   if (!value || typeof value !== "object") return false;
@@ -37,6 +37,7 @@ export const isQuickAddDraft = (value: unknown): value is QuickAddDraft => {
     && ["note", "resource", "decision"].includes(draft.libraryKind)
     && ["day", "week", "month"].includes(draft.routineUnit)
     && (draft.projectCategoryIds === undefined || (Array.isArray(draft.projectCategoryIds) && draft.projectCategoryIds.every((id) => typeof id === "string")))
+    && validLayout(draft.projectLayout)
     && (draft.projectTypeId === undefined || typeof draft.projectTypeId === "string")
     && (draft.projectPreset === undefined || isProjectPreset(draft.projectPreset))
     && (draft.projectPresetManuallyChosen === undefined || typeof draft.projectPresetManuallyChosen === "boolean")
@@ -67,7 +68,7 @@ export function migrateQuickAddDraft(value: unknown, initialDraft: QuickAddDraft
   migrated.sourceMaterialId = legacy.sourceMaterialId ?? legacy.sourceBookId;
   migrated.sourceMaterialTitle = legacy.sourceMaterialTitle ?? legacy.sourceBookTitle;
   if (mode === "library" && migrated.libraryKind === "note" && typeof legacy.content === "string" && legacy.detail === undefined) { migrated.title = legacy.title ?? ""; migrated.detail = legacy.content; }
-  for (const field of ["isBook", "resourceAuthor", "readingStatus", "groupType", "goalKind", "goalTemplateId", "goalCriteria", "firstActionTitle", "routineEndsOn", "routineChecklist", "routineMissedPolicy", "attempted", "receipt", "materialKnowledgeIds", "projectCategoryIds", "projectPreset", "projectTypeId", "projectPresetManuallyChosen", "contexts", "sourceMaterialTitle", "actionId", "actionMeaning"] as const) {
+  for (const field of ["isBook", "resourceAuthor", "readingStatus", "groupType", "goalKind", "goalTemplateId", "goalCriteria", "firstActionTitle", "routineEndsOn", "routineChecklist", "routineMissedPolicy", "attempted", "receipt", "materialKnowledgeIds", "projectCategoryIds", "projectPreset", "projectLayout", "projectTypeId", "projectPresetManuallyChosen", "contexts", "sourceMaterialTitle", "actionId", "actionMeaning"] as const) {
     if (legacy[field] !== undefined) Object.assign(migrated, { [field]: legacy[field] });
   }
   // v2 could alias keys across types. Unsubmitted drafts can safely get their

@@ -9,7 +9,7 @@ import "./focus-detail.css";
 import { useAuth } from "../auth/useAuth";
 import { recentKnowledgeKey, rememberKnowledge } from "../domain/recentKnowledge";
 import { useEffect, useMemo, useState } from "react";
-import { BookMarked, Info, SquarePen, ExternalLink, FolderKanban, Link2, Plus, RotateCcw, Flag, ListTodo, Repeat2, Pencil, X } from "lucide-react";
+import { BookMarked, Info, SquarePen, ExternalLink, FolderKanban, Link2, Plus, RotateCcw, Flag, ListTodo, Repeat2, Pencil, Unlink, X } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
@@ -409,11 +409,13 @@ function KnowledgeDetail({ knowledgeId }: { knowledgeId?: string }) {
           const displayDetail = knowledgeDisplayDetail(sourceNote);
           const noteDate = sourceNote.updatedAt ?? sourceNote.createdAt;
           return <article className="book-note-card" key={link.id} data-navigation-card-id={navigationCardId("knowledge", sourceNote.id)} tabIndex={-1}>
-            <NavigationLink to={routeForEntity({ type: "knowledge", id: sourceNote.id })} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel} sourceCardId={navigationCardId("knowledge", sourceNote.id)}>{sourceNote.title}</NavigationLink>
+            <div className="book-note-heading">
+              <NavigationLink to={routeForEntity({ type: "knowledge", id: sourceNote.id })} breadcrumbs={breadcrumbs} returnTo={itemNavigation.returnTo} returnLabel={itemNavigation.returnLabel} sourceCardId={navigationCardId("knowledge", sourceNote.id)}>{sourceNote.title}</NavigationLink>
+              {writable && <Button variant="ghost" loading={mutation.isBusy(unlinkKey(link))} aria-label={t("Odłącz notatkę: {0}", sourceNote.title)} onClick={() => detach(link)}><Unlink aria-hidden="true" /></Button>}
+            </div>
             {displayDetail && <NoteExcerpt text={displayDetail} />}
             <div className="book-note-card-footer">
               {noteDate && Number.isFinite(Date.parse(noteDate)) ? <small><time dateTime={noteDate}>{new Date(noteDate).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" })}</time></small> : null}
-              {writable && <Button variant="ghost" loading={mutation.isBusy(unlinkKey(link))} aria-label={t("Odłącz notatkę: {0}", sourceNote.title)} onClick={() => detach(link)}><X aria-hidden="true" /></Button>}
             </div>
             {unlinkError(link)}
           </article>;

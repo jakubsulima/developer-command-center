@@ -83,8 +83,8 @@ describe("regresje nowego modelu grup działań", () => {
     const user = userEvent.setup();
     renderApp("/projects/fintrack-api");
     await screen.findByRole("heading", { name: "FinTrack API", level: 1 });
-    await user.click(within(screen.getByRole("menu", { name: "Zarządzaj Projektem: FinTrack API" })).getByRole("menuitem", { name: "Edytuj Projekt" }));
-    const edit = await screen.findByRole("dialog", { name: "Edytuj Projekt" });
+    await user.click(within(screen.getByRole("menu", { name: "Zarządzaj Projektem: FinTrack API" })).getByRole("menuitem", { name: "Ustawienia projektu" }));
+    const edit = await screen.findByRole("dialog", { name: "Ustawienia projektu" });
     await user.click(within(edit).getByLabelText("Praca"));
     await user.click(within(edit).getByLabelText("AI"));
     await user.click(within(edit).getByRole("button", { name: "Zapisz Projekt" }));
@@ -158,8 +158,8 @@ describe("regresje nowego modelu grup działań", () => {
     ["/knowledge", "Wiedza", "Dodaj nowy element Wiedzy", "Dodaj notatkę"],
     ["/knowledge?section=inbox", "Skrzynka", "Dodaj do Skrzynki", "Szybki zapis"],
     ["/goals/fintrack-api", "FinTrack API", "Dodaj Działanie do grupy FinTrack API", "Nowe Działanie"],
-    ["/projects/fintrack-api", "FinTrack API", "Dodaj w Projekcie FinTrack API", "Nowe Działanie"],
-    ["/projects/fintrack-api?view=actions", "FinTrack API", "Dodaj w Projekcie FinTrack API", "Nowe Działanie"],
+    ["/projects/fintrack-api", "FinTrack API", "Dodaj Działanie", "Nowe Działanie"],
+    ["/projects/fintrack-api?view=actions", "FinTrack API", "Dodaj Działanie", "Nowe Działanie"],
     ["/projects/fintrack-api?view=goals", "FinTrack API", "Dodaj w Projekcie FinTrack API", "Nowa grupa działań"],
     ["/projects/fintrack-api?view=knowledge", "FinTrack API", "Dodaj w Projekcie FinTrack API", "Dodaj do Biblioteki"]
   ])("mobilne Dodaj otwiera właściwy formularz: %s", async (path, heading, trigger, title) => {
@@ -173,9 +173,9 @@ describe("regresje nowego modelu grup działań", () => {
         expect(screen.getByLabelText("Nowe Działanie")).toHaveFocus();
         await user.click(screen.getByRole("button", { name: "Więcej szczegółów" }));
       }
-      if (path.includes("/projects/fintrack-api")) {
+      if (trigger === "Dodaj w Projekcie FinTrack API") {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-        await user.click(screen.getByRole("menuitem", { name: path.includes("view=goals") ? "Grupa działań" : path.includes("view=knowledge") ? "Notatka" : "Działanie" }));
+        await user.click(screen.getByRole("menuitem", { name: path.includes("view=goals") ? "Grupa działań" : "Notatka" }));
       }
       const dialog = await screen.findByRole("dialog", { name: title });
       if (path.includes("/projects/fintrack-api")) expect(dialog).toHaveTextContent("Projekt: FinTrack API");
@@ -206,11 +206,9 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(within(mobileNavigation).getByRole("button", { name: "Otwórz menu Więcej" }));
     const more = screen.getByRole("dialog", { name: "Więcej" });
     for (const label of ["Grupy działań", "Przegląd AI", "Rutyny", "Podsumowanie", "Ustawienia"]) expect(within(more).getByRole("link", { name: new RegExp(label) })).toBeInTheDocument();
+    expect(within(more).getByRole("link", { name: /^Skrzynka/ })).not.toHaveAccessibleName(/rutyn/i);
     expect(within(more).getByRole("link", { name: /^Skrzynka/ })).toHaveAttribute("href", "/inbox");
-    await user.click(within(more).getByRole("button", { name: /Wyszukaj/ }));
-    expect(screen.getByRole("dialog", { name: "Wyszukiwanie globalne" })).toBeInTheDocument();
-    await user.click(within(screen.getByRole("dialog", { name: "Wyszukiwanie globalne" })).getByRole("button", { name: "Zamknij okno" }));
-    await user.click(within(mobileNavigation).getByRole("button", { name: "Otwórz menu Więcej" }));
+    expect(within(more).queryByRole("button", { name: /Wyszukaj/ })).toBeNull();
     await user.click(within(screen.getByRole("dialog", { name: "Więcej" })).getByRole("button", { name: "Dodaj" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -314,12 +312,11 @@ describe("regresje nowego modelu grup działań", () => {
     await user.click(await screen.findByText("Rutyny · 3"));
     await user.click(screen.getByRole("button", { name: "Przypnij istniejące" }));
     const picker = screen.getByLabelText("Wybierz istniejące Działanie");
-    expect(within(picker).getAllByRole("option")).toHaveLength(3);
-    await user.selectOptions(picker, "step3");
-    await user.click(screen.getByRole("button", { name: "Przypnij na dziś" }));
+    expect(within(picker).getAllByRole("button")).toHaveLength(2);
+    await user.click(within(picker).getByRole("button", { name: /Krok 3/ }));
     expect(await screen.findByRole("link", { name: "Krok 3" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Przypnij istniejące" }));
-    expect(screen.queryByRole("option", { name: /Krok 3/ })).toBeNull();
+    expect(within(screen.getByLabelText("Wybierz istniejące Działanie")).queryByRole("button", { name: /Krok 3/ })).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(screen.getByText("Cofnij"));
     expect(within(screen.getByRole("region", { name: "Na dziś" })).queryByRole("link", { name: "Krok 3" })).toBeNull();
@@ -391,7 +388,7 @@ describe("regresje nowego modelu grup działań", () => {
   it("otwiera wyszukiwanie mobilne z menu Więcej i zamyka je po nawigacji", async () => {
     const user = userEvent.setup();
     sessionStorage.removeItem("command-global-search");
-    renderApp("/routines");
+    renderApp("/knowledge");
     const openSearch = async () => {
       await user.click(await screen.findByRole("button", { name: "Otwórz menu Więcej" }));
       await user.click(within(screen.getByRole("dialog", { name: "Więcej" })).getByRole("button", { name: /^Wyszukaj/ }));
@@ -514,6 +511,17 @@ describe("regresje nowego modelu grup działań", () => {
     expect(screen.getByRole("button", { name: "Filtry grup działań (1)" })).toBeInTheDocument();
   });
 
+  it("zachowuje archiwum po wyczyszczeniu filtrów grup i pozwala wrócić do aktywnych", async () => {
+    const user = userEvent.setup();
+    renderAppWithRouterControls("/goals?status=archived&groupType=task");
+    const empty = await screen.findByText("Brak grup spełniających filtry");
+    await user.click(within(empty.parentElement!).getByRole("button", { name: "Wyczyść filtry" }));
+    expect(screen.getByTestId("router-location")).toHaveTextContent("/goals?status=archived");
+    expect(screen.getByText("Archiwum grup jest puste")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Pokaż aktywne grupy" }));
+    expect(screen.getAllByRole("link", { name: /^Otwórz grupę:/ })).toHaveLength(5);
+  });
+
   it("anuluje filtry grup i rozróżnia brak wyników od pustej przestrzeni", async () => {
     const user = userEvent.setup();
     renderAppWithRouterControls("/goals?other=keep");
@@ -564,7 +572,7 @@ describe("regresje nowego modelu grup działań", () => {
     await screen.findByRole("heading", { name: "Wiedza" });
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj nowy element Wiedzy" }));
     const dialog = await screen.findByRole("dialog", { name: "Dodaj notatkę" });
-    await user.type(within(dialog).getByLabelText("Treść notatki"), "Uzgodniony kierunek modelu danych.");
+    await user.type(within(dialog).getByLabelText("Treść"), "Uzgodniony kierunek modelu danych.");
     await user.click(within(dialog).getByText("Szczegóły", { exact: true }));
     await user.type(within(dialog).getByLabelText("Tytuł opcjonalnie"), "Decyzja o modelu danych");
     const goals = within(dialog).getByRole("combobox", { name: "Powiązane Grupy działań" });
@@ -866,12 +874,22 @@ describe("regresje nowego modelu grup działań", () => {
     }
   });
 
+  it("zastępuje trzy zerowe liczniki informacją o pustym tygodniu", async () => {
+    localStorage.setItem("command-center-state-v1", JSON.stringify(emptyState));
+    renderApp("/review");
+    expect(await screen.findByText(/W tym tygodniu nie ukończono/)).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Wyniki tego tygodnia" })).toBeNull();
+  });
+
   it("otwiera szczegóły metryki z tym samym tygodniowym licznikiem i pokazuje brak planu uczciwie", async () => {
     const user = userEvent.setup();
+    const state = structuredClone(demoState);
+    state.actions[0] = { ...state.actions[0]!, status: "completed", completedAt: new Date().toISOString() };
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
     renderApp("/review");
     await screen.findByRole("heading", { name: "Podsumowanie tygodnia" });
     expect(screen.getByText("Brak planu na ten tydzień.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Otwórz Plan" })).toHaveAttribute("href", "/review?tab=plan&week=current");
+    expect(screen.getByRole("link", { name: "Otwórz plan tego tygodnia" })).toHaveAttribute("href", "/review?tab=plan&week=current");
     const completedMetric = screen.getByRole("button", { name: /^Ukończone działania: \d+$/ });
     const displayedCount = Number(completedMetric.getAttribute("aria-label")?.match(/\d+$/)?.[0]);
     await user.click(completedMetric);
@@ -1131,4 +1149,16 @@ it("w serii czeka na decyzję o przejściu do następnego wpisu", async () => {
   expect(last).toBeVisible();
   await user.click(screen.getByRole("button", {name: "Zakończ"}));
   expect(within(screen.getByRole("list", {name: "Wpisy Skrzynki"})).getAllByRole("link")).toHaveLength(1);
+});
+
+it("przenosi frazę z Wiedzy do wyszukiwania globalnego bez zmiany filtrów", async () => {
+  const user = userEvent.setup();
+  renderAppWithRouterControls("/knowledge?kind=note");
+  const input = (await screen.findAllByRole("combobox", { name: "Szukaj w wiedzy" }))[0]!;
+  await user.type(input, "Portfolio");
+  await user.click(await screen.findByRole("button", { name: "Szukaj wszędzie" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Wyszukiwanie globalne" }));
+  expect(dialog.getByRole("combobox")).toHaveValue("Portfolio");
+  await user.click(dialog.getByRole("button", { name: "Zamknij okno" }));
+  expect(screen.getByTestId("router-location")).toHaveTextContent("/knowledge?kind=note");
 });

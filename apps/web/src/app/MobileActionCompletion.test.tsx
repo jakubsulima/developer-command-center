@@ -190,3 +190,17 @@ describe("codzienna pętla Działania na Starcie", () => {
     });
   });
 });
+
+it("kończy działanie ze szczegółów i przywraca je po cofnięciu", async () => {
+  const user = userEvent.setup();
+  renderApp("/actions/action-budget-today");
+  const label = "Ukończ: Spisać stałe koszty";
+  const toggle = await screen.findByRole("button", { name: label });
+  await user.pointer({ keys: "[MouseLeft>]", target: toggle });
+  const dialog = await screen.findByRole("dialog", { name: "Zmień status Działania" });
+  await user.pointer({ keys: "[/MouseLeft]", target: toggle });
+  await user.click(within(dialog).getByRole("button", { name: "Zamknij okno" }));
+  await user.click(await screen.findByRole("button", { name: label }));
+  await user.click(await screen.findByRole("button", { name: "Cofnij" }));
+  expect(await screen.findByRole("button", { name: label })).toBeEnabled();
+});

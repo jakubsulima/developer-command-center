@@ -97,7 +97,7 @@ export function AIStartGuidance({ homeSummary, renderUpcomingAction }: { homeSum
         {aiGoalReview ? <Button variant="ghost" loading={busy} disabled={busy} onClick={begin}><RefreshCw />{t("Odśwież")}</Button> : null}
       </div>
 
-      {!aiGoalReview && !busy ? <div className="ai-start-empty"><p>{t("AI może podsumować aktywne grupy i wskazać następny krok.")}</p>{activeGoals.length ? <Button variant="primary" onClick={begin}><Sparkles />{t("Przeanalizuj moje grupy działań")}</Button> : <><Button variant="primary" disabled><Sparkles />{t("Przeanalizuj moje grupy działań")}</Button><Link className="section-link" to="/goals?create=true">{t("Utwórz aktywną grupę")}</Link></>}</div> : null}
+      {!aiGoalReview && !busy ? <div className="ai-start-empty"><p>{t("AI może podsumować aktywne grupy i wskazać następny krok.")}</p>{activeGoals.length ? <Button variant="primary" onClick={begin}><Sparkles />{t("Analizuj grupy")}</Button> : <><Button variant="primary" disabled><Sparkles />{t("Analizuj grupy")}</Button><Link className="section-link" to="/goals?create=true">{t("Utwórz aktywną grupę")}</Link></>}</div> : null}
       {!aiGoalReview && aiGoalReviewReadStatus === "checking" ? <p className="muted-copy" role="status">{t("Sprawdzam zapisaną analizę. Ten odczyt nie uruchamia modelu.")}</p> : null}
       {!aiGoalReview && busy ? <div className="ai-review-loading" role="status"><span className="ai-review-pulse"><Bot /></span><div><strong>{t("Analizuję aktywne grupy…")}</strong><small>{t("Możesz nadal korzystać ze Startu.")}</small></div></div> : null}
       {aiGoalReview && busy ? <div className="ai-start-refreshing" role="status"><RefreshCw className="spin" />{t("Odświeżam analizę…")}</div> : null}

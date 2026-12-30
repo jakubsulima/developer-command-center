@@ -121,7 +121,7 @@ describe("goal-centric workspace", () => {
     renderApp("/knowledge?q=niepasujaca-fraza");
     await user.click(within(await screen.findByRole("main")).getByRole("button", { name: "Dodaj nowy element Wiedzy" }));
     const dialog = await screen.findByRole("dialog", { name: "Dodaj notatkę" });
-    await user.type(within(dialog).getByLabelText("Treść notatki"), "Nowa notatka testowa");
+    await user.type(within(dialog).getByLabelText("Treść"), "Nowa notatka testowa");
     await user.click(within(dialog).getByRole("button", { name: "Zapisz notatkę" }));
     expect(await screen.findByRole("heading", { name: "Brak pasujących wpisów" })).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Otwórz wpis" }));
@@ -262,8 +262,7 @@ describe("goal-centric workspace", () => {
     await user.click(within(statusDialog).getByRole("button", { name: /W toku/ }));
     await waitFor(() => expect(statusDialog).not.toBeInTheDocument());
     await waitFor(() => expect(actions.querySelector('[data-action-id="action-current"]')).toHaveClass("in_progress"));
-    await user.click(projectAdd);
-    await user.click(screen.getByRole("menuitem", { name: "Działanie" }));
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Dodaj Działanie" }));
     expect(await screen.findByRole("dialog", { name: "Nowe Działanie" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await user.click(within(actions).getByLabelText(/Filtruj Działania/));
@@ -425,7 +424,7 @@ describe("goal-centric workspace", () => {
     await screen.findByRole("heading", { name: "Projekt menu" });
     await user.click(screen.getByLabelText("Opcje Projektu: Projekt menu"));
 
-    expect(screen.getByRole("menuitem", { name: "Edytuj Projekt" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Ustawienia projektu" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Archiwizuj Projekt" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Przenieś do Kosza" })).toBeInTheDocument();
 
@@ -533,10 +532,9 @@ describe("goal-centric workspace", () => {
     expect(screen.queryByRole("combobox", { name: "Wybierz istniejące Działanie" })).not.toBeInTheDocument();
     await user.click(today.getByRole("button", { name: "Przypnij istniejące" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Przypnij na dziś" }));
-    const picker = dialog.getByRole("combobox", { name: "Wybierz istniejące Działanie" });
-    expect(within(picker).queryByRole("option", { name: /Oczekuje na dostęp/ })).toBeNull();
-    await user.selectOptions(picker, action.id);
-    await user.click(dialog.getByRole("button", { name: "Przypnij na dziś" }));
+    const picker = dialog.getByRole("group", { name: "Wybierz istniejące Działanie" });
+    expect(within(picker).queryByRole("button", { name: /Oczekuje na dostęp/ })).toBeNull();
+    await user.click(within(picker).getByRole("button", { name: /Przygotować szkic/ }));
     expect(await today.findByRole("link", { name: action.title })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Przypnij na dziś" })).not.toBeInTheDocument();
     await waitFor(() => expect(today.getByRole("heading", { name: "Na dziś" })).toHaveFocus());
@@ -547,8 +545,8 @@ describe("goal-centric workspace", () => {
     expect(today.queryByRole("link", { name: action.title })).toBeNull();
     await user.click(await today.findByRole("button", { name: "Przypnij istniejące" }));
     const reopened = within(await screen.findByRole("dialog", { name: "Przypnij na dziś" }));
-    expect(reopened.getByRole("option", { name: /Przygotować szkic.*2099/ })).toBeInTheDocument();
-    expect(reopened.getByRole("button", { name: "Przypnij na dziś" })).toBeDisabled();
+    expect(reopened.getByRole("button", { name: /Przygotować szkic.*2099/ })).toBeInTheDocument();
+    expect(reopened.queryByRole("combobox")).toBeNull();
     await user.click(reopened.getByRole("button", { name: "Anuluj" }));
     expect(today.getByRole("button", { name: "Przypnij istniejące" })).toHaveFocus();
   });

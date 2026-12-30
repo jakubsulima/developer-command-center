@@ -1,3 +1,4 @@
+import { t } from "../i18n/language";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, MoreHorizontal, Plus } from "lucide-react";
@@ -9,11 +10,13 @@ export type AddMenuItem = { label: string; icon: ReactNode; checked?: boolean } 
   { request: QuickAddRequest; onClick?: never } | { onClick: () => void; request?: never }
 );
 
-export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly = false, textOnly = false }: {
-  label: string; ariaLabel: string; items: AddMenuItem[]; disabled?: boolean; iconOnly?: boolean; textOnly?: boolean;
+export function AddMenu({ label, ariaLabel, items, shortcutCount, disabled, onSelect, iconOnly = false, textOnly = false }: {
+  label: string; ariaLabel: string; items: AddMenuItem[]; shortcutCount?: number; disabled?: boolean; iconOnly?: boolean; textOnly?: boolean;
   onSelect?: (request: QuickAddRequest) => void;
 }) {
   const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const limited = !expanded && shortcutCount !== undefined && shortcutCount > 0 && shortcutCount < items.length;
   const trigger = useRef<HTMLSpanElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -50,7 +53,7 @@ export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly 
       window.removeEventListener("scroll", place, true);
       window.visualViewport?.removeEventListener("resize", place);
     };
-  }, [disabled, open]);
+  }, [disabled, open, limited]);
 
   useLayoutEffect(() => {
     if (!open || disabled || position.visibility !== "visible") return;
@@ -73,11 +76,11 @@ export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly 
 
   return <span ref={trigger} className="context-add-trigger">
     <Button variant={iconOnly ? "ghost" : "secondary"} className={iconOnly ? "icon-button context-options-button" : textOnly ? "context-select-button" : `page-add-button${open && !disabled ? " is-active" : ""}`} disabled={disabled} aria-label={ariaLabel} title={label} aria-expanded={open && !disabled} aria-haspopup="menu" aria-controls={open && !disabled ? id : undefined}
-      onClick={() => { focusLast.current = false; setOpen((value) => !value); }}
+      onClick={() => { setExpanded(false); focusLast.current = false; setOpen((value) => !value); }}
       onKeyDown={(event) => {
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); focusLast.current = event.key === "ArrowUp"; setOpen(true); }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setExpanded(false); focusLast.current = event.key === "ArrowUp"; setOpen(true); }
         if (event.key === "Escape") setOpen(false);
-      }}>{iconOnly ? <MoreHorizontal aria-hidden="true" /> : <>{!textOnly && <Plus aria-hidden="true" />}<span>{label}</span><ChevronDown className="context-add-chevron" aria-hidden="true" /></>}</Button>
+      }}>{iconOnly ? shortcutCount !== undefined ? <ChevronDown aria-hidden="true" /> : <MoreHorizontal aria-hidden="true" /> : <>{!textOnly && <Plus aria-hidden="true" />}<span>{label}</span><ChevronDown className="context-add-chevron" aria-hidden="true" /></>}</Button>
     {open && !disabled ? createPortal(<div ref={menu} id={id} className="context-add-menu" role="menu" aria-label={ariaLabel} style={position} onKeyDown={(event) => {
       const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -103,10 +106,15 @@ export function AddMenu({ label, ariaLabel, items, disabled, onSelect, iconOnly 
         } else focusTrigger();
         setOpen(false);
       }
-    }}>{items.map((item) => <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.checked} onClick={() => {
+    }}>{(limited ? items.slice(0, shortcutCount) : items).map((item) => <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.checked} onClick={() => {
       // The dialog must restore focus to a persistent trigger, not a removed menu item.
       focusTrigger(); setOpen(false);
       if (item.onClick) item.onClick(); else onSelect?.(item.request);
-    }}>{item.icon}<span>{item.label}</span></button>)}</div>, document.body) : null}
+    }}>{item.icon}<span>{item.label}</span></button>)}
+      {limited && <button type="button" role="menuitem" onClick={() => {
+        setExpanded(true);
+        requestAnimationFrame(() => menu.current?.querySelectorAll("button")[shortcutCount]?.focus());
+      }}><MoreHorizontal />{t("Wszystkie akcje")}</button>}
+    </div>, document.body) : null}
   </span>;
 }

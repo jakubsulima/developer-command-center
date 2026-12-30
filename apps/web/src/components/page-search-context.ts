@@ -5,6 +5,7 @@ export interface PageSearchScope {
   label: string;
   query: string;
   knowledgeFilters: WorkspacePageOptions;
+  onSearchEverywhere?: (term: string) => void;
   onSearch: (query: string) => void;
   onSelect: (id: string, term: string) => void;
 }

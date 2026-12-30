@@ -140,3 +140,5 @@
   .main-content:has(.routine-grid > :only-child):not(:has(.routine-status-group ~ .routine-status-group)) > :is(.page-heading, .routines-workspace) { max-width: 760px; }
   .routine-grid > .routine-card:only-child { grid-column: 1 / -1; }
 }
+
+.routine-filter-count.is-empty { color: var(--muted-foreground); }

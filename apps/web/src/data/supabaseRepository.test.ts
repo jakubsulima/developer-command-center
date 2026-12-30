@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadProjectFields } from "./projectTypes";
 import { isOperationRejected, OperationResponseError } from "../lib/operationFailure";
 import {
-  captureRemote, completeReviewRemote, createGoalRemote, createActionRemote, createLearningGoalRemote, createProjectRemote, createRecurringTemplateRemote,
+  createAreaRemote, updateAreaRemote, captureRemote, completeReviewRemote, createGoalRemote, createActionRemote, createLearningGoalRemote, createProjectRemote, createRecurringTemplateRemote,
   decideAIProposalRemote, endFocusRemote, exportWorkspaceRemote, loadSupabaseState,
   recordLearningEvidenceRemote, resolveInboxRemote, setActionStatusRemote, undoActionCompletionRemote, setCommitmentStatusRemote, setEntityVisibilityRemote,
   setGoalVisibilityRemote, setInboxStatusRemote, setLearningGoalStatusRemote, setNextActionRemote, setRecurringStatusRemote,
@@ -235,4 +236,26 @@ describe("repozytorium Supabase", () => {
     expect(exported.tables).toHaveProperty("entities");
     expect(exported.tables).toHaveProperty("activity_events");
   });
+});
+
+it("zachowuje szablon i wyłącza edycję układu przed migracją", async () => {
+  const client = fakeClient({ areas: [{ id: "p", preset: "study", project_type_id: "template" }] }, {}, {
+    areas: { "id,preset,project_type_id,project_layout": { data: null, error: { code: "42703", message: "missing column" } } }
+  });
+  getClient.mockReturnValue(client);
+  expect(await loadProjectFields("workspace")).toMatchObject({
+    layoutUnavailable: true, data: [{ id: "p", preset: "study", project_type_id: "template", project_layout: null }]
+  });
+});
+
+it("zapisuje układ razem z Projektem i rozróżnia pominięcie od resetu", async () => {
+  const client = fakeClient({ areas: { id: "p" } });
+  getClient.mockReturnValue(client);
+  await createAreaRemote("workspace", "p", "Badania", undefined, undefined, [], "study", undefined, { books: true });
+  await updateAreaRemote("p", { name: "Kursy" });
+  await updateAreaRemote("p", { layout: null });
+  const writes = client.calls.filter(item => item.kind === "insert" || item.kind === "update");
+  expect(writes[0]?.args).toMatchObject({ name: "Badania", project_layout: { books: true } });
+  expect(writes[1]?.args).not.toHaveProperty("project_layout");
+  expect(writes[2]?.args).toHaveProperty("project_layout", null);
 });

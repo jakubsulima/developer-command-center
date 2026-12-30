@@ -186,7 +186,7 @@
   .persistent-project-head > div > p { margin-top: var(--space-2); line-height: 1.5; }
   .project-workspace-container .project-tabs {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
     margin-bottom: var(--space-4);
   }
   .project-workspace-container .project-tabs button { width: 100%; padding-inline: var(--space-2); font-size: 12px; }
@@ -210,4 +210,19 @@
 @container project-workspace (min-width: 864px) {
   .project-sections.project-detail-sections { grid-template-columns: minmax(0, 5fr) repeat(2, minmax(0, 3fr)); }
   .project-detail-context { display: contents; }
+}
+@container project-workspace (min-width: 864px) {
+  .project-sections.project-detail-sections:is(.columns-2, .columns-4) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .columns-4 .project-detail-context { display: grid; }
+}
+
+.project-reading-filters { width: 100%; }
+.project-reading-filters summary { padding: 8px 0; min-height: 44px; cursor: pointer; color: var(--secondary-foreground); font-size: 13px; }
+.project-reading-filters select { display: block; width: 100%; margin-bottom: 8px; }
+@media (min-width: 1024px) {
+  .project-reading-filters[open] { display: flex; flex-wrap: wrap; gap: 8px; }
+  .project-reading-filters[open] summary { width: 100%; }
+  .project-reading-filters[open] select { flex: 1 1 160px; }
 }

@@ -232,12 +232,15 @@
 .focus-detail .book-reading-notes > .section-heading h2 { margin: 0; font-size: 18px; }
 .focus-detail .book-note-search { width: 100%; }
 .focus-detail .book-note-card { min-width: 0; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-.focus-detail .book-note-card > a { color: var(--foreground); font-weight: 600; text-decoration: none; }
-.focus-detail .book-note-card > a:hover { color: var(--ring); }
+.focus-detail .book-note-heading > a { color: var(--foreground); font-weight: 600; text-decoration: none; }
+.focus-detail .book-note-heading > a:hover { color: var(--ring); }
 .focus-detail .book-note-card p { margin: 8px 0 0; color: var(--foreground); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .focus-detail .book-note-card details > summary { margin-top: 8px; color: var(--ring); cursor: pointer; font-size: 13px; }
 .focus-detail .book-note-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted-foreground); }
-.focus-detail .book-note-card-footer > .button { margin-inline-start: auto; min-width: 44px; min-height: 44px; padding: 0; }
+.focus-detail .book-note-heading { display: flex; align-items: center; gap: 8px; }
+.focus-detail .book-note-heading > a { display: flex; align-items: center; min-height: 44px; }
+.focus-detail .book-note-card-footer:empty { display: none; }
+.focus-detail .book-note-heading > .button { margin-inline-start: auto; min-width: 44px; min-height: 44px; padding: 0; }
 .focus-detail .book-note-composer { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--secondary); }
 .focus-detail .book-note-composer .button-row { justify-content: flex-end; flex-wrap: wrap; }
 .detail-surface .knowledge-body {
@@ -460,3 +463,7 @@
 .group-disclosure .progress-form { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .group-disclosure .progress-form > :is(.progress-form-feedback, .button) { grid-area: auto; }
 .group-disclosure .progress-form-feedback:empty { display: none; }
+
+.detail-status-actions { display: flex; align-items: center; gap: 8px; }
+
+.detail-status-actions .action-status-icon { margin: 0; width: 44px; height: 44px; }

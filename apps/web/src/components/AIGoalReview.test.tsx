@@ -38,7 +38,7 @@ describe("AIGoalReview", () => {
   it("wymaga świadomej zgody i pokazuje deterministyczną symulację", async () => {
     const user = userEvent.setup();
     renderReview();
-    await user.click(await screen.findByRole("button", { name: "Przeanalizuj moje grupy działań" }));
+    await user.click(await screen.findByRole("button", { name: "Analizuj grupy" }));
     const consent = screen.getByRole("dialog", { name: "Zanim uruchomisz Przegląd AI" });
     expect(within(consent).getByText(/Obliczenia odbywają się w tej przeglądarce/i)).toBeInTheDocument();
     await user.click(within(consent).getByRole("button", { name: /uruchom analizę/i }));
@@ -62,7 +62,7 @@ describe("AIGoalReview", () => {
   it("draft AI nie zapisuje się przed zatwierdzeniem", async () => {
     const user = userEvent.setup();
     renderReview();
-    await user.click(await screen.findByRole("button", { name: "Przeanalizuj moje grupy działań" }));
+    await user.click(await screen.findByRole("button", { name: "Analizuj grupy" }));
     await user.click(within(screen.getByRole("dialog", { name: "Zanim uruchomisz Przegląd AI" })).getByRole("button", { name: /uruchom analizę/i }));
     const add = await screen.findAllByRole("button", { name: "Przejrzyj krok i zaplanuj" });
     await user.click(add[0]!);
@@ -76,7 +76,7 @@ describe("AIGoalReview", () => {
   it("dodaje zalecenie AI do Planu wyłącznie po akceptacji i zapisuje wybrany dzień", async () => {
     const user = userEvent.setup();
     renderReview();
-    await user.click(await screen.findByRole("button", { name: "Przeanalizuj moje grupy działań" }));
+    await user.click(await screen.findByRole("button", { name: "Analizuj grupy" }));
     await user.click(within(screen.getByRole("dialog", { name: "Zanim uruchomisz Przegląd AI" })).getByRole("button", { name: /uruchom analizę/i }));
     await user.click((await screen.findAllByRole("button", { name: "Przejrzyj krok i zaplanuj" }))[0]!);
     const dialog = screen.getByRole("dialog", { name: "Zatwierdź krok AI w Planie" });
@@ -96,7 +96,7 @@ describe("AIGoalReview", () => {
     renderStart();
     await screen.findByRole("heading", { name: "Kierunek od AI" });
     expect(screen.queryByText("Główna rekomendacja")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Przeanalizuj moje grupy działań" }));
+    await user.click(screen.getByRole("button", { name: "Analizuj grupy" }));
     const consent = screen.getByRole("dialog", { name: "Zanim uruchomisz Przegląd AI" });
     expect(within(consent).getByText(/Symulacja wykorzysta dane demonstracyjne/i)).toBeInTheDocument();
     await user.click(within(consent).getByRole("button", { name: /uruchom analizę/i }));

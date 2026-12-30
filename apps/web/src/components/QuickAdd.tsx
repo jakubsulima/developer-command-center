@@ -45,6 +45,7 @@ import { KnowledgeNoteFields } from "./KnowledgeNoteFields";
 import { useAuth } from "../auth/useAuth";
 
 
+const libraryTitles = { note: t("Dodaj notatkę"), resource: t("Dodaj materiał"), decision: t("Dodaj decyzję") };
 const modes = [
   { id: "action" as const, label: t("Działanie"), command: language === "en" ? "/action" : "/dzialanie", icon: ListPlus },
   { id: "goal" as const, label: t("Grupa działań"), command: language === "en" ? "/group" : "/grupa", icon: Flag },
@@ -69,7 +70,6 @@ const copy = {
 type QuickAddProps = { open: boolean; request?: QuickAddRequest; onClose: () => void };
 type LibrarySession = { id: string; current?: LibraryDraftChoice; choices: LibraryDraftChoice[]; resume: (choice: LibraryDraftChoice) => void };
 
-const libraryTitles = { note: t("Dodaj notatkę"), resource: t("Dodaj materiał"), decision: t("Dodaj decyzję") };
 
 export function QuickAdd(props: QuickAddProps) {
   return props.request?.knowledgeEntry && props.request.mode === "library"
@@ -244,7 +244,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
     }
     const mode = draft.value.mode;
     if (mode === "project" && draft.value.projectTypeId && !state.projectTypes?.some(type => type.id === draft.value.projectTypeId && !type.archived)) {
-      showFieldError(t("Wybierz dostępny rodzaj projektu."), "project-preset");
+      showFieldError(t("Wybierz dostępny szablon projektu."), "project-preset");
       return;
     }
     const shortNote = mode === "library" && draft.value.libraryKind === "note";
@@ -294,7 +294,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
           id = await createGoal({ title, outcome: detail, groupType: actionGroupType(snapshot), areaId: formData.areaId, kind: snapshot.goalKind ?? "custom", templateId: actionGroupType(snapshot) === "task" ? snapshot.goalTemplateId : undefined, firstActionTitle: snapshot.firstActionTitle || undefined, criteria: actionGroupType(snapshot) === "task" ? (snapshot.goalCriteria ?? "").split("\n").map((value) => value.trim()).filter(Boolean) : [], materialKnowledgeIds: requestMaterialKnowledgeIds });
           url = `/goals/${id}`; message = t("Grupa utworzona.");
         } else if (formData.mode === "project") {
-          id = await createArea(title, detail || undefined, undefined, snapshot.projectCategoryIds ?? [], snapshot.projectPreset ?? "standard", snapshot.projectTypeId);
+          id = await createArea(title, detail || undefined, undefined, snapshot.projectCategoryIds ?? [], snapshot.projectPreset ?? "standard", snapshot.projectTypeId, snapshot.projectLayout);
           url = `/projects/${id}`; message = t("Projekt utworzony.");
         } else if (formData.mode === "routine") {
           id = await createRecurringAction({ title, detail, goalId: formData.goalId, areaId: formData.areaId, timezone: state.workspaceTimezone, startsOn: snapshot.routineStartsOn, rule: { unit: snapshot.routineUnit, interval: Number(snapshot.routineInterval), weekdays: snapshot.routineUnit === "week" ? snapshot.routineWeekdays : undefined, dayOfMonth: snapshot.routineUnit === "month" ? Number(snapshot.routineStartsOn.slice(8, 10)) : undefined, endsOn: snapshot.routineEndsOn || undefined }, missedPolicy: snapshot.routineMissedPolicy ?? "skip_missed", checklist: (snapshot.routineChecklist ?? "").split("\n").map((value) => value.trim()).filter(Boolean) });
@@ -359,7 +359,7 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
     <CaptureComposer id="quick-add-capture" draftKey="knowledge-capture" initialContent={draft.value.content} onContentChange={(content) => { if (content !== draft.value.content) draft.setValue((current) => ({ ...current, content })); }} onCleanup={draft.clear} onConfirmedChange={setCaptureConfirmed} header={typeChoices} closeGuard={captureCloseGuard} onSavingChange={(value) => { savingRef.current = value; setSaving(value); }} onSubmit={capture} onSuccess={(item) => { if (item) notifyCapture(item); onClose(); }} />
   </CreationDialog>;
 
-  return <CreationDialog open={open} title={compactLibrary ? libraryTitles[draft.value.libraryKind] : titleForMode} className={draft.value.mode === "action" ? "quick-add-action-modal" : libraryGuidance ? "quick-add-library-modal" : undefined} backdropClassName="quick-add-backdrop" exitDurationMs={180} initialFocus={typeChosen || request?.mode ? "first" : "none"} initialFocusSelector="#quick-add-content, #quick-add-title" onClose={close} closeDisabled={saving} headingAction={kindControl} onEscape={() => { if (!typePickerOpen) return false; setTypePickerOpen(false); typeSummaryRef.current?.focus({ preventScroll: true }); return true; }}>
+  return <CreationDialog open={open} title={compactLibrary ? t("Dodaj") : titleForMode} ariaLabel={compactLibrary ? libraryTitles[draft.value.libraryKind] : undefined} className={draft.value.mode === "action" ? "quick-add-action-modal" : libraryGuidance ? "quick-add-library-modal" : undefined} backdropClassName="quick-add-backdrop" exitDurationMs={180} initialFocus={typeChosen || request?.mode ? "first" : "none"} initialFocusSelector="#quick-add-content, #quick-add-title" onClose={close} closeDisabled={saving} headingAction={kindControl} onEscape={() => { if (!typePickerOpen) return false; setTypePickerOpen(false); typeSummaryRef.current?.focus({ preventScroll: true }); return true; }}>
     <form className="quick-add" noValidate onSubmit={(event) => void submit(event)}>
       <div className="quick-add-body" data-modal-scroll-body>
         {draft.value.actionId ? <p>{t("Działanie:")}{" "}{state.actions.find((item) => item.id === draft.value.actionId)?.title ?? t("Niedostępne Działanie")}</p> : null}
@@ -370,7 +370,8 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
           {!libraryGuidance ? <div className="quick-add-mode-heading"><span>{modeCopy.label}</span><small>{modeCopy.detail}</small></div> : null}
           {draft.value.mode === "library" && !compactLibrary ? <KnowledgeKindPicker value={draft.value.libraryKind} disabled={saving || Boolean(receipt) || draft.value.attempted} name="quick-add-library-kind" onChange={changeLibraryKind} /> : null}
           {compactLibrary && libraryGuidance ? <details className="knowledge-note-more">
-            <summary><span id="quick-kind-help" aria-live="polite">{libraryGuidance.example}</span> <small>{t("Jak wybrać rodzaj?")}</small></summary>
+            <summary>{t("Jak wybrać rodzaj?")}</summary>
+            <p id="quick-kind-help">{libraryGuidance.example}</p>
             {creatableKnowledgeKinds.filter(kind => kind !== draft.value.libraryKind).map((kind) => <p key={kind}>{knowledgeKindGuidance[kind].example}</p>)}
             <p>{t("Masz wątpliwości? Zapisz w Skrzynce. Rezultat powstaje przy ukończeniu. Poszukiwanie to dawny rodzaj wpisu.")}</p>
           </details> : null}
@@ -392,9 +393,9 @@ function QuickAddForm({ open, request, onClose, librarySession }: QuickAddProps 
           } : undefined} /> : null}
           {draft.value.mode === "goal" ? <><ActionGroupTypePicker value={actionGroupType(draft.value)} disabled={saving || Boolean(receipt)} onChange={(groupType) => draft.setValue((current) => ({ ...current, groupType }))} /><GoalCreationOptions value={draft.value} onChange={draft.setValue} /></> : null}
           {bookFields}
-          {draft.value.mode === "project" ? <><ProjectPresetPicker projectTypeId={draft.value.projectTypeId} value={draft.value.projectPreset ?? "standard"} categories={state.projectCategories ?? []} categoryIds={draft.value.projectCategoryIds ?? []} onChange={(projectPreset, projectTypeId) => draft.setValue((current) => ({ ...current, projectTypeId, projectPreset, projectPresetManuallyChosen: true }))} disabled={saving || Boolean(receipt) || draft.value.attempted} /><ProjectCategoryPicker value={draft.value.projectCategoryIds ?? []} onChange={(projectCategoryIds) => draft.setValue((current) => ({ ...current, projectCategoryIds, projectPreset: current.projectPresetManuallyChosen ? current.projectPreset : categoryPresetSuggestion(state.projectCategories ?? [], projectCategoryIds).preset }))} /></> : null}
+          {draft.value.mode === "project" ? <><ProjectPresetPicker layout={draft.value.projectLayout} onLayout={projectLayout => draft.setValue(current => ({ ...current, projectLayout }))} projectTypeId={draft.value.projectTypeId} value={draft.value.projectPreset ?? "standard"} categories={state.projectCategories ?? []} categoryIds={draft.value.projectCategoryIds ?? []} onChange={(projectPreset, projectTypeId) => draft.setValue((current) => ({ ...current, projectTypeId, projectPreset, projectPresetManuallyChosen: true }))} disabled={saving || Boolean(receipt) || draft.value.attempted} /><ProjectCategoryPicker value={draft.value.projectCategoryIds ?? []} onChange={(projectCategoryIds) => draft.setValue((current) => ({ ...current, projectCategoryIds, projectPreset: current.projectPresetManuallyChosen ? current.projectPreset : categoryPresetSuggestion(state.projectCategories ?? [], projectCategoryIds).preset }))} /></> : null}
           {libraryGuidance ? !compactLibrary && !shortNote && libraryContext ? <p className="knowledge-note-context">{libraryContext}</p> : null
-            : (draft.value.mode !== "action" || draft.value.context || normalizedContext.unavailable) ? <p className={`quick-add-context-summary${normalizedContext.unavailable ? " is-invalid" : ""}`}><strong>{t("Miejsce zapisu:")}</strong> {normalizedContext.unavailable ? t("{0} — wybierz inne lub odłącz", normalizedContext.unavailable.label) : contextSummary}</p> : null}
+            : (!["action", "routine", "goal"].includes(draft.value.mode) || draft.value.context || normalizedContext.unavailable) ? <p className={`quick-add-context-summary${normalizedContext.unavailable ? " is-invalid" : ""}`}><strong>{t("Miejsce zapisu:")}</strong> {normalizedContext.unavailable ? t("{0} — wybierz inne lub odłącz", normalizedContext.unavailable.label) : contextSummary}</p> : null}
           {normalizedContext.unavailable ? <Button type="button" variant="ghost" disabled={saving || Boolean(receipt) || draft.value.attempted} onClick={() => { setError(""); draft.setValue((current) => ({ ...current, context: "", goalIds: [], contexts: { ...current.contexts, [current.mode]: "" } })); }}>{t("Odłącz niedostępne powiązanie")}</Button> : null}
           {scheduleSummary && (draft.value.mode !== "action" || draft.value.pinnedToToday || scheduleChoice === "custom") ? <p className="quick-add-context-summary"><strong>{t("Termin:")}</strong> {scheduleSummary}</p> : null}
           {draft.value.mode === "action" ? <ActionCreationFields {...{ draft, saving, currentDate, tomorrowDate, scheduledFor, scheduleChoice, setScheduleChoiceOverride, contextExpanded, setContextExpanded, activeAreas, activeGoals }} /> : null}

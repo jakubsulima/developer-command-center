@@ -84,7 +84,7 @@ function StatusHint({ statusHintKey, pending }: { statusHintKey: string; pending
   }, [discovered, pending, statusHintKey]);
 
   if (discovered) return null;
-  return <p className="action-status-hold-hint" style={pending ? { visibility: "hidden" } : undefined}><Pointer aria-hidden="true" />{mobile ? t("Dotknij kółka, aby ukończyć. Przytrzymaj je, aby zmienić status.") : t("Kliknij kółko, aby ukończyć. Przytrzymaj je lub użyj Shift+Enter, aby zmienić status.")}</p>;
+  return <p className="action-status-hold-hint" style={pending ? { visibility: "hidden" } : undefined}><Pointer aria-hidden="true" />{mobile ? t("Dotknij, by ukończyć. Przytrzymaj, by zmienić status.") : t("Kliknij kółko, aby ukończyć. Zmień status przytrzymaniem lub Shift+Enter.")}</p>;
 }
 
 export function ActionStatusToggle({ action, disabled, onToggleComplete, onOpenStatus }: {

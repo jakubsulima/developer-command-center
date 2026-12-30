@@ -89,7 +89,7 @@
     margin: 0;
   }
   .actions-collection .actions-list-row .action-list-row-context a { width: fit-content; align-items: flex-start; padding-block: 8px; }
-  .actions-collection .actions-list-row .action-list-row-copy > .action-signals:not(:empty) { margin-top: 0; padding-bottom: 8px; }
+  .actions-collection .actions-list-row .action-list-row-copy > .action-signals:not(:empty) { margin-top: 0; }
   .actions-collection .actions-list-row:last-child { border-bottom: 0; }
   .actions-collection .actions-group { gap: 8px; }
   .actions-collection .actions-group > h2 {

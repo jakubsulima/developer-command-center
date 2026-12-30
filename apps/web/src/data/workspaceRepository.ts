@@ -144,6 +144,7 @@ export interface WorkspaceCore {
   workspaceTimezone: string;
   aiReviewSettings: AIReviewSettings;
   areas: Area[];
+  layoutUnavailable?: boolean;
   projectTypes?: AppState["projectTypes"];
   projectCategories?: AppState["projectCategories"];
   goalTemplates: GoalTemplate[];

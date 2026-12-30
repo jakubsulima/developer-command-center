@@ -271,9 +271,11 @@ it("honoruje adres sekcji i zachowuje filtry w jednym widoku Projektu", async ()
 it("menu Projektu otwiera właściwy formularz, zapisuje opis i przywraca fokus", async () => {
   const user = userEvent.setup();
   renderWorkspace("/projects/one");
-  const trigger = await screen.findByRole("button", { name: /^Dodaj w Projekcie/ });
+  await user.click(await screen.findByRole("button", { name: /^Dodaj w Projekcie/ }));
+  expect(screen.queryByRole("menuitem", { name: "Działanie" })).toBeNull();
+  await user.keyboard("{Escape}");
+  const trigger = screen.getByRole("button", { name: "Dodaj Działanie" });
   await user.click(trigger);
-  await user.click(screen.getByRole("menuitem", { name: "Działanie" }));
   const dialog = await screen.findByRole("dialog", { name: "Nowe Działanie" });
   await user.type(within(dialog).getByLabelText("Co chcesz zrobić?"), "Nowy krok Projektu");
   await user.type(within(dialog).getByLabelText("Opis"), "Opis bez rozwijania");
@@ -434,14 +436,14 @@ it("otwiera Grupa działań klawiaturą i wraca do pełnej listy z jej filtrami"
   expect(screen.queryByRole("link", { name: "Otwórz grupę: Dawny rezultat" })).not.toBeInTheDocument();
 });
 
-it("przywraca Grupa działań bez Projektu z archiwum do aktywnej listy", async () => {
+it("przywraca grupę działań bez Projektu z archiwum do aktywnej listy", async () => {
   const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
   state.goals.push({ id: "archived-goal", title: "Wznawiany rezultat", outcome: "Wynik", kind: "custom", status: "active", visibility: "archived", priority: "normal" });
   localStorage.setItem("command-center-state-v1", JSON.stringify(state));
   const user = userEvent.setup();
   renderWorkspace("/goals?status=archived");
   await user.click(await screen.findByRole("button", { name: "Przywróć" }));
-  expect(await screen.findByText("Brak grup spełniających filtry")).toBeInTheDocument();
+  expect(await screen.findByText("Archiwum grup jest puste")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Aktywne" }));
   const restored = await screen.findByRole("link", { name: "Otwórz grupę: Wznawiany rezultat" });
   expect(within(restored).getByText("Bez Projektu")).toBeInTheDocument();

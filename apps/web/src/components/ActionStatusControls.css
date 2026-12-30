@@ -205,13 +205,13 @@
   transform: rotate(-90deg);
   pointer-events: none;
 }
-.action-list-row[data-status-holding] .action-status-icon:enabled .action-status-hold-ring {
+:is(.action-list-row, .detail-status-actions)[data-status-holding] .action-status-icon:enabled .action-status-hold-ring {
   visibility: visible;
   animation: status-hold-progress var(--action-status-hold-duration) linear both;
 }
 @keyframes status-hold-progress { from { stroke-dashoffset: 100; } }
 @media (prefers-reduced-motion: reduce) {
-  .action-list-row[data-status-holding] .action-status-icon:enabled .action-status-hold-ring { animation: none; }
+  :is(.action-list-row, .detail-status-actions)[data-status-holding] .action-status-icon:enabled .action-status-hold-ring { animation: none; }
 }
 
 .action-signals.action-signals-detail {
