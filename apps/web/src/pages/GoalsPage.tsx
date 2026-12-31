@@ -86,7 +86,22 @@ export function GoalsPage() {
     return visibilityMatches && (!kind || goal.kind === kind) && (!groupType || actionGroupType(goal) === groupType);
   }), [groupType, kind, state.goals, status]);
 
-  const groupTypeFilter = (id: string, mobile = false) => <><label className="field-label" htmlFor={id}>{t("Typ grupy")}</label><select id={id} value={(mobile ? draft?.get("groupType") : groupType) ?? ""} onChange={(event) => updateFilter("groupType", event.target.value, mobile)}><option value="">{t("Każdy typ grupy")}</option><option value="category">{t("Kategorie")}</option><option value="task">{t("Zadania nadrzędne")}</option></select></>;
+  const groupTypeFilter = (id: string, mobile = false) => <div className="goal-kind-filter">
+    <label className="field-label" htmlFor={id}>{t("Typ grupy")}</label>
+    <select id={id} value={(mobile ? draft?.get("groupType") : groupType) ?? ""} onChange={event => updateFilter("groupType", event.target.value, mobile)}>
+      <option value="">{t("Każdy typ grupy")}</option>
+      <option value="category">{t("Kategorie")}</option>
+      <option value="task">{t("Zadania nadrzędne")}</option>
+    </select>
+  </div>;
+
+  const kindFilter = (id: string, mobile = false) => <div className="goal-kind-filter">
+    <label className="field-label" htmlFor={id}>{t("Rodzaj zadania")}</label>
+    <select id={id} value={(mobile ? draft?.get("kind") : kind) ?? ""} onChange={event => updateFilter("kind", event.target.value, mobile)}>
+      <option value="">{t("Wszystkie rodzaje")}</option>
+      {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+  </div>;
 
   const saveTemplate = async () => {
     if (templateLocked.current || !template.name.trim()) return;
@@ -126,18 +141,15 @@ export function GoalsPage() {
           <div className="mobile-filter-sheet">
             {groupTypeFilter("mobile-group-type", true)}
             {!selectedHistoryView && statusButtons(true)}
-            <label htmlFor="mobile-goal-kind">{t("Rodzaj zadania")}</label>
-            <select id="mobile-goal-kind" value={draft?.get("kind") ?? ""} onChange={event => updateFilter("kind", event.target.value, true)}>
-              <option value="">{t("Wszystkie rodzaje")}</option>
-              {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            {kindFilter("mobile-goal-kind", true)}
           </div>
         </ActionFilterControl>
       </div>
       <div className="goal-toolbar">
         {statusButtons()}
-        <div className="goal-toolbar-side"><div className="goal-kind-filter">{groupTypeFilter("desktop-group-type")}</div>
-          <label className="field-label goal-kind-filter">{t("Rodzaj zadania")}<select aria-label={t("Rodzaj zadania")} value={kind ?? ""} onChange={event => updateFilter("kind", event.target.value)}><option value="">{t("Wszystkie rodzaje")}</option>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <div className="goal-toolbar-side">
+          {groupTypeFilter("desktop-group-type")}
+          {kindFilter("desktop-goal-kind")}
           {desktop ? <AddMenu iconOnly label={t("Opcje listy grup")} ariaLabel={t("Opcje listy grup")}
             items={goalHistoryViews.map(({ value, label, Icon }) => ({ label, icon: <Icon aria-hidden="true" />, checked: status === value, onClick: () => updateFilter("status", value) }))} />
             : <Button onClick={() => setSettingsOpen(true)}><Settings2 />{t("Szablony zadań")}</Button>}

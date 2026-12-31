@@ -378,6 +378,7 @@ export function ProjectDetailPage() {
     menu: [...shortcuts, ...extra].map(key => actionsByKey[key])
   };
   const historyActionFilterOption = { value: "history" as const, label: projectActionFilterLabels.history, count: historicalActions.length, icon: <History /> };
+  const showKnowledgeFilters = knowledge.length > 0 || knowledgeKind !== "all" || readingStatusFilter;
   const knowledgeTypeFilter = <select aria-label={t("Typ Wiedzy")} value={knowledgeKind} onChange={event => updateProjectParam("kind", event.target.value, layout.knowledgeKind)}>
     <option value="all">{t("Wszystkie typy")}</option>
     {filterableKnowledgeKinds.map(key => <option value={key} key={key}>{knowledgeKindLabels[key]}</option>)}
@@ -425,20 +426,21 @@ export function ProjectDetailPage() {
     knowledge: () => <section key="knowledge" className={sectionClass} aria-labelledby="project-knowledge-title">
       <div className="project-detail-section-header">
         <h2 id="project-knowledge-title" className={sectionHeadingClass}>{layout.books ? t("Książki i Wiedza") : t("Wiedza")}{!projectKnowledgeQuery.isPending && !projectKnowledgeQuery.isError && <span aria-hidden="true"> ({displayedKnowledge.length})</span>}</h2>
+        {!layout.books && showKnowledgeFilters && <div className="project-list-toolbar">{knowledgeTypeFilter}</div>}
         {layout.books && project.visibility === "active" && <AddMenu textOnly label={t("Połącz")} ariaLabel={t("Połącz z projektem")} items={[
           { label: t("Połącz książkę"), icon: <BookMarked />, onClick: () => openLibrary(true) },
           { label: t("Połącz istniejący wpis"), icon: <BookOpen />, onClick: () => openLibrary() }
         ]} />}
       </div>
-      {(knowledge.length > 0 || knowledgeKind !== "all" || readingStatusFilter) && <div className="project-list-toolbar">
-        {layout.books ? <details className="project-reading-filters">
+      {layout.books && showKnowledgeFilters && <div className="project-list-toolbar">
+        <details className="project-reading-filters">
           <summary>{t("Filtry")} · {readingStatusFilter ? readingStatusLabels[readingStatusFilter] : t("Wszystkie książki i materiały")}{knowledgeKind !== "all" && ` · ${knowledgeKindLabels[knowledgeKind]}`}</summary>
           <select aria-label={t("Status czytania")} value={readingStatusFilter ?? "all"} onChange={(event) => updateProjectParam("readingStatus", event.target.value, "all")}>
             <option value="all">{t("Wszystkie książki i materiały")}</option>
             {Object.entries(readingStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           {knowledgeTypeFilter}
-        </details> : knowledgeTypeFilter}
+        </details>
       </div>}
       {projectKnowledgeQuery.isError ? <p className="inline-mutation-error" role="alert">{t("Nie udało się wczytać Wiedzy Projektu.")}{" "}<button type="button" onClick={() => void projectKnowledgeQuery.refetch()}>{t("Spróbuj ponownie")}</button></p> : null}
       {showAllSections && projectKnowledgeQuery.isPending && !displayedKnowledge.length ? <p className="project-list-empty" role="status">{t("Ładowanie Wiedzy Projektu…")}</p> : null}
