@@ -1,5 +1,7 @@
 import { knowledgeSearchText } from "../domain/knowledgeFilters";
 import { actionProjectId } from "../domain/actionGroups";
+import { AddMenu } from "../components/AddMenu";
+import { ActionDecisionMenu } from "../components/ActionDecisionMenu";
 import { locale, t } from "../i18n/language";
 import { useRecentWork, useResumeAction } from "../hooks/useRecentWork";
 import { StartActionSource } from "../components/StartActionSource";
@@ -36,7 +38,7 @@ import { isOpenAction } from "../domain/weeklyReview";
 import { setStartPinWithUndo } from "../components/setStartPinWithUndo";
 import "./start-workspace.css";
 
-function StartActionRow({ suggested, action, context, knowledgeCount, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, focused, resumeLabel, resumeFocus, recentPath }: {
+function StartActionRow({ suggested, action, context, knowledgeCount, openSchedule, openStatus, onToggleComplete, busy, error, retry, breadcrumbs, returnTo, timeZone, today, routineTitle, showSchedule, focused, resumeLabel, resumeFocus, recentPath }: {
   recentPath?: string;
   focused: boolean;
   resumeLabel?: string;
@@ -45,6 +47,7 @@ function StartActionRow({ suggested, action, context, knowledgeCount, openStatus
   action: GoalAction;
   context: ActionContext;
   knowledgeCount: number;
+  openSchedule: () => void;
   openStatus: () => void;
   onToggleComplete: (keyboardTrigger?: HTMLButtonElement) => void;
   busy: boolean;
@@ -63,6 +66,11 @@ function StartActionRow({ suggested, action, context, knowledgeCount, openStatus
     timeZone={timeZone} today={today} routineTitle={routineTitle} showUnscheduled={false} showSchedule={showSchedule}
     busy={busy} onOpenStatus={openStatus} onToggleComplete={onToggleComplete}
     context={context.kind === "standalone" ? undefined : { label: context.name ?? context.label, to: context.to === "/" ? undefined : context.to }}
+    tools={<AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
+      items={[
+        { label: t("Zmień termin"), icon: <CalendarClock aria-hidden="true" />, onClick: openSchedule },
+        { label: t("Zmień status"), icon: <CircleCheck aria-hidden="true" />, onClick: openStatus }
+      ]} />}
     description={knowledgeCount ? t("Wiedza: {0}", knowledgeCount) : undefined}
     eyebrow={highlighted && <strong className="start-focus-label">
       {resumeLabel ?? t("Najważniejsze teraz")}
@@ -85,6 +93,7 @@ export function StartPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const materializeOnMount = useRef(materializeRecurring);
+  const [scheduleTarget, setScheduleTarget] = useState<GoalAction>();
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
   const [pickId, setPickId] = useState<string>();
@@ -126,6 +135,7 @@ export function StartPage() {
     return <StartActionRow key={action.id} action={action} recentPath={recent?.path} focused={choice?.id === action.id}
       resumeLabel={resume.action?.id === action.id ? resumeLabel : undefined} resumeFocus={Boolean(resume.focus && resume.action?.id === action.id)} suggested={summary.recommendation.kind === "next_action"} context={resolveActionContext(action, state)}
       knowledgeCount={state.knowledgeLinks.filter((link) => link.actionId === action.id).length}
+      openSchedule={() => setScheduleTarget(action)}
       openStatus={() => setStatusTarget({ action, menu: true })}
       onToggleComplete={keyboardTrigger => void (action.status === "completed" ? changeActionStatus(action, "ready") : completeAction(action, keyboardTrigger))}
       busy={mutation.isBusy(statusKey)} error={statusTarget?.action.id === action.id ? undefined : mutation.error(statusKey)} retry={mutation.retry(statusKey)}
@@ -256,6 +266,7 @@ export function StartPage() {
       </form>
     </Modal>
     {(() => { const action = state.actions.find((candidate) => candidate.id === statusTarget?.action.id); const statusKey = action ? `start-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} compact busy={Boolean(statusKey && mutation.isBusy(statusKey))} error={statusKey ? mutation.error(statusKey) : undefined} onClose={() => setStatusTarget(undefined)} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
+    {scheduleTarget && <ActionDecisionMenu action={scheduleTarget} today={currentDate} onClose={() => setScheduleTarget(undefined)} />}
     <ActionResultDialog action={state.actions.find((candidate) => candidate.id === resultActionId)} open={Boolean(resultActionId)} onClose={() => setResultActionId(undefined)} />
   </AppShell>;
 }

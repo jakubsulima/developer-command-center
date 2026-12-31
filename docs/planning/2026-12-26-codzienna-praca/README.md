@@ -75,9 +75,9 @@ Zacznij od T01, bo jego zasady przydadzą się w planie dnia i tygodnia. T02 i T
 
 | Odbiór | Zadanie | Wymaga | Zakres |
 | --- | --- | --- | --- |
-| [ ] | [T01 · Szybkie przełożenie i świadome odpięcie](T01.md) | — | M |
-| [ ] | [T02 · Wyszukiwanie przy przypinaniu do Startu](T02.md) | — | S |
-| [ ] | [T03 · Odłożenie wpisu Skrzynki na wybrany dzień](T03.md) | — | M |
+| [x] | [T01 · Szybkie przełożenie i świadome odpięcie](T01.md) | — | M |
+| [x] | [T02 · Wyszukiwanie przy przypinaniu do Startu](T02.md) | — | S |
+| [x] | [T03 · Odłożenie wpisu Skrzynki na wybrany dzień](T03.md) | — | M |
 
 **Próba końcowa** — Bez otwierania szczegółów przełóż krok, cofnij zmianę, przypnij inny po nazwie Projektu i odłóż wpis do poniedziałku. Po przeładowaniu dane są zgodne z decyzjami.
 

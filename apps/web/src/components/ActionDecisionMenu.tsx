@@ -1,54 +1,91 @@
-import { t } from "../i18n/language";
-import { Ban, CalendarDays, Check, RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useStore } from "../app/useStore";
+import { shiftDate } from "../domain/activity";
 import type { GoalAction } from "../domain/types";
+import { t } from "../i18n/language";
+import { useActionFeedback } from "./action-feedback-context";
 import { Button } from "./ui";
 import { Modal } from "./Modal";
 
-export function ActionDecisionMenu({ action, open, busy, today, tomorrow, error, onClose, onComplete, onReschedule, onCancel, onUnblock, onRetry }: {
-  action?: GoalAction;
-  open: boolean;
-  busy: boolean;
+export function ActionDecisionMenu({ action, today, onClose }: {
+  action: GoalAction;
   today: string;
-  tomorrow: string;
-  error?: string;
   onClose: () => void;
-  onComplete: () => Promise<boolean> | boolean;
-  onReschedule: (scheduledFor: string | null) => Promise<boolean> | boolean;
-  onCancel: () => Promise<boolean> | boolean;
-  onUnblock: () => Promise<boolean> | boolean;
-  onRetry?: () => Promise<boolean> | boolean;
 }) {
+  const { updateAction, mode, state } = useStore();
+  const client = useQueryClient();
+  const { notifyUndo } = useActionFeedback();
   const [customDate, setCustomDate] = useState("");
+  const [keepPin, setKeepPin] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef(false);
+  const tomorrow = shiftDate(today, 1);
+  const unpin = action.pinnedToToday && !keepPin;
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: ["workspace-page", "actions", mode, state.workspaceId] }),
+    client.invalidateQueries({ queryKey: ["workspace-action", mode, state.workspaceId, action.id] }),
+    client.invalidateQueries({ queryKey: ["actions-highlight", mode, state.workspaceId, action.id] })
+  ]);
 
-  useEffect(() => {
-    if (open) setCustomDate(action?.scheduledFor ?? "");
-  }, [action, open]);
+  async function save(date: string | null) {
+    if (pending.current) return;
+    const removePin = date && date > today && unpin;
+    if (date === (action.scheduledFor ?? null) && !removePin) return onClose();
+    const rows = Array.from(document.querySelectorAll<HTMLElement>("main [data-action-id]")).filter(row => row.getClientRects().length);
+    const index = rows.findIndex(row => row.dataset.actionId === action.id);
+    const neighbors = [rows[index + 1], rows[index - 1]];
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await updateAction(action.id, { scheduledFor: date, ...(removePin && { pinnedToToday: false }) }, action.version);
+    } catch {
+      await refresh();
+      setError(t("Nie udało się zmienić terminu. Sprawdź aktualne dane i spróbuj ponownie."));
+      pending.current = false;
+      setBusy(false);
+      return;
+    }
+    await refresh();
+    notifyUndo({
+      message: removePin ? t("Zmieniono termin i odpięto od Startu.") : t("Zmieniono termin."),
+      undo: async () => {
+        await updateAction(action.id, { scheduledFor: action.scheduledFor ?? null, pinnedToToday: action.pinnedToToday }, action.version + 1);
+        await refresh();
+      }
+    });
+    onClose();
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const target = [rows[index], ...neighbors].find(row => row?.isConnected && row.getClientRects().length)
+        ?? document.querySelector<HTMLElement>("[data-actions-empty], #start-today-title");
+      target?.focus({ preventScroll: true });
+    });
+  }
 
-  if (!action) return null;
-  const decide = async (operation: () => Promise<boolean> | boolean) => {
-    if (await operation()) onClose();
-  };
-  return <Modal open={open} closeDisabled={busy} title={t("Działanie — decyzje")} onClose={onClose}>
+  return <Modal open closeDisabled={busy} title={t("Zmień termin")} onClose={onClose}>
     <p className="modal-intro"><strong>{action.title}</strong></p>
-    {action.status === "blocked" ? <div className="form-warning"><strong>{t("Powód blokady")}</strong><p>{action.blocker ?? t("Nie podano powodu.")}</p><Button loading={busy} onClick={() => void decide(onUnblock)}><RotateCcw />{t("Odblokuj")}</Button></div> : null}
-    {action.status !== "completed" ? <>
-      <div className="guided-section">
-        <span className="field-label">{t("Decyzja o terminie")}</span>
-        <div className="quick-choice-row">
-          <Button disabled={busy} onClick={() => void decide(() => onReschedule(today))}><CalendarDays />{t("Dzisiaj")}</Button>
-          <Button disabled={busy} onClick={() => void decide(() => onReschedule(tomorrow))}><CalendarDays />{t("Jutro")}</Button>
-          <Button disabled={busy} onClick={() => void decide(() => onReschedule(null))}>{t("Bez terminu")}</Button>
-        </div>
-        <label className="field-label" htmlFor={`action-decision-date-${action.id}`}>{t("Wybierz datę")}</label>
-        <div className="button-row"><input id={`action-decision-date-${action.id}`} type="date" value={customDate} disabled={busy} onChange={(event) => setCustomDate(event.target.value)} /><Button disabled={busy || !customDate} onClick={() => void decide(() => onReschedule(customDate))}>{t("Przełóż")}</Button></div>
-        {action.pinnedToToday ? <p className="muted-copy">{t("Przełożenie zmieni tylko termin. Działanie pozostanie przypięte na dziś.")}</p> : null}
+    <div className="guided-section">
+      {action.pinnedToToday && <label className="switch-card">
+        <input type="checkbox" checked={keepPin} disabled={busy} onChange={event => setKeepPin(event.target.checked)} />
+        <span><strong>{t("Pozostaw na Starcie")}</strong><small>{t("Dotyczy przeniesienia na później. Bez terminu pinezka zostaje.")}</small></span>
+      </label>}
+      <div className="quick-choice-row">
+        <Button disabled={busy} onClick={() => void save(today)}>{t("Dzisiaj")}</Button>
+        <Button disabled={busy} onClick={() => void save(tomorrow)}>{unpin ? t("Przenieś na jutro i odepnij") : t("Jutro")}</Button>
+        <Button disabled={busy} onClick={() => void save(null)}>{t("Bez terminu")}</Button>
       </div>
-      <div className="modal-actions">
-        <Button variant="primary" loading={busy} onClick={() => void decide(onComplete)}><Check />{t("Ukończ")}</Button>
-        <Button variant="danger" loading={busy} onClick={() => void decide(onCancel)}><Ban />{t("Anuluj Działanie")}</Button>
-      </div>
-    </> : null}
-    {error ? <p className="inline-mutation-error" role="alert">{error} {onRetry ? <button type="button" onClick={() => void decide(onRetry)}>{t("Spróbuj ponownie")}</button> : null}</p> : null}
+      <label className="field-label" htmlFor="reschedule-date">{t("Wybierz datę")}</label>
+      <input id="reschedule-date" type="date" min={today} value={customDate} disabled={busy} onChange={event => setCustomDate(event.target.value)} />
+    </div>
+    {error && <p role="alert" className="inline-mutation-error">{error}</p>}
+    <div className="modal-actions">
+      <Button disabled={busy} onClick={onClose}>{t("Anuluj")}</Button>
+      <Button className="whitespace-normal" variant="primary" loading={busy} disabled={!customDate || customDate < today} onClick={() => void save(customDate)}>
+        {unpin && customDate > today ? t("Zapisz termin i odepnij") : t("Zapisz termin")}
+      </Button>
+    </div>
   </Modal>;
 }

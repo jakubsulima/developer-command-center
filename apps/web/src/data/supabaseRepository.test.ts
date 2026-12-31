@@ -213,6 +213,9 @@ describe("repozytorium Supabase", () => {
       "create_action_item", "set_next_action_checked", "set_goal_visibility_checked", "create_recurring_action_template",
       "update_recurring_action_template", "set_recurring_action_template_status", "set_action_status_checked", "undo_action_completion_checked"
     ]));
+    expect(client.rpc).toHaveBeenCalledWith("set_inbox_item_status", expect.objectContaining({
+      target_inbox_item_id: "captured", target_status: "snoozed", target_snoozed_until: "2026-08-02T08:00:00Z"
+    }));
     expect(client.rpc).toHaveBeenCalledWith("undo_action_completion_checked", expect.objectContaining({
       target_action_id: "action", target_goal_id: "goal", expected_version: 2, restore_status: "ready",
       restore_is_next: true, command_idempotency_key: "undo-command"
