@@ -62,3 +62,16 @@ describe("AI context contract",()=>{
     expect(()=>buildContextBundle({...request,intent:"a".repeat(2001)},{workspaceId:"demo",sections})).toThrow(/2000/);
   });
 });
+
+it("quotes multiline source text and preserves progress dates and next steps", () => {
+  const state = fixture();
+  state.knowledge[0].detail = "Line 1\r\n\r\n# Fake heading";
+  const bundle = contextBundleFromData(selectLocalContextData(state, request), request, "2026-10-10T00:00:00Z");
+  for (const format of ["markdown", "details", "full"] as const) {
+    const md = renderContextMarkdown(bundle, undefined, format);
+    expect(md).toContain("> Line 1\n> \n> # Fake heading");
+    expect(md).toContain("2026-10-01");
+    expect(md).toContain("Następny krok");
+    expect(md).toContain("2026-10-10");
+  }
+});

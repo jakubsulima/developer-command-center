@@ -4406,6 +4406,16 @@ body { font-size: 15px; line-height: 1.5; }
 .ai-context-body .checkbox-field { margin: 0; }
 .ai-context-body details .checkbox-field + .checkbox-field { margin-top: var(--space-2); }
 @media (min-width: 768px) { .ai-context-body fieldset { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ai-export-options { display:grid; gap:8px; grid-template-columns:minmax(0,1fr); }
+.ai-export-options > div { min-width:0; }
+.ai-export-options .field-label { margin:0 0 8px; }
+.ai-export-caption { display:flex; align-items:baseline; gap:8px; justify-content:space-between; }
+.ai-export-count { color:var(--muted-foreground); font-size:13px; }
+.ai-context-modal .checkbox-field, .ai-context-modal summary { min-height:44px; }
+@media (min-width: 640px) {
+  .ai-export-options { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+  .ai-context-modal .ai-context-body fieldset { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}
 .ai-context-preview { font-family: monospace; font-size: .8rem; white-space: pre-wrap; }
 .ai-start-stale-summary > div { display: grid; gap: var(--space-2); }
 .knowledge-revisit-signal { margin: 16px 0; }

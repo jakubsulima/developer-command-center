@@ -26,12 +26,16 @@ export function selectLocalContextData(state: AppState, request: ContextRequest)
   return { workspaceId: state.workspaceId ?? "demo", areas: project && (request.selection.includeProject || type === "project") ? [project] : [], goals, goalCriteria: state.goalCriteria.filter((item) => goals.some((g) => g.id === item.goalId)), actions, progressEntries: progress, knowledge, contextMismatch: Boolean(action?.areaId && action?.goalId && action.areaId !== goal?.areaId) };
 }
 export function contextBundleFromData(data: ContextData, request: ContextRequest, generatedAt = new Date().toISOString()) {
+  return buildContextBundle(request, contextInputFromData(data, request), generatedAt, t);
+}
+
+export function contextInputFromData(data: ContextData, request: ContextRequest) {
   const sections: ContextSection[] = [];
   const omissions: ContextOmission[] = [];
   const source = (type: ContextSource["type"], item: { id: string; title?: string; name?: string; version?: number; updatedAt?: string; createdAt?: string }): ContextSource => ({ key: `${type}:${item.id}`, type, id: item.id, title: item.title ?? item.name ?? t("Aktualizacja postępu"), route: type === "project" ? `/projects/${item.id}` : type === "progress" ? `/goals/${data.progressEntries.find((p) => p.id === item.id)?.goalId ?? ""}` : `/${type === "knowledge" ? "knowledge" : `${type}s`}/${item.id}`, updatedAt: item.updatedAt ?? item.createdAt ?? null, version: item.version ?? null });
   for (const area of data.areas) sections.push({ type: "project", source: source("project",area), description: area.description ?? "" });
   for (const goal of data.goals.slice(0,20)) sections.push({ type: "goal", source: source("goal",goal), groupType: actionGroupType(goal), outcome: goal.outcome, status: goalStatusLabels[goal.status], criteria: data.goalCriteria.filter((item) => item.goalId === goal.id).map(({ title, completed }) => ({ title, completed })) });
-  for (const action of data.actions.slice(0,20)) sections.push({ type: "action", source: source("action",action), detail: action.detail, status: actionStatusLabels[action.status], blocker: action.blocker, reviewOn: action.reviewOn, scheduledFor: action.scheduledFor, checklist: action.checklist });
+  for (const action of data.actions.slice(0,20)) sections.push({ type: "action", source: source("action",action), detail: action.detail, status: actionStatusLabels[action.status], isNext: action.isNext, blocker: action.blocker, reviewOn: action.reviewOn, scheduledFor: action.scheduledFor, checklist: action.checklist });
   for (const entry of data.progressEntries.slice(0,5)) sections.push({ type: "progress", source: source("progress",entry), kind: progressKindLabels[entry.kind], content: entry.content });
   for (const knowledge of data.knowledge.slice(0,10)) sections.push({ type: "knowledge", source: source("knowledge",knowledge), kind: knowledgeKindLabels[knowledge.type], detail: knowledge.detail, url: knowledge.sourceUrl, readingPosition: readingPositionLabel(knowledge) || undefined });
   for (const [name, items, limit] of [["goals",data.goals,20],["actions",data.actions,20],["progress",data.progressEntries,5],["knowledge",data.knowledge,10]] as const) if (items.length > limit) omissions.push({ sourceKey: name, reason: t("Uwzględniono maksymalnie {0} rekordów.", limit) });
@@ -46,5 +50,5 @@ export function contextBundleFromData(data: ContextData, request: ContextRequest
   if (request.selection.includeGoal && rootAction?.goalId && !rootGoal) omissions.push({ sourceKey: "goal", reason: t("Powiązany Grupa jest niedostępny w aktualnym zakresie.") });
   const parentProjectId = rootGoal?.areaId ?? rootAction?.areaId;
   if (request.selection.includeProject && parentProjectId && !data.areas.some((area) => area.id === parentProjectId)) omissions.push({ sourceKey: "project", reason: t("Powiązany Projekt jest niedostępny w aktualnym zakresie.") });
-  return buildContextBundle(request,{ workspaceId: data.workspaceId, sections: [main,...sections.filter((section) => section !== main)], omissions }, generatedAt, t);
+  return { workspaceId: data.workspaceId, sections: [main,...sections.filter((section) => section !== main)], omissions };
 }
