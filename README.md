@@ -27,7 +27,7 @@ Open **Inbox** at `/inbox`. Enter saves a thought and keeps the editor open. Shi
 
 The **Inbox Assistant** suggests what to do with a selected entry or a batch of up to 40 entries per model request. The batch preview and manual changes stay in this browser. You can analyze only new entries or rerun the analysis. You can accept, edit, or dismiss the suggestion. **AI Review** looks at progress across active action groups and suggests next steps. You start both features manually. In Supabase mode, server-side functions send the configured provider only the context needed to generate a response. The demo simulates responses locally.
 
-If you use your own assistant, you can choose the sources and copy context from a project, action group, or action as Markdown or JSON.
+To use your own assistant, open **Export context for AI** on a project, action group, or action. Edit a prompt template or leave the prompt blank for context alone. Choose sources and optionally omit checklists, criteria, knowledge content, or source URLs. Concise Markdown highlights the main item. Detailed Markdown adds related descriptions and checklists. Markdown with IDs adds internal references. JSON is also available. Check the preview before copying or downloading.
 
 ## Tech stack
 
