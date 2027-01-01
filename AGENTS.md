@@ -2,6 +2,7 @@
 
 ## Praca w repozytorium
 
+- Treść komunikatów commitów oraz tytuły i opisy pull requestów pisz po angielsku.
 - Zasady produktu sprawdzaj w odpowiedniej sekcji [CONTEXT.md](CONTEXT.md).
   Plany w `docs/planning` mogą opisywać starsze wersje. Przy zmianie reguły zaktualizuj jej opis.
 - W `apps/web/src` szukaj logiki w `domain`, zapisu w `data`, widoków w `pages`
