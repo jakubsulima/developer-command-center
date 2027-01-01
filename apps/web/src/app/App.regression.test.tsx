@@ -1144,7 +1144,13 @@ it("w serii czeka na decyzję o przejściu do następnego wpisu", async () => {
   expect(within(continuation).getByRole("link", {name: "Otwórz wynik"})).toHaveAttribute("href", expect.stringMatching(/^\/knowledge\//));
   await user.click(within(continuation).getByRole("button", {name: "Następny wpis (2)"}));
   const decision = await screen.findByRole("dialog", {name: "Co chcesz z tym zrobić?"});
-  await user.click(within(decision).getByRole("button", {name: "Odłóż do jutra"}));
+  await user.click(within(decision).getByRole("button", {name: "Wybierz datę powrotu"}));
+  const picker = await screen.findByRole("dialog", {name: "Wybierz datę powrotu"});
+  await user.click(within(picker).getByLabelText(/Własna data/));
+  await user.keyboard("{Escape}");
+  expect(picker).not.toBeInTheDocument();
+  const resumed = await screen.findByRole("dialog", {name: "Co chcesz z tym zrobić?"});
+  await user.click(within(resumed).getByRole("button", {name: "Odłóż do jutra"}));
   const last = await screen.findByRole("button", {name: "Następny wpis (1)"});
   expect(last).toBeVisible();
   await user.click(screen.getByRole("button", {name: "Zakończ"}));

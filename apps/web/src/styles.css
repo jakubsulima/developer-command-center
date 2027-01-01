@@ -4460,7 +4460,8 @@ body { font-size: 15px; line-height: 1.5; }
   background: var(--surface-selected);
   color: var(--foreground);
 }
-.goal-kind-filter { display: grid; gap: 8px; margin: 0; }
+.goal-kind-filter { display: grid; gap: 8px; min-width: 0; }
+.goal-kind-filter > .field-label { margin: 0; }
 .capture-receipt > p { flex-basis: 100%; margin: 0; }
 
 .knowledge-sheet { min-width: 0; padding: 0; margin: 0; border: 0; }

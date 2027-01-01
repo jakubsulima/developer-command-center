@@ -1,5 +1,19 @@
 # Instrukcje dla agentów
 
+## Praca w repozytorium
+
+- Zasady produktu sprawdzaj w odpowiedniej sekcji [CONTEXT.md](CONTEXT.md).
+  Plany w `docs/planning` mogą opisywać starsze wersje. Przy zmianie reguły zaktualizuj jej opis.
+- W `apps/web/src` szukaj logiki w `domain`, zapisu w `data`, widoków w `pages`
+  i wspólnych elementów w `components`. Eksport kontekstu AI jest w `packages/ai-context`,
+  migracje i funkcje serwerowe w `supabase`.
+- Przed testami sprawdź `node -v`. Projekt wymaga Node.js 24 i pnpm 10. Jeśli terminal wybiera Node 20, użyj `nvm use 24` w sesji z NVM.
+- Z katalogu głównego uruchamiaj testy zmienionego obszaru, np. `pnpm test src/domain/actionGroups.test.ts`.
+  Przy szerszych zmianach sprawdź [CI](.github/workflows/ci.yml) i uruchom odpowiednie kroki
+  (`pnpm lint`, `pnpm typecheck`, `pnpm test:coverage`, `pnpm build`).
+- Zmiany UI sprawdzaj na telefonie i desktopie, w wersji polskiej i angielskiej.
+  Korzystaj z [systemu projektowego](docs/design/design-system.md) i [listy kontroli UI](design-qa.md).
+
 ## Odstępy w interfejsie
 
 Stosuj siatkę 8 px w nowym i modyfikowanym kodzie interfejsu. Ustawiaj `margin`, `padding`, `gap` oraz odstępy pozycjonowania na 0 lub wielokrotność 8 px. Typowe wartości to 8, 16, 24 i 32 px.

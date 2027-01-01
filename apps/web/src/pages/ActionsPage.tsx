@@ -1,3 +1,4 @@
+import { ActionDecisionMenu } from "../components/ActionDecisionMenu";
 import { usePreviewHistory } from "../hooks/usePreviewHistory";
 import { t } from "../i18n/language";
 import { useAuth } from "../auth/useAuth";
@@ -194,6 +195,7 @@ function ActiveActionsPage() {
   const { notifyActionStatus, notifyUndo, notifySuccess } = useActionFeedback();
   const mutation = useKeyedMutation();
   const visibility = useActionVisibility();
+  const [scheduleTarget, setScheduleTarget] = useState<GoalAction>();
   const [statusTarget, setStatusTarget] = useState<ActionStatusTarget>();
   const [resultActionId, setResultActionId] = useState<string>();
   const [focusRequest, setFocusRequest] = useState<{ actionId: string; reveal?: boolean }>();
@@ -669,6 +671,7 @@ function ActiveActionsPage() {
               <AddMenu iconOnly label={t("Opcje działania")} ariaLabel={t("Opcje działania: {0}", action.title)} disabled={busy}
                 items={[
                   { label: t("Zmień status"), icon: <RefreshCw aria-hidden="true" />, onClick: openStatus },
+                  ...(isOpenAction(action) ? [{ label: t("Zmień termin"), icon: <CalendarDays aria-hidden="true" />, onClick: () => setScheduleTarget(action) }] : []),
                   ...actionPriorityMenuItems(action, (value) => void changeActionPriority(action, value, async (...args) => {
                     if (priority) rememberFocus(action, priorityKey);
                     await updateAction(...args);
@@ -710,6 +713,7 @@ function ActiveActionsPage() {
         </form> : null}
       </Modal>
       {(() => { const action = items.find((candidate) => candidate.id === statusTarget?.action.id) ?? statusTarget?.action; const statusKey = action ? `actions-status:${action.id}` : ""; return <ActionStatusDialog action={action} open={Boolean(action)} menu={statusTarget?.menu} compact busy={Boolean(statusKey && mutation.isBusy(statusKey))} error={statusKey ? mutation.error(statusKey) : undefined} onClose={() => setStatusTarget(undefined)} onChange={(status, blocker, reviewOn) => action ? changeActionStatus(action, status, blocker, reviewOn) : false} />; })()}
+      {scheduleTarget && <ActionDecisionMenu action={scheduleTarget} today={today} onClose={() => setScheduleTarget(undefined)} />}
       <ActionResultDialog action={state.actions.find((candidate) => candidate.id === resultActionId)} open={Boolean(resultActionId)} onClose={() => setResultActionId(undefined)} />
     </AppShell>
   );

@@ -467,3 +467,4 @@
 .detail-status-actions { display: flex; align-items: center; gap: 8px; }
 
 .detail-status-actions .action-status-icon { margin: 0; width: 44px; height: 44px; }
+.detail-status-actions .action-status-icon + .action-status-detail .action-status-glyph { display: none; }

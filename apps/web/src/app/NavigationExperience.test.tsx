@@ -959,6 +959,79 @@ it("po nieudanym zapisie w skupieniu zachowuje treść i umożliwia ponowienie",
   expect(attempt).toHaveBeenCalledTimes(2);
 });
 
+describe("szybka zmiana terminu", () => {
+  function preparePinnedAction() {
+    seedNavigationState();
+    const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
+    state.actions[0]!.pinnedToToday = true;
+    localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  }
+  async function openSchedule(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Opcje działania: Wykonać krok" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Zmień termin" }));
+    return within(await screen.findByRole("dialog", { name: "Zmień termin" }));
+  }
+
+  it("przenosi na jutro i cofa datę oraz odpięcie jednym poleceniem", async () => {
+    preparePinnedAction();
+    const user = userEvent.setup();
+    renderApp("/");
+    const dialog = await openSchedule(user);
+    await user.click(dialog.getByRole("button", { name: "Przenieś na jutro i odepnij" }));
+    const read = () => JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions[0];
+    await waitFor(() => expect(read()).toMatchObject({ pinnedToToday: false, scheduledFor: expect.any(String), version: 2 }));
+    await user.click(await screen.findByRole("button", { name: "Cofnij" }));
+    await waitFor(() => expect(read()).toMatchObject({ pinnedToToday: true, version: 3 }));
+    expect(read().scheduledFor).toBeUndefined();
+  });
+
+  it("zachowuje datę po błędzie i blokuje kolejne kliknięcie podczas zapisu", async () => {
+    preparePinnedAction();
+    const user = userEvent.setup();
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const attempt = vi.fn().mockRejectedValueOnce(new Error("offline")).mockReturnValueOnce(pending);
+    function FailOnce() {
+      const store = useStore();
+      return <StoreContext.Provider value={{ ...store, updateAction: async (...args) => {
+        await attempt(...args);
+        return store.updateAction(...args);
+      } }}><App /></StoreContext.Provider>;
+    }
+    render(<MemoryRouter initialEntries={["/"]}><QueryClientProvider client={new QueryClient()}><DemoAuthProvider><StoreProvider><FailOnce /></StoreProvider></DemoAuthProvider></QueryClientProvider></MemoryRouter>);
+    const dialog = await openSchedule(user);
+    const date = dialog.getByLabelText("Wybierz datę");
+    fireEvent.change(date, { target: { value: "2099-12-01" } });
+    const save = dialog.getByRole("button", { name: "Zapisz termin i odepnij" });
+    await user.click(save);
+    await dialog.findByRole("alert");
+    expect(date).toHaveValue("2099-12-01");
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(save).toBeDisabled();
+    expect(attempt).toHaveBeenCalledTimes(2);
+    expect(attempt).toHaveBeenLastCalledWith("nav-action", { scheduledFor: "2099-12-01", pinnedToToday: false }, 1);
+    release();
+    await screen.findByText("Zmieniono termin i odpięto od Startu.");
+  });
+
+  it("zostawia pinezkę na życzenie i pozwala anulować zmianę daty z listy", async () => {
+    preparePinnedAction();
+    const user = userEvent.setup();
+    renderApp("/actions");
+    const dialog = await openSchedule(user);
+    await user.click(dialog.getByRole("checkbox", { name: /Pozostaw na Starcie/ }));
+    await user.click(dialog.getByRole("button", { name: "Jutro" }));
+    await screen.findByText("Zmieniono termin.");
+    const second = await openSchedule(user);
+    fireEvent.change(second.getByLabelText("Wybierz datę"), { target: { value: "2099-12-01" } });
+    await user.click(second.getByRole("button", { name: "Anuluj" }));
+    const action = JSON.parse(localStorage.getItem("command-center-local-workspace-v2")!).state.actions[0];
+    expect(action).toMatchObject({ pinnedToToday: true, version: 2 });
+    expect(action.scheduledFor).not.toBe("2099-12-01");
+  });
+});
+
 it("wyszukuje ostatnie Działanie po odziedziczonym Projekcie i czyści ukryty wybór", async () => {
   seedNavigationState();
   const state: AppState = JSON.parse(localStorage.getItem("command-center-state-v1")!);
