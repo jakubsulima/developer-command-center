@@ -19,27 +19,30 @@
 .collection-desktop-placeholder { display: none; }
 
 @media (min-width: 1200px) {
-  .app-shell { --sidebar: 224px; --desktop-gutter: var(--space-6); }
+  .app-shell { --sidebar: 224px; --desktop-gutter: var(--space-6); --content-width: 1440px; }
   .app-shell .main-content {
-    max-width: none;
-    margin-inline: 0;
+    max-width: calc(var(--content-width) + 2 * var(--desktop-gutter));
+    margin-inline: auto;
     padding: 32px var(--desktop-gutter) 48px;
   }
-  .app-shell.focus-detail .main-content { max-width: 1600px; margin-inline: auto; }
-  .app-shell .topbar { padding-inline: var(--desktop-gutter); }
+  .main-content:has(> :is(.start-workspace, .weekly-review-workspace, .routines-workspace)) { --content-width: 1280px; }
+  .main-content:has(> .ai-goal-review) { --content-width: 1040px; }
+  .main-content:has(> .settings-sections) { --content-width: 760px; }
+  .app-shell.focus-detail .main-content { max-width: 1600px; }
+  .app-shell .topbar { padding-inline: max(var(--desktop-gutter), (100% - var(--content-width)) / 2); }
   .desktop-global-search { margin-inline: 0; }
   .page-heading { min-height: 56px; margin-bottom: 24px; }
 
   /* Start keeps the daily work and its supporting context in view together. */
   .start-workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 400px);
     grid-template-areas: "today context";
     align-items: start;
     gap: var(--space-5);
   }
   .start-workspace .start-layout { grid-area: today; }
-  .start-context { grid-area: context; position: sticky; top: 88px; min-width: 0; }
+  .start-context { grid-area: context; min-width: 0; }
 
   /* One shared column definition aligns headings and every group of Actions. */
   .actions-workspace {
@@ -182,10 +185,6 @@
   .has-preview .actions-list-row .action-routine-signal { grid-column: 2 / 4; grid-row: 2; }
   .has-preview .actions-list-row .action-review-signal { grid-column: 4; }
   .has-preview .actions-list-row .action-blocker-signal { grid-row: 3; }
-}
-
-@media (min-width: 1920px) {
-  .start-workspace { grid-template-columns: minmax(0, 1fr) 380px; }
 }
 
 @media (min-width: 1200px) {
