@@ -88,3 +88,37 @@ it("łączy ustalenie, rezultat i blokadę ze źródłami, czyści wynik po wykl
   expect(await screen.findByText("Wynik · Raport")).toBeVisible();
   expect(screen.queryByText("Wybór · Wariant A")).toBeNull();
 });
+
+it("keeps edited prompts and applies field and action choices across export formats", async () => {
+  const user = userEvent.setup();
+  loadContextData.mockImplementation((_state, _mode, request) => Promise.resolve(selectLocalContextData({
+    ...state,
+    actions: [{id:"a",version:1,areaId:"project",title:"Publish",detail:"Release",status:"ready",position:0,isNext:true,pinnedToToday:false,checklist:[{id:"check",title:"Check",completed:false}]}],
+    knowledge:[{...state.knowledge[0],sourceUrl:"https://example.com"}],
+  },request)));
+  renderExport();
+  await user.click(screen.getByText("Przekaż kontekst do AI"));
+  const preview = () => screen.getByLabelText<HTMLTextAreaElement>("Podgląd finalnej treści").value;
+  const preset = screen.getByLabelText("Cel rozmowy");
+  await user.type(screen.getByLabelText("Co AI ma pomóc zrobić?"),"My draft");
+  await user.selectOptions(preset,"Ułóż plan");
+  expect(preview()).toContain("Zaproponuj do pięciu kroków");
+  await user.selectOptions(preset,"Własne polecenie");
+  expect(preview()).toMatch(/^My draft/);
+  await user.click(screen.getByLabelText("Wiedza"));
+  await waitFor(()=>expect(preview()).toContain("https://example.com"));
+  await user.selectOptions(screen.getByLabelText("Format"),"details");
+  expect(preview()).toContain("- [ ] Check");
+  expect(preview()).not.toContain("project:project");
+  await user.click(screen.getByText("Pola w eksporcie"));
+  for (const label of ["Listy kroków i kryteria","Treść materiałów z Wiedzy","Adresy źródeł z Wiedzy"]) {
+    await user.click(screen.getByLabelText(label));
+  }
+  expect(preview()).not.toMatch(/Check|Source content|example.com/);
+  expect(screen.queryByText("Podsumuj")).toBeNull();
+  expect(preview()).toContain("Reference");
+  await user.click(screen.getByLabelText("Działania"));
+  await user.selectOptions(screen.getByLabelText("Format"),"json");
+  expect(preview()).not.toMatch(/Publish|Source content|example.com/);
+  expect(JSON.parse(preview()).sections).toHaveLength(2);
+});
