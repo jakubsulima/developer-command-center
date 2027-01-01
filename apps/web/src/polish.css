@@ -187,7 +187,9 @@ textarea { line-height: 1.6; }
 
   #quick-capture, .return-reminder-settings, .ai-review-settings-panel { padding: var(--space-5) var(--space-4); margin-bottom: var(--space-5); }
   .bottom-nav {
-    --bottom-nav-border-width: 1px;
+    touch-action: pan-y pinch-zoom;
+    -webkit-user-select: none;
+    user-select: none;
     --bottom-nav-start: max(var(--space-4), env(safe-area-inset-left));
     --bottom-nav-end: max(var(--space-4), env(safe-area-inset-right));
     position: fixed;
@@ -200,11 +202,25 @@ textarea { line-height: 1.6; }
     height: var(--mobile-nav-height);
     margin-inline: auto;
     padding: 0;
-    border: var(--bottom-nav-border-width) solid #34363a;
-    border-radius: var(--radius-dialog);
-    background: #151515;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+    border: 1px solid rgb(255 255 255 / 16%);
+    border-radius: 999px;
+    background: #191d25;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 8px 24px rgb(0 0 0 / 32%);
     transition: width var(--motion-panel-in) var(--motion-ease-in), height var(--motion-panel-in) var(--motion-ease-in);
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .bottom-nav {
+      background: linear-gradient(165deg, rgb(41 48 61 / 66%), rgb(14 17 24 / 72%));
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      backdrop-filter: blur(18px) saturate(170%);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .bottom-nav {
+      background: #191d25;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
   .bottom-nav[data-compact] {
     width: clamp(264px, 84%, 400px);
@@ -219,14 +235,26 @@ textarea { line-height: 1.6; }
     min-height: 44px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-panel);
+    border-radius: 999px;
     background: transparent;
-    color: #b3b3b3;
+    color: #d3dae5;
     text-decoration: none;
-    transition: color var(--motion-control) ease;
+    transition: color var(--motion-control) ease, transform 240ms cubic-bezier(.2, .9, .3, 1.4);
+    -webkit-tap-highlight-color: transparent;
   }
-  .bottom-nav > [aria-current="page"] { color: #fff; }
+  @media (prefers-reduced-motion: no-preference) {
+    .bottom-nav:not(:has([data-preview])) > :is(a, button):active {
+      transform: scale(.91);
+      transition-duration: 80ms;
+    }
+  }
   .bottom-nav > :is(a, button) > svg { flex: none; width: 24px; height: 24px; stroke-width: 1.75; }
+  .bottom-nav:not(:has([data-preview])) > [aria-current="page"],
+  .bottom-nav > [data-preview] {
+    color: #64b5ff;
+    & .bottom-nav-label { font-weight: 700; }
+    & > svg { stroke-width: 2.25; }
+  }
   .bottom-nav > :focus-visible { outline-offset: -2px; }
   .bottom-nav-label {
     max-height: 16px;
@@ -254,11 +282,17 @@ textarea { line-height: 1.6; }
   }
   .bottom-nav-indicator::before {
     content: "";
+    flex: none;
     width: calc(100% - var(--space-2));
-    border-radius: calc(var(--radius-dialog) - var(--bottom-nav-border-width) - var(--space-2) / 2);
-    background: #2b2b2b;
+    border-radius: 999px;
+    background: linear-gradient(155deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 6%));
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / 16%), inset 0 -1px 1px rgb(255 255 255 / 6%);
   }
-  .bottom-nav:not(:has(> [aria-current="page"])) .bottom-nav-indicator { visibility: hidden; }
+  .bottom-nav:not([data-compact]):has(> a:not(:first-child)[data-preview]) .bottom-nav-indicator::before,
+  .bottom-nav:not([data-compact], :has([data-preview])):has(> a:not(:first-child)[aria-current="page"]) .bottom-nav-indicator::before {
+    width: calc(100% + var(--space-2));
+  }
+  .bottom-nav:not(:has(> [aria-current="page"], > [data-preview])) .bottom-nav-indicator { visibility: hidden; }
   .capture-page { width: calc(100% - 32px); padding-top: max(16px, env(safe-area-inset-top)); }
   .capture-page header { margin-bottom: 24px; }
   .capture-workspace { padding: var(--space-5) var(--space-4) var(--space-4); border-radius: var(--radius-panel); }

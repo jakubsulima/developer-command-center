@@ -239,6 +239,29 @@ describe("spójna nawigacja kontekstowa", () => {
     }
   });
 
+  it("pokazuje podgląd podczas przeciągania i zmienia kartę dopiero po puszczeniu", async () => {
+    seedNavigationState();
+    renderApp("/review");
+    await screen.findByRole("tab", { name: "Tydzień", selected: true });
+    const nav = screen.getByRole("navigation", { name: "Nawigacja mobilna" });
+    vi.spyOn(nav, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 350, 64));
+    const projects = within(nav).getByRole("link", { name: "Projekty" });
+    const more = within(nav).getByRole("button", { name: "Otwórz menu Więcej" });
+    const drag = () => {
+      fireEvent.touchStart(more, { touches: [{ clientX: 315, clientY: 32 }] });
+      fireEvent.touchMove(more, { touches: [{ clientX: 105, clientY: 32 }] });
+    };
+    drag();
+    expect(projects).toHaveAttribute("data-preview");
+    expect(more).toHaveAttribute("aria-current", "page");
+    fireEvent.touchCancel(more);
+    expect(projects).not.toHaveAttribute("data-preview");
+    drag();
+    fireEvent.touchEnd(more, { changedTouches: [{ clientX: 105, clientY: 32 }] });
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Nawigacja mobilna" }))
+      .getByRole("link", { name: "Projekty" })).toHaveAttribute("aria-current", "page"));
+  });
+
   it("otwiera Przegląd AI z menu Więcej i utrzymuje zaznaczenie po otwarciu ustawień AI", async () => {
     seedNavigationState();
     const user = userEvent.setup();
