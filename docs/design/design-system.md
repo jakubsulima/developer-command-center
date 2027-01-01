@@ -179,9 +179,13 @@ Mobilny interfejs nie jest pomniejszonym desktopem. Służy przede wszystkim do:
 
 ### Nawigacja
 
-- Stały dolny pasek z pięcioma celami: Dzisiaj, Projekty, Capture, Nauka, Więcej.
-- Capture jest centralną akcją, ale nie zasłania treści ani klawiatury ekranowej.
-- Inbox, Wiedza, Review i ustawienia znajdują się pod Więcej lub w kontekście.
+- Pływający dolny pasek zawiera Start, Projekty, Wiedzę, Działania i menu Więcej.
+  Przy przewijaniu w dół zwęża się i ukrywa podpisy.
+- Przesunięcie palcem wzdłuż paska podświetla kartę. Puszczenie palca wybiera
+  kartę lub otwiera menu Więcej. Odsunięcie palca nad lub pod pasek przed
+  puszczeniem anuluje wybór.
+- Półprzezroczyste tło rozmywa treść pod paskiem. Przy ograniczonej przezroczystości
+  tło jest pełne, a przy ograniczonym ruchu zaznaczenie zmienia się bez animacji.
 - Przejście w sesję fokusową zachowuje dolną nawigację tylko wtedy, gdy nie
   zwiększa ryzyka przypadkowego wyjścia; w trybie głębokiego focusu może zostać
   zastąpiona kontrolowanym przyciskiem zamknięcia.

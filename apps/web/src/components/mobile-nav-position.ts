@@ -27,9 +27,91 @@ function readFrame(nav: HTMLElement, label: HTMLElement): NavFrame {
   return { nav, width, height, labelHeight: label.getBoundingClientRect().height, labelOpacity: getComputedStyle(label).opacity };
 }
 
+function enableTabDrag(nav: HTMLElement, indicator: HTMLElement, position: MobileNavPosition) {
+  const tabs = Array.from(nav.querySelectorAll<HTMLElement>(":scope > a, :scope > button"));
+  let start: Touch | undefined;
+  let preview: HTMLElement | undefined;
+
+  function reset() {
+    start = undefined;
+    if (!preview) return;
+    preview.removeAttribute("data-preview");
+    preview = undefined;
+    indicator.style.transform = `translateX(${(position.activeIndex ?? 0) * 100}%)`;
+  }
+
+  function begin(event: TouchEvent) {
+    reset();
+    if (event.touches.length === 1) start = event.touches[0];
+  }
+
+  function indexAt(touch: Touch) {
+    const { left, width } = nav.getBoundingClientRect();
+    const index = (touch.clientX - left) / width * tabs.length - 0.5;
+    return Math.max(0, Math.min(tabs.length - 1, index));
+  }
+
+  function move(event: TouchEvent) {
+    const touch = event.touches[0];
+    if (!start || !touch) return;
+    if (!preview) {
+      const dx = Math.abs(touch.clientX - start.clientX);
+      if (dx < 8) return;
+      if (dx <= Math.abs(touch.clientY - start.clientY)) return reset();
+      indicator.getAnimations?.().forEach((animation) => animation.cancel());
+    }
+    const index = indexAt(touch);
+    const tab = tabs[Math.round(index)];
+    if (!tab) return;
+    if (preview !== tab) {
+      preview?.removeAttribute("data-preview");
+      preview = tab;
+      preview.setAttribute("data-preview", "");
+    }
+    indicator.style.transform = `translateX(${index * 100}%)`;
+  }
+
+  function finish(event: TouchEvent) {
+    const touch = event.changedTouches[0];
+    if (!preview || !touch) return reset();
+    event.preventDefault();
+    const bounds = nav.getBoundingClientRect();
+    const index = Math.round(indexAt(touch));
+    const tab = tabs[index];
+    reset();
+    if (!tab || touch.clientY < bounds.top || touch.clientY > bounds.bottom) return;
+    if (tab.matches("a")) {
+      if (index === position.activeIndex) return;
+      // The indicator already travelled with the finger. Skip the route animation.
+      position.activeIndex = index;
+      indicator.style.transform = `translateX(${index * 100}%)`;
+    }
+    tab.click();
+  }
+
+  nav.addEventListener("touchstart", begin, { passive: true });
+  nav.addEventListener("touchmove", move, { passive: true });
+  nav.addEventListener("touchend", finish);
+  nav.addEventListener("touchcancel", reset);
+  return () => {
+    reset();
+    nav.removeEventListener("touchstart", begin);
+    nav.removeEventListener("touchmove", move);
+    nav.removeEventListener("touchend", finish);
+    nav.removeEventListener("touchcancel", reset);
+  };
+}
+
 export function useMobileNavIndicator(loading: boolean, activeRoute: string) {
   const position = useContext(MobileNavPositionContext);
   const indicatorRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const indicator = indicatorRef.current;
+    if (!loading && indicator?.parentElement && position) {
+      return enableTabDrag(indicator.parentElement, indicator, position.current);
+    }
+  }, [loading, activeRoute, position]);
 
   useLayoutEffect(() => {
     const indicator = indicatorRef.current;
@@ -45,9 +127,10 @@ export function useMobileNavIndicator(loading: boolean, activeRoute: string) {
     if (previousIndex === undefined || previousIndex < 0 || previousIndex === activeIndex || !canAnimateMobileNav()) return;
 
     indicator.animate?.([
-      { transform: `translateX(${previousIndex * 100}%)` },
+      { transform: `translateX(${previousIndex * 100}%)`, easing: "cubic-bezier(.4, 0, .7, .52)" },
+      { transform: `translateX(${(previousIndex + activeIndex) * 50}%) scale(1.24, .9)`, offset: .4, easing: "cubic-bezier(.3, .72, .45, 1.15)" },
       { transform: indicator.style.transform },
-    ], motion);
+    ], { duration: 340 });
   }, [loading, activeRoute, position]);
 
   useLayoutEffect(() => {
