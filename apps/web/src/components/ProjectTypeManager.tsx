@@ -1,3 +1,4 @@
+import { ProjectTemplateLabel } from "./ProjectTemplateLabel";
 import { ProjectLayoutEditor } from "./ProjectLayoutEditor";
 import { useState } from "react";
 
@@ -85,11 +86,16 @@ export function ProjectTypeManager({ onClose, fromProject }: {
       <strong>{t("Utwórz własny szablon na podstawie wbudowanego")}</strong>
       <small>{t("Szablon wybierzesz podczas tworzenia lub edycji projektu.")}</small>
       {Object.values(projectPresets).map(base => <div key={base.id} className="project-type-row">
-        <span>{base.label}<br /><small>{tabLabels[base.defaultView]} · {primaryLabels[base.primary]}</small></span><Button variant="ghost" disabled={busy} onClick={() => start(fresh(base.id))}>{t("Utwórz kopię")}</Button>
+        <span className="project-template-summary">
+          <ProjectTemplateLabel preset={base.id} />
+          <small>{base.description}</small>
+          <small>{tabLabels[base.defaultView]} · {primaryLabels[base.primary]}</small>
+        </span>
+        <Button variant="ghost" disabled={busy} onClick={() => start(fresh(base.id))}>{t("Utwórz kopię")}</Button>
       </div>)}
       {!!types.length && <strong>{t("Własne")}</strong>}
       {types.map(type => <div key={type.id}>
-        <strong>{type.name}</strong> · {t("Projekty")} ({count(type.id)}) {type.archived && t("Archiwum")}
+        <ProjectTemplateLabel preset={type.preset} custom={type} /> · {t("Projekty")} ({count(type.id)})
         <div className="project-type-actions">
           {!type.archived && <Button disabled={busy} onClick={() => start(type)}>{t("Edytuj")}</Button>}
           <Button disabled={busy} variant="ghost" onClick={() => copy(type)}>{t("Utwórz kopię")}</Button>

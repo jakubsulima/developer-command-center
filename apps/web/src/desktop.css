@@ -285,12 +285,8 @@
   .goals-index .results-summary { margin: 0 0 var(--space-4); font-size: 13px; }
 
   .projects-index { display: block; min-width: 0; }
-  .projects-index-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); margin-bottom: var(--space-5); }
   .projects-index-views, .projects-index-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .projects-index-options { margin-left: auto; }
-  .projects-index-toolbar .button, .projects-index-toolbar select { min-height: 40px; height: 40px; font-size: 13px; }
+  .projects-index-toolbar .button { min-height: 44px; font-size: 13px; }
   .projects-index-toolbar .button[aria-pressed="true"] { border-color: var(--selection-border); background: var(--surface-selected); color: var(--foreground); }
-  .projects-index-category { display: grid; flex: 1 1 200px; max-width: 280px; min-width: 0; gap: var(--space-2); }
-  .projects-index-category > span { color: var(--muted-foreground); font-size: 12px; }
-  .projects-index-category select { width: 100%; min-width: 0; }
 }

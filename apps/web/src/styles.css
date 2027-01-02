@@ -4028,9 +4028,7 @@ a.auth-help { display: flex; align-items: center; min-height: 44px; }
 
 @media (max-width: 767px) {
   .project-page-heading.page-heading { margin-bottom: 8px; }
-  .project-category-filter { gap: 0; }
-  .project-category-filter > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .project-category-filter select, .project-category-menu summary { min-height: 44px; height: 44px; }
+  .project-category-menu summary { min-height: 44px; height: 44px; }
   .project-category-menu summary { width: 44px; border-color: var(--border); }
   .project-context-card.project-card { padding: var(--space-2) var(--space-4); border-radius: var(--radius-panel); }
   .project-context-card .project-card-head { grid-template-columns: 34px minmax(0, 1fr) 44px; gap: 8px; margin-bottom: var(--space-2); }
@@ -4047,7 +4045,6 @@ a.auth-help { display: flex; align-items: center; min-height: 44px; }
   .project-context-card .project-context-metrics { gap: var(--space-2); padding-top: var(--space-2); }
 }
 
-/* Keep category filtering available without a permanent toolbar above the list. */
 .project-page-heading .project-heading-actions {
   display: flex;
   flex-direction: row;
@@ -4065,23 +4062,6 @@ a.auth-help { display: flex; align-items: center; min-height: 44px; }
   width: min(260px, calc(100vw - 28px));
   padding: var(--space-2);
 }
-.project-options-popover .project-category-filter {
-  width: 100%;
-  gap: var(--space-2);
-  margin: 0 0 8px;
-  padding: 0 var(--space-2) var(--space-2);
-  border-bottom: 1px solid rgba(82, 103, 130, .42);
-}
-.project-options-popover .project-category-filter > span:first-child {
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  clip-path: none;
-  white-space: normal;
-}
-.project-options-popover .project-category-filter select { min-height: 40px; height: 40px; border-radius: var(--radius-control); }
-
 @media (max-width: 767px) {
   .project-page-heading.page-heading { position: relative; }
   .project-page-heading .project-heading-actions { align-self: start; gap: var(--space-2); }
@@ -4097,7 +4077,6 @@ a.auth-help { display: flex; align-items: center; min-height: 44px; }
     max-height: min(70dvh, 440px);
     overflow-y: auto;
   }
-  .project-options-popover .project-category-filter select { min-height: 44px; height: 44px; font-size: 16px; }
 }
 
 .review-history-item > strong { overflow-wrap:anywhere; }

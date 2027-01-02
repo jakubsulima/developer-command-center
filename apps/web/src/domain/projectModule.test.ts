@@ -284,3 +284,17 @@ it("keeps historical links and both contexts of legacy records without duplicati
     expect(projectProjections(state, view)).toEqual(expected);
   }
 });
+
+it("rozróżnia główne akcje szablonów i respektuje ustawienia projektu", () => {
+  const state = signalState();
+  const base = state.areas[0]!;
+  state.areas = [base, ...(["reading", "study", "knowledge"] as const).map(preset => ({ ...base, id: preset, preset }))];
+  const rows = () => projectListRows(state, "active", "2026-12-01");
+  expect(Object.fromEntries(rows().map(row => [row.preset, row.primary]))).toEqual({
+    standard: "action", reading: "book", study: "resource", knowledge: "note"
+  });
+  state.areas[1]!.layout = { books: false };
+  state.areas[2]!.layout = { primary: "action" };
+  expect(rows().find(row => row.preset === "reading")?.primary).toBe("resource");
+  expect(rows().find(row => row.preset === "study")?.primary).toBe("action");
+});

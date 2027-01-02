@@ -73,3 +73,24 @@
 
 .project-preset-field:has(> details[open]) .project-tab-preview { display: none; }
 .project-type-actions .button-primary { margin-inline-start: auto; }
+
+.project-title-categories { align-items: center; }
+.project-template-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--secondary-foreground);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.project-template-label svg { flex: none; width: 16px; height: 16px; color: var(--ring); }
+.project-template-label[data-preset="reading"] svg { color: #fbbf24; }
+.project-template-label[data-preset="study"] svg { color: #c4b5fd; }
+.project-template-label[data-preset="knowledge"] svg { color: #5eead4; }
+.project-template-summary { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.project-template-summary small { color: var(--muted-foreground); }
+.project-preset-field .project-template-label { display: flex; margin-bottom: 8px; }
+.project-type-editor .project-type-row:has(.project-template-summary) { padding-block: 8px; }

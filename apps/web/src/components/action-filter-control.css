@@ -32,6 +32,9 @@
 .action-filter-dialog .modal-head { position: static; flex: none; margin: 0; padding: 8px 16px; background: transparent; }
 .action-filter-dialog .modal-head h2 { font-size: 18px; }
 .action-filter-groups { display: grid; gap: 16px; min-height: 0; padding: 8px 16px 16px; overflow: auto; overscroll-behavior: contain; }
+.actions-filter-field { display: grid; gap: 8px; min-width: 0; }
+.actions-filter-field > span { color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.actions-filter-field select { width: 100%; min-width: 0; min-height: 44px; font-size: 13px; }
 .action-filter-group + .action-filter-group { padding-top: 8px; border-top: 1px solid var(--border); }
 .action-filter-group h3 { margin: 0 0 8px; color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
 .action-filter-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
