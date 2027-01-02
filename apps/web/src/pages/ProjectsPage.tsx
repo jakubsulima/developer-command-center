@@ -1,9 +1,14 @@
 import { t } from "../i18n/language";
 import { ProjectCategoryManager } from "../components/ProjectCategoryManager";
 import "../components/ProjectCategories.css";
+import { ActionFilterControl } from "../components/ActionFilterControl";
+import { ProjectTemplateSelect } from "../components/ProjectTemplateSelect";
+import { ProjectTemplateLabel } from "../components/ProjectTemplateLabel";
+import { projectQuickAdd, requestAppQuickAdd } from "../components/appQuickAddRequest";
+import { isProjectPreset, primaryLabels, projectPresets } from "../domain/projectPresets";
 import { ProjectTypeManager } from "../components/ProjectTypeManager";
-import { useMemo, useState, type CSSProperties } from "react";
-import { Archive, Beaker, CalendarDays, ChevronDown, CircleAlert, CircleCheck, Clock3, FolderKanban, ListChecks, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { Archive, Beaker, CalendarDays, CircleAlert, CircleCheck, Clock3, FolderKanban, ListChecks, MoreHorizontal, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { NavigationLink } from "../components/ContextNavigation";
 import { useStore } from "../app/useStore";
 import { AppShell, PageHeading } from "../components/AppShell";
@@ -41,33 +46,59 @@ export function ProjectsPage() {
   const [params, setParams] = useSearchParams();
   const viewParam = params.get("view");
   const view = viewParam === "archived" || viewParam === "trashed" ? viewParam : "active";
-  const setView = (nextView: typeof view) => {
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const [draft, setDraft] = useState<{ category: string; template: string }>();
+  const setFilters = (filters: Partial<Record<"category" | "template" | "view", string>>) => {
     const next = new URLSearchParams(params);
-    if (nextView === "active") next.delete("view");
-    else next.set("view", nextView);
-    setParams(next);
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    if (next.toString() !== params.toString()) setParams(next);
   };
+  const removeFilter = (key: "category" | "template") => {
+    setFilters({ [key]: "" });
+    filterTrigger.current?.focus({ preventScroll: true });
+  };
+  const setView = (value: typeof view) => setFilters({ view: value === "active" ? "" : value });
   const today = localDateForTimeZone(useWorkspaceClock(), state.workspaceTimezone);
   const projects = useMemo(() => projectListRows(state, view, today), [state, view, today]);
-  const [categoryFilter, setCategoryFilter] = useState("");
   const [grouped, setGrouped] = useState(true);
   const [manageTypes, setManageTypes] = useState(false);
   const [manageCategories, setManageCategories] = useState(false);
   const categories = state.projectCategories ?? [];
-  const filteredProjects = projects.filter((project) => !categoryFilter || (categoryFilter === "uncategorized" ? !project.categoryIds?.length : project.categoryIds?.includes(categoryFilter)));
+  const category = params.get("category") ?? "";
+  const selectedCategory = categories.find(item => item.id === category);
+  const categoryFilter = category === "uncategorized" ? category : selectedCategory?.id ?? "";
+  const types = state.projectTypes ?? [];
+  const template = params.get("template");
+  const custom = types.find(type => type.id === template);
+  const selectedPreset = isProjectPreset(template) ? template : custom?.preset;
+  const templateFilter = custom?.id ?? selectedPreset ?? "";
+  const filteredProjects = projects.filter(project => {
+    if (templateFilter && (project.projectTypeId ?? project.preset) !== templateFilter) return false;
+    return !categoryFilter || (categoryFilter === "uncategorized" ? !project.categoryIds?.length : project.categoryIds?.includes(categoryFilter));
+  });
+  const filterCount = Number(!!templateFilter) + Number(!!categoryFilter);
   const groups = grouped ? [...categories.filter((category) => !categoryFilter || category.id === categoryFilter).map((category) => ({ ...category, projects: filteredProjects.filter((project) => project.categoryIds?.includes(category.id)) })), ...(!categoryFilter || categoryFilter === "uncategorized" ? [{ id: "uncategorized", name: t("Bez kategorii"), color: "#94a3b8", projects: filteredProjects.filter((project) => !project.categoryIds?.length) }] : [])].filter((group) => group.projects.length).sort((left, right) => right.projects.length - left.projects.length) : [{ id: "all", name: "", color: "", projects: filteredProjects }];
   const closeCategoryMenu = (element: HTMLElement) => { element.closest("details")?.removeAttribute("open"); };
   const viewLabel = view === "active" ? t("Aktywne") : view === "archived" ? t("Archiwum") : t("Kosz");
-  const selectedCategory = categoryFilter === "uncategorized" ? t("Bez kategorii") : categories.find((category) => category.id === categoryFilter)?.name;
-  const viewSummary = t("Projekty w widoku: {0}{1}{2}", filteredProjects.length, grouped && groups.reduce((sum, group) => sum + group.projects.length, 0) > filteredProjects.length ? " (unikatowe)" : "", selectedCategory ? ` · ${selectedCategory}` : "");
+  const categoryLabel = categoryFilter === "uncategorized" ? t("Bez kategorii") : selectedCategory?.name;
+  const viewSummary = t("Projekty w widoku: {0}{1}", filteredProjects.length, grouped && groups.reduce((sum, group) => sum + group.projects.length, 0) > filteredProjects.length ? t(" (unikatowe)") : "");
 
-  return <AppShell addAction={{ label: t("Nowy Projekt"), shortLabel: t("Projekt"), ariaLabel: t("Dodaj nowy Projekt"), quickAdd: { mode: "project", pinnedToToday: false, draftKey: "projects-list", projectCategoryIds: categoryFilter && categoryFilter !== "uncategorized" ? [categoryFilter] : [] } }}>
+  return <AppShell addAction={{
+    label: t("Nowy Projekt"), shortLabel: t("Projekt"), ariaLabel: t("Dodaj nowy Projekt"),
+    quickAdd: {
+      mode: "project", pinnedToToday: false, draftKey: "projects-list",
+      projectPreset: custom?.archived ? undefined : selectedPreset, projectTypeId: custom?.archived ? undefined : custom?.id,
+      projectCategoryIds: categoryFilter && categoryFilter !== "uncategorized" ? [categoryFilter] : []
+    }
+  }}>
     <PageHeading className="project-page-heading" mobileTitle={t("Projekty")} title={t("Projekty")} eyebrow={viewSummary} action={!desktop ? <div className="project-heading-actions">
       <span className={`project-view-status project-view-status-${view}`} aria-label={t("Widok: {0}", viewLabel)}><span aria-hidden="true" />{viewLabel}</span>
       <details className="project-category-menu">
         <summary aria-label={t("Więcej opcji widoku")} title={t("Więcej opcji widoku")}><MoreHorizontal /><span className="sr-only">{t("Więcej opcji widoku")}</span></summary>
         <div className="project-options-popover">
-          <label className="project-category-filter"><span>{t("Kategoria")}</span><span className="project-category-select"><select aria-label={t("Filtruj po kategorii")} value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); closeCategoryMenu(event.currentTarget); }}><option value="">{t("Wszystkie kategorie")}</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">{t("Bez kategorii")}</option></select><ChevronDown aria-hidden="true" /></span></label>
           <div role="menu" aria-label={t("Opcje widoku projektów")}>
             <span className="project-menu-label">{t("Opcje widoku")}</span>
             <Button role="menuitemradio" aria-checked={view === "active"} aria-pressed={view === "active"} variant={view === "active" ? "primary" : "ghost"} onClick={(event) => { setView("active"); closeCategoryMenu(event.currentTarget); }}>{t("Aktywne")}</Button>
@@ -82,15 +113,47 @@ export function ProjectsPage() {
       </details>
     </div> : undefined} />
     <div className="projects-index" data-view={view}>
-    {desktop ? <div className="projects-index-toolbar">
-      <div className="projects-index-views" role="group" aria-label={t("Widok Projektów")}>
+    <div className="projects-index-toolbar">
+      {desktop && <div className="projects-index-views" role="group" aria-label={t("Widok Projektów")}>
         <Button variant={view === "active" ? "primary" : "ghost"} aria-pressed={view === "active"} onClick={() => setView("active")}>{t("Aktywne")}</Button>
         <Button variant={view === "archived" ? "primary" : "ghost"} aria-pressed={view === "archived"} onClick={() => setView("archived")}><Archive />{t("Archiwum")}</Button>
         <Button variant={view === "trashed" ? "primary" : "ghost"} aria-pressed={view === "trashed"} onClick={() => setView("trashed")}><Trash2 />{t("Kosz")}</Button>
-      </div>
-      <label className="projects-index-category"><span>{t("Kategoria")}</span><select aria-label={t("Filtruj po kategorii")} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">{t("Wszystkie kategorie")}</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value="uncategorized">{t("Bez kategorii")}</option></select></label>
-      <div className="projects-index-options"><Button variant="ghost" onClick={() => setManageTypes(true)}>{t("Szablony projektów")}</Button><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{t("Grupuj kategoriami")}</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>{t("Zarządzaj kategoriami")}</Button></div>
-    </div> : null}
+      </div>}
+      <ActionFilterControl inline triggerRef={filterTrigger} label={t("Filtry")} active={filterCount > 0} count={filterCount}
+        ariaLabel={filterCount ? t("Filtry projektów ({0})", filterCount) : t("Filtry projektów")}
+        dialogTitle={t("Filtry projektów")} open={!!draft}
+        onOpenChange={open => setDraft(open ? { category: categoryFilter, template: templateFilter } : undefined)}
+        footer={<>
+          <Button variant="ghost" disabled={!draft?.category && !draft?.template}
+            onClick={() => setDraft({ category: "", template: "" })}>{t("Wyczyść")}</Button>
+          <Button variant="primary" onClick={() => { if (draft) setFilters(draft); setDraft(undefined); }}>{t("Pokaż wyniki")}</Button>
+        </>}>
+        {draft && <>
+          <label className="actions-filter-field"><span>{t("Szablon")}</span>
+            <ProjectTemplateSelect mode="filter" types={types} aria-label={t("Filtruj po szablonie")} value={draft.template}
+              onChange={event => setDraft({ ...draft, template: event.target.value })} />
+          </label>
+          <label className="actions-filter-field"><span>{t("Kategoria")}</span>
+            <select aria-label={t("Filtruj po kategorii")} value={draft.category}
+              onChange={event => setDraft({ ...draft, category: event.target.value })}>
+              <option value="">{t("Wszystkie kategorie")}</option>
+              {categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              <option value="uncategorized">{t("Bez kategorii")}</option>
+            </select>
+          </label>
+        </>}
+      </ActionFilterControl>
+      {desktop && <div className="projects-index-options"><Button variant="ghost" onClick={() => setManageTypes(true)}>{t("Szablony projektów")}</Button><Button variant="ghost" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{t("Grupuj kategoriami")}</Button><Button variant="ghost" onClick={() => setManageCategories(true)}>{t("Zarządzaj kategoriami")}</Button></div>}
+      {filterCount > 0 && <div className="project-active-filters" role="group" aria-label={t("Aktywne filtry")}>
+        {selectedPreset && <Button variant="ghost" aria-label={t("Usuń filtr szablonu: {0}", custom?.name ?? projectPresets[selectedPreset].label)} onClick={() => removeFilter("template")}>
+          <ProjectTemplateLabel preset={selectedPreset} custom={custom} /><X aria-hidden="true" />
+        </Button>}
+        {categoryLabel && <Button variant="ghost" aria-label={t("Usuń filtr kategorii: {0}", categoryLabel)} onClick={() => removeFilter("category")}>
+          {selectedCategory && <span className="category-dot" style={{ backgroundColor: selectedCategory.color }} />}
+          <span>{categoryLabel}</span><X aria-hidden="true" />
+        </Button>}
+      </div>}
+    </div>
     {groups.length ? groups.map((group) => <section className="project-category-section" key={group.id}
       style={grouped && group.id !== "uncategorized" ? { "--project-category-color": group.color } as CSSProperties : undefined}>
       {grouped ? <h2 className="project-category-heading">
@@ -109,15 +172,23 @@ export function ProjectsPage() {
           <Title aria-label={project.name}>
             <NavigationLink className="project-card-link" to={`/projects/${project.id}`} breadcrumbs={[{ label: t("Projekty"), to: listAddress }]} returnTo={listAddress} returnLabel={t("Wszystkie Projekty")} sourceCardId={cardId} aria-label={t("Otwórz projekt {0}", project.name)}>{project.name}</NavigationLink>
           </Title>
-          {rowCategories.length ? <div className="project-row-categories">{rowCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}</div> : null}
+          <div className="project-row-categories">
+            {project.projectTypeId && !project.custom ? <small>{t("Szablon niedostępny")}</small>
+              : <ProjectTemplateLabel preset={project.preset} custom={project.custom} />}
+            {rowCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}
+          </div>
         </div>
-        {signal ? <div className="project-row-signal" data-signal={signal.kind} aria-label={t("Najbliższy ruch: {0}{1}", projectSignalText(signal), signal.actionId ? ` — ${signal.title}` : "")}>
+        {signal?.kind === "empty" && (!project.projectTypeId || project.custom) ? <div className="project-row-signal">
+          <Button className="project-row-add" variant="ghost" aria-label={t("{0} w projekcie {1}", primaryLabels[project.primary], project.name)}
+            onClick={() => requestAppQuickAdd(projectQuickAdd(project.id, project.primary))}>
+            <Plus aria-hidden="true" />{primaryLabels[project.primary]}
+          </Button>
+        </div> : signal ? <div className="project-row-signal" data-signal={signal.kind} aria-label={t("Najbliższy ruch: {0}{1}", projectSignalText(signal), signal.actionId ? ` — ${signal.title}` : "")}>
           <ProjectSignalIcon signal={signal} />
           <span>{signal.actionId ? <><strong>{signal.title}</strong><small>{projectSignalText(signal)}</small></> : projectSignalText(signal)}</span>
         </div> : null}
         {view !== "active" && project.description?.trim() ? <p className="project-row-description">{project.description.trim()}</p> : null}
         <div className="project-row-metrics">
-          {!desktop && !counts.goals && !counts.actions && !counts.knowledge && <span>{t("Brak powiązań")}</span>}
           {(desktop || counts.goals > 0) && <span><small>{t("Grupy")}</small><strong>{counts.goals}</strong></span>}
           {(desktop || counts.actions > 0) && <span><small>{t("Działania")}</small><strong>{counts.actions}</strong></span>}
           {(desktop || counts.knowledge > 0) && <span><small>{t("Wiedza")}</small><strong>{counts.knowledge}</strong></span>}
@@ -131,7 +202,7 @@ export function ProjectsPage() {
       </div>
     </section>) : <div className="category-empty"><FolderKanban /><p>{t("Brak projektów pasujących do tego widoku.")}</p></div>}
     {manageTypes && <ProjectTypeManager onClose={() => setManageTypes(false)} />}
-    {manageCategories ? <ProjectCategoryManager onClose={() => { setManageCategories(false); if (categoryFilter !== "uncategorized" && !categories.some((category) => category.id === categoryFilter)) setCategoryFilter(""); }} /> : null}
+    {manageCategories ? <ProjectCategoryManager onClose={() => { setManageCategories(false); if (category && !categoryFilter) setFilters({ category: "" }); }} /> : null}
     </div>
 
   </AppShell>;

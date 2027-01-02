@@ -209,8 +209,9 @@ describe("goal-centric workspace", () => {
     expect(document.querySelectorAll(".project-index-row")).toHaveLength(2);
     expect(within(screen.getByRole("heading", { name: "Projekt pracy" }).closest(".project-card")!).getByText("Praca")).toBeInTheDocument();
 
-    await user.click(screen.getByLabelText("Więcej opcji widoku"));
+    await user.click(screen.getByRole("button", { name: "Filtry projektów" }));
     await user.selectOptions(screen.getByLabelText("Filtruj po kategorii"), "category-empty");
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByText("Brak projektów pasujących do tego widoku.")).toBeInTheDocument();
   });
 

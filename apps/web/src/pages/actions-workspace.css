@@ -8,9 +8,6 @@
 }
 .actions-toolbar-topline > .action-filter-trigger { width: 44px; padding: 0; }
 .actions-toolbar .actions-results-summary { gap: 8px; margin: 0 0 8px; }
-.actions-filter-field { display: grid; gap: 8px; min-width: 0; }
-.actions-filter-field > span { color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
-.actions-filter-field select { width: 100%; min-width: 0; min-height: 44px; font-size: 13px; }
 .actions-filter-context { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .saved-action-views { display: grid; gap: 8px; padding-block-start: 16px; border-top: 1px solid var(--border); }
 .saved-action-views-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

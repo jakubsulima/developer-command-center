@@ -7,7 +7,8 @@ import { WorkspaceListRow } from "../components/WorkspaceListRow";
 import { ActionListRow } from "../components/ActionListRow";
 import { completeActionWithUndo } from "../components/completeActionWithUndo";
 import { useAuth } from "../auth/useAuth";
-import { requestAppQuickAdd } from "../components/appQuickAddRequest";
+import { ProjectTemplateLabel } from "../components/ProjectTemplateLabel";
+import { projectQuickAdd, requestAppQuickAdd } from "../components/appQuickAddRequest";
 import { CurrentWeekPlanNotice } from "../components/CurrentWeekPlanNotice";
 import { useWorkspaceClock } from "../hooks/useWorkspaceClock";
 import { useCurrentWeekPlan } from "../hooks/useCurrentWeekPlan";
@@ -355,27 +356,26 @@ export function ProjectDetailPage() {
     if (saved || projectDraft.dirty) notifySuccess(t("Zapisano zmiany w Projekcie."));
   });
   const closeProjectMenu = (target: HTMLElement) => target.closest("details")?.removeAttribute("open");
-  const openActionForm = () => requestAppQuickAdd({ mode: "action", areaId: project.id, draftKey: `project-${project.id}-actions` });
-  const openGroupForm = () => requestAppQuickAdd({ mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` });
+  const openActionForm = () => requestAppQuickAdd(projectQuickAdd(project.id, "action"));
+  const openGroupForm = () => requestAppQuickAdd(projectQuickAdd(project.id, "goal"));
   const selectedProjectCategories = (state.projectCategories ?? []).filter((category) => project.categoryIds?.includes(category.id));
-  const bookRequest = { mode: "library" as const, libraryKind: "resource" as const, isBook: true, areaId: project.id, draftKey: `project-${project.id}-knowledge` };
   const actionsByKey = {
-    action: { label: t("Działanie"), icon: <ListChecks />, request: { mode: "action", areaId: project.id, pinnedToToday: false, draftKey: `project-${project.id}-actions` } },
-    goal: { label: t("Grupa działań"), icon: <Flag />, request: { mode: "goal", areaId: project.id, draftKey: `project-${project.id}-goals` } },
-    book: { label: t("Książka"), icon: <BookMarked />, request: bookRequest },
-    note: { label: t("Notatka"), icon: <FileText />, request: { mode: "library", libraryKind: "note", areaId: project.id, draftKey: bookRequest.draftKey } },
-    resource: { label: t("Materiał"), icon: <FileText />, request: { mode: "library", libraryKind: "resource", areaId: project.id, draftKey: bookRequest.draftKey } },
-    decision: { label: t("Decyzja"), icon: <FileText />, request: { mode: "library", libraryKind: "decision", areaId: project.id, draftKey: bookRequest.draftKey } }
-  } as const;
+    action: { label: t("Działanie"), icon: <ListChecks /> },
+    goal: { label: t("Grupa działań"), icon: <Flag /> },
+    book: { label: t("Książka"), icon: <BookMarked /> },
+    note: { label: t("Notatka"), icon: <FileText /> },
+    resource: { label: t("Materiał"), icon: <FileText /> },
+    decision: { label: t("Decyzja"), icon: <FileText /> }
+  };
   const available = (key: ProjectPrimary) => key !== layout.primary && (layout.books || key !== "book");
   const shortcuts = layout.shortcuts.filter(available);
   const extra = (Object.keys(actionsByKey) as ProjectPrimary[]).filter(key => available(key) && !shortcuts.includes(key));
   const addAction: AppShellAddAction = {
     label: primaryLabels[layout.primary], ariaLabel: primaryLabels[layout.primary],
-    quickAdd: actionsByKey[layout.primary].request,
+    quickAdd: projectQuickAdd(project.id, layout.primary),
     menuLabel: t("Dodaj w Projekcie {0}", project.name),
     shortcutCount: shortcuts.length,
-    menu: [...shortcuts, ...extra].map(key => actionsByKey[key])
+    menu: [...shortcuts, ...extra].map(key => ({ ...actionsByKey[key], request: projectQuickAdd(project.id, key) }))
   };
   const historyActionFilterOption = { value: "history" as const, label: projectActionFilterLabels.history, count: historicalActions.length, icon: <History /> };
   const showKnowledgeFilters = knowledge.length > 0 || knowledgeKind !== "all" || readingStatusFilter;
@@ -402,7 +402,7 @@ export function ProjectDetailPage() {
                   <p>{signal?.description ?? t("Jego Działania pozostają zachowane w tym kontekście.")}</p>
                 </div>
                 {!signal ? <Button variant="secondary" onClick={() => setView("actions")}>{t("Pokaż Działania")}</Button>
-                  : layout.books || preset === "knowledge" ? <Button variant="primary" onClick={() => setView("knowledge")}>{t("Otwórz Wiedzę")}</Button>
+                  : layout.books || preset === "knowledge" || (preset === "study" && !currentGoals.length) ? <Button variant="primary" onClick={() => setView("knowledge")}>{t("Otwórz Wiedzę")}</Button>
                   : <div className="project-type-actions">
                     {layout.primary !== "action" && <Button variant="primary" onClick={openActionForm}>{t("Dodaj Działanie")}</Button>}
                     {!currentGoals.length && layout.primary !== "goal" && <Button variant="ghost" onClick={openGroupForm}>{t("Utwórz grupę działań")}</Button>}
@@ -523,10 +523,12 @@ export function ProjectDetailPage() {
     <header className="project-detail-head persistent-project-head">
       <div>
         <div className="project-title-row"><h1>{project.name}</h1></div>
-        {selectedProjectCategories.length ? <div className="project-title-categories">{selectedProjectCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}</div> : null}
+        <div className="project-title-categories">
+          {(!project.projectTypeId || custom) && <ProjectTemplateLabel preset={preset} custom={custom} />}
+          {selectedProjectCategories.map((category) => <span key={category.id} className="project-category-chip"><span style={{ backgroundColor: category.color }} />{category.name}</span>)}
+        </div>
         {storageError && <p role="alert">{t("Nie zapisano preferencji na tym urządzeniu.")}</p>}
         {project.projectTypeId && !custom && <p role="alert">{t("Szablon niedostępny")} <Button onClick={() => window.location.reload()}>{t("Spróbuj ponownie")}</Button></p>}
-        {custom && <small>{custom.name}{custom.archived && " · " + t("Archiwum")}</small>}
         {project.description ? <p>{project.description}</p> : null}
         {project.visibility !== "active" && <>
           <p role="status">{project.visibility === "archived" ? t("Projekt w Archiwum") : t("Projekt w Koszu")}</p>

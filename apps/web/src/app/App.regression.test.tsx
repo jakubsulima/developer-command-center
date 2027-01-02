@@ -91,8 +91,9 @@ describe("regresje nowego modelu grup działań", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(within(screen.getByRole("navigation", { name: "Główna nawigacja" })).getByRole("link", { name: "Projekty" }));
     await screen.findByRole("heading", { name: "Projekty", level: 1 });
-    await user.click(screen.getByLabelText("Więcej opcji widoku"));
+    await user.click(screen.getByRole("button", { name: "Filtry projektów" }));
     await user.selectOptions(screen.getByLabelText("Filtruj po kategorii"), "category-ai");
+    await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByRole("heading", { name: "FinTrack API" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Finanse" })).not.toBeInTheDocument();
     await user.click(screen.getByLabelText("Więcej opcji widoku"));

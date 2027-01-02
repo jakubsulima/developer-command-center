@@ -11,6 +11,8 @@ export type QuickAddRequest = {
   pinnedToToday?: boolean;
   materialKnowledgeIds?: string[];
   projectCategoryIds?: string[];
+  projectPreset?: ProjectPreset;
+  projectTypeId?: string;
   libraryKind?: CreatableKnowledgeKind;
   knowledgeEntry?: boolean;
   isBook?: boolean;

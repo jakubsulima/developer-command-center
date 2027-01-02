@@ -19,27 +19,30 @@
 .collection-desktop-placeholder { display: none; }
 
 @media (min-width: 1200px) {
-  .app-shell { --sidebar: 224px; --desktop-gutter: var(--space-6); }
+  .app-shell { --sidebar: 224px; --desktop-gutter: var(--space-6); --content-width: 1440px; }
   .app-shell .main-content {
-    max-width: none;
-    margin-inline: 0;
+    max-width: calc(var(--content-width) + 2 * var(--desktop-gutter));
+    margin-inline: auto;
     padding: 32px var(--desktop-gutter) 48px;
   }
-  .app-shell.focus-detail .main-content { max-width: 1600px; margin-inline: auto; }
-  .app-shell .topbar { padding-inline: var(--desktop-gutter); }
+  .main-content:has(> :is(.start-workspace, .weekly-review-workspace, .routines-workspace)) { --content-width: 1280px; }
+  .main-content:has(> .ai-goal-review) { --content-width: 1040px; }
+  .main-content:has(> .settings-sections) { --content-width: 760px; }
+  .app-shell.focus-detail .main-content { max-width: 1600px; }
+  .app-shell .topbar { padding-inline: max(var(--desktop-gutter), (100% - var(--content-width)) / 2); }
   .desktop-global-search { margin-inline: 0; }
   .page-heading { min-height: 56px; margin-bottom: 24px; }
 
   /* Start keeps the daily work and its supporting context in view together. */
   .start-workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 400px);
     grid-template-areas: "today context";
     align-items: start;
     gap: var(--space-5);
   }
   .start-workspace .start-layout { grid-area: today; }
-  .start-context { grid-area: context; position: sticky; top: 88px; min-width: 0; }
+  .start-context { grid-area: context; min-width: 0; }
 
   /* One shared column definition aligns headings and every group of Actions. */
   .actions-workspace {
@@ -184,10 +187,6 @@
   .has-preview .actions-list-row .action-blocker-signal { grid-row: 3; }
 }
 
-@media (min-width: 1920px) {
-  .start-workspace { grid-template-columns: minmax(0, 1fr) 380px; }
-}
-
 @media (min-width: 1200px) {
   /* Page, section and control spacing share the same desktop rhythm. */
   .app-shell .page-heading { gap: var(--space-5); margin-bottom: var(--space-5); }
@@ -286,12 +285,8 @@
   .goals-index .results-summary { margin: 0 0 var(--space-4); font-size: 13px; }
 
   .projects-index { display: block; min-width: 0; }
-  .projects-index-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); margin-bottom: var(--space-5); }
   .projects-index-views, .projects-index-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .projects-index-options { margin-left: auto; }
-  .projects-index-toolbar .button, .projects-index-toolbar select { min-height: 40px; height: 40px; font-size: 13px; }
+  .projects-index-toolbar .button { min-height: 44px; font-size: 13px; }
   .projects-index-toolbar .button[aria-pressed="true"] { border-color: var(--selection-border); background: var(--surface-selected); color: var(--foreground); }
-  .projects-index-category { display: grid; flex: 1 1 200px; max-width: 280px; min-width: 0; gap: var(--space-2); }
-  .projects-index-category > span { color: var(--muted-foreground); font-size: 12px; }
-  .projects-index-category select { width: 100%; min-width: 0; }
 }

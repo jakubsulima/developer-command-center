@@ -11,6 +11,15 @@ i RLS chronią przed łączeniem rekordów różnych Workspace’ów.
 - Projekt ma **szablon** (w danych rodzaj). Domyślnie Standardowy otwiera Przegląd,
   Czytelnia, Nauka i Baza wiedzy otwierają Wiedzę. Kategorie opisują tematy
   i mogą sugerować wbudowany szablon przy tworzeniu. Ręczny wybór ma pierwszeństwo.
+- Domyślna akcja dodaje Działanie w Standardowym, książkę w Czytelni, Materiał
+  w Nauce i Notatkę w Bazie wiedzy. Na liście aktywnych Projektów można ją
+  wykonać bezpośrednio, jeśli nie ma kolejnego Działania. Skrót uwzględnia
+  ustawienia własnego szablonu i Projektu.
+- Panel „Filtry” łączy kategorię i szablon. „Pokaż wyniki” stosuje oba wybory,
+  a zamknięcie panelu je porzuca. Każdy aktywny filtr można usunąć z listy
+  bez zmiany widoku, także w Archiwum i Koszu. Własny szablon
+  jest oddzielny od bazowego. Nowy Projekt przejmuje filtr aktywnego szablonu
+  przed sugestią kategorii. Wznowienie szkicu zachowuje jego wcześniejszy wybór.
 - „Ustawienia projektu” → „Dostosuj układ” pozwala zmieniać kolejność i widoczność
   zakładek, główną akcję, skróty dodawania, bloki Przeglądu, obsługę książek,
   grupowanie i typ Wiedzy oraz filtr Działań. Czytelnia domyślnie obsługuje książki.

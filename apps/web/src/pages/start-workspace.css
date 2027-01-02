@@ -209,14 +209,33 @@
 .start-layout .start-source[data-suggestion]:hover strong { text-decoration: underline; }
 
 
-@media (min-width: 1024px) {
-  .main-content > .start-page-heading, .main-content > .start-workspace { max-width: 800px; }
-  .main-content > .start-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "today" "context";
-    gap: 16px;
+@media (min-width: 1200px) {
+  .start-workspace .start-context {
+    padding: 8px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
   }
-  .start-workspace .start-context { position: static; }
+  .start-context > .start-ai-help { border-bottom: 0; }
+  .start-context > .start-suggestion:first-child { border-top: 0; }
+  .start-checks > div { column-gap: 16px; }
+  .start-ai-help :is(.ai-start-guidance, .ai-start-empty, .start-overview-content > .panel) {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+  .start-ai-help .ai-start-guidance {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .start-ai-help .ai-start-heading { flex-wrap: wrap; }
+  .start-ai-help .ai-start-empty { flex-direction: column; align-items: stretch; font-size: 14px; }
+  .start-ai-help .ai-start-signals.start-overview { margin: 0; }
+  .start-ai-help .start-overview-content { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 16px; }
+  .start-ai-help .activity-grid > div { padding-inline: 8px; overflow-wrap: anywhere; }
 }
 
 .start-plan-complete {

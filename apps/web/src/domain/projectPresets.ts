@@ -52,7 +52,7 @@ export const projectPresets: Record<ProjectPreset, ProjectPresetDefinition> = {
     description: t("Kursy i notatki, np. nauka języka."),
     defaultView: "knowledge",
     sectionOrder: ["knowledge", "goals", "actions", "overview"],
-    primary: "action",
+    primary: "resource",
     emptyState: {
       title: t("Dodaj pierwszy materiał do nauki"),
       description: t("Zapisz kurs, artykuł lub notatkę w Wiedzy Projektu.")

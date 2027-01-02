@@ -1,3 +1,5 @@
+import { ProjectTemplateSelect } from "./ProjectTemplateSelect";
+import { ProjectTemplateLabel } from "./ProjectTemplateLabel";
 import { ProjectLayoutEditor } from "./ProjectLayoutEditor";
 import { useState } from "react";
 import { useStore } from "../app/useStore";
@@ -24,21 +26,19 @@ export function ProjectPresetPicker({ value, projectTypeId, categories, category
   const selected = types.find(item => item.id === projectTypeId);
   const suggestion = categoryPresetSuggestion(categories, categoryIds);
   const preview = resolveLayout(value, selected, layout);
+  const description = selected ? selected.description.trim() || projectPresets[value].label
+    : projectTypeId ? undefined : projectPresets[value].description;
   const first = start && preview.visible.includes(start as ProjectTab) ? start as ProjectTab : preview.defaultView;
   return <div className="project-preset-field">
     <label className="field-label" htmlFor="project-preset">{t("Szablon projektu")}</label>
-    <select id="project-preset" aria-describedby="project-preset-description" value={projectTypeId ?? value} disabled={disabled} onChange={event => {
-      const type = types.find(item => item.id === event.target.value);
-      if (type) onChange(type.preset, type.id);
-      else onChange(event.target.value as ProjectPreset);
-    }}>
-      <optgroup label={t("Wbudowane")}>{Object.values(projectPresets).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
-      </optgroup>
-      {projectTypeId && !selected && <option disabled value={projectTypeId}>{t("Szablon niedostępny")}</option>}
-      {!!types.length && <optgroup label={t("Własne")}>{types.filter(type => !type.archived || type.id === projectTypeId).map(type =>
-        <option key={type.id} value={type.id} disabled={type.archived}>{type.name}{type.archived ? " · " + t("Archiwum") : ""}</option>)}</optgroup>}
-    </select>
+    <ProjectTemplateSelect mode="project" types={types} id="project-preset" aria-describedby="project-preset-description"
+      value={projectTypeId ?? value} disabled={disabled} onChange={event => {
+        const type = types.find(item => item.id === event.target.value);
+        if (type) onChange(type.preset, type.id);
+        else onChange(event.target.value as ProjectPreset);
+      }} />
     <small id="project-preset-description" aria-live="polite">
+      {description && <ProjectTemplateLabel preset={value}>{description}</ProjectTemplateLabel>}
       <span className="project-tab-preview">{preview.visible.map(tab => tabLabels[tab]).join(" · ")}<br /></span>
       {t("Start: {0}", tabLabels[first])} · {primaryLabels[preview.primary]}
     </small>

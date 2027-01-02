@@ -1,3 +1,28 @@
+.projects-index-toolbar, .project-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.projects-index-toolbar { margin-bottom: 16px; }
+.project-active-filters .button {
+  max-width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 8px;
+  gap: 8px;
+  background: var(--secondary);
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.project-active-filters .button > svg { flex: none; width: 14px; height: 14px; }
+@media (min-width: 1200px) {
+  .projects-index-toolbar { gap: 8px 16px; }
+  .project-active-filters { flex-basis: 100%; }
+}
+
 .projects-index { --project-list-inset: var(--space-2); }
 .projects-index .project-category-section { margin: 0 0 var(--space-5); }
 .projects-index .project-category-heading {
@@ -140,3 +165,24 @@
 @media (max-width: 479px) {
   .project-workspace-container .project-tabs button { flex-direction: column; gap: 0; min-height: 48px; }
 }
+
+.project-row-categories { align-items: center; }
+.project-row-signal .project-row-add {
+  position: relative;
+  min-height: 44px;
+  padding: 8px;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ring);
+  white-space: normal;
+}
+/* Show the template action beside the name when there is no next step. */
+@media (min-width: 360px) and (max-width: 1199px) {
+  .project-list > .project-index-row:has(.project-row-add) {
+    grid-template-columns: minmax(0, 1fr) fit-content(45%);
+    column-gap: 8px;
+  }
+  .project-row-metrics { grid-column: 1 / -1; }
+  .project-row-signal .project-row-add { height: auto; }
+}
+.project-row-metrics:empty { display: none; }

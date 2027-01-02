@@ -6,7 +6,7 @@ import { isActionInTodayProjection, isVisibleWorkspaceAction, localDateForTimeZo
 import { isActiveAction } from "./activity";
 import { isOpenAction } from "./weeklyReview";
 import { actionStatusLabels } from "./labels";
-import { normalizeProjectPreset, projectPresets } from "./projectPresets";
+import { normalizeProjectPreset, projectPresets, resolveLayout } from "./projectPresets";
 
 export type ProjectSignalKind = "blocked" | "overdue" | "today" | "next" | "available" | "testing" | "scheduled" | "empty";
 
@@ -135,9 +135,9 @@ function signalForDay(state: AppState, projectId: string, today: string, priorit
   const futureBlocked = blockedActions.filter((action) => blockerTiming(action, today) === "future").sort((a, b) => a.reviewOn!.localeCompare(b.reviewOn!) || compareActionPriority(a, b))[0];
   if (futureBlocked) return signal("scheduled", futureBlocked, t("Powrót {0}", formatSignalDate(futureBlocked.reviewOn!)), futureBlocked.blocker ?? t("Blokada została odłożona."));
 
-  if (project.preset === "knowledge") {
-    return { kind: "empty", title: t("Otwórz Wiedzę"), label: t("Baza wiedzy"),
-      description: projectPresets.knowledge.description, counts };
+  if (project.preset === "knowledge" || (project.preset === "study" && !currentGoals.length)) {
+    const base = projectPresets[project.preset];
+    return { kind: "empty", title: t("Otwórz Wiedzę"), label: base.label, description: base.description, counts };
   }
   if (normalizeProjectPreset(project.preset) === "reading") {
     const emptyState = projectPresets.reading.emptyState;
@@ -274,16 +274,23 @@ export function projectKnowledgeIds(state: AppState, projectId: string) {
 
 /** Keep only the fields used by the list, once per Project even across categories. */
 export function projectListRows(state: AppState, view: Project["visibility"], today: string) {
-  return projectProjections(state, view).map(project => ({
-    id: project.id,
-    name: project.name,
-    description: project.description,
-    categoryIds: project.categoryIds,
-    counts: {
-      goals: project.goals.filter(goal => goal.visibility === "active").length,
-      actions: project.actions.filter(action => !["completed", "cancelled", "skipped"].includes(action.status)).length,
-      knowledge: project.knowledge.filter(item => !item.archivedAt && !item.trashedAt).length
-    },
-    signal: view === "active" ? signalForDay(state, project.id, today) : undefined
-  }));
+  const types = new Map(state.projectTypes?.map(type => [type.id, type]));
+  return projectProjections(state, view).map(project => {
+    const preset = normalizeProjectPreset(project.preset);
+    const custom = project.projectTypeId ? types.get(project.projectTypeId) : undefined;
+    return {
+      preset, custom, projectTypeId: project.projectTypeId,
+      primary: resolveLayout(preset, custom, project.layout).primary,
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      categoryIds: project.categoryIds,
+      counts: {
+        goals: project.goals.filter(goal => goal.visibility === "active").length,
+        actions: project.actions.filter(action => !["completed", "cancelled", "skipped"].includes(action.status)).length,
+        knowledge: project.knowledge.filter(item => !item.archivedAt && !item.trashedAt).length
+      },
+      signal: view === "active" ? signalForDay(state, project.id, today) : undefined
+    };
+  });
 }

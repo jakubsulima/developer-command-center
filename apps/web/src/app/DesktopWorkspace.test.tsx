@@ -462,7 +462,7 @@ it("filtruje i grupuje Projekty z bezpośredniego paska desktopowego", async () 
   seedProjectCategories();
   const user = userEvent.setup();
   renderWorkspace("/projects");
-  const filter = await screen.findByRole("combobox", { name: "Filtruj po kategorii" });
+  const filters = await screen.findByRole("button", { name: "Filtry projektów" });
   expect(screen.queryByLabelText("Więcej opcji widoku")).not.toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })).toHaveLength(2);
   expect(screen.getAllByRole("link", { name: /Otwórz projekt Projekt/ }).map(link => link.textContent))
@@ -473,12 +473,14 @@ it("filtruje i grupuje Projekty z bezpośredniego paska desktopowego", async () 
     expect([...row.querySelectorAll(".project-row-metrics strong")].map(count => count.textContent))
       .toEqual(["2", "1", "2"]);
   }
-  await user.selectOptions(filter, "work");
+  await user.click(filters);
+  await user.selectOptions(screen.getByLabelText("Filtruj po kategorii"), "work");
+  await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
   expect(screen.getAllByRole("link", { name: "Otwórz projekt Projekt one" })).toHaveLength(1);
   expect(screen.queryByRole("link", { name: "Otwórz projekt Projekt two" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Grupuj kategoriami" }));
   expect(screen.getByRole("button", { name: "Grupuj kategoriami" })).toHaveAttribute("aria-pressed", "false");
-  await user.selectOptions(filter, "");
+  await user.click(screen.getByRole("button", { name: "Usuń filtr kategorii: Praca" }));
   expect(screen.getAllByRole("link", { name: /Otwórz projekt Projekt/ })).toHaveLength(2);
   await user.click(screen.getByRole("link", { name: "Otwórz projekt Projekt one" }));
   expect(await screen.findByRole("heading", { name: "Projekt one", level: 1 })).toBeInTheDocument();
@@ -488,13 +490,16 @@ it("odświeża desktopowy filtr po usunięciu wybranej kategorii", async () => {
   seedProjectCategories();
   const user = userEvent.setup();
   renderWorkspace("/projects");
-  await user.selectOptions(await screen.findByRole("combobox", { name: "Filtruj po kategorii" }), "work");
+  await user.click(await screen.findByRole("button", { name: "Filtry projektów" }));
+  await user.selectOptions(screen.getByLabelText("Filtruj po kategorii"), "work");
+  await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
   await user.click(screen.getByRole("button", { name: "Zarządzaj kategoriami" }));
   const manager = await screen.findByRole("dialog", { name: "Kategorie projektów" });
   await user.click(within(manager).getByRole("button", { name: "Usuń kategorię Praca" }));
   await waitFor(() => expect(within(manager).queryByRole("button", { name: "Usuń kategorię Praca" })).not.toBeInTheDocument());
   await user.click(within(manager).getByRole("button", { name: "Zamknij" }));
-  expect(screen.getByRole("combobox", { name: "Filtruj po kategorii" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Filtry projektów" })).toHaveAttribute("data-filtered", "false");
+  expect(screen.getByTestId("address")).toHaveTextContent(/^\/projects$/);
   expect(screen.getByRole("link", { name: "Otwórz projekt Projekt two" })).toBeInTheDocument();
 });
 
@@ -535,4 +540,78 @@ it.each([
   await user.click(screen.getByRole("button", { name: "Historia wstecz" }));
   await waitFor(() => expect(screen.getByTestId("address").textContent).toBe(path));
   expect(trigger).toHaveFocus();
+});
+
+it("łączy filtr szablonu z kategorią i proponuje wybrany szablon w nowym projekcie", async () => {
+  seedProjectCategories();
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  state.areas[0]!.preset = "study";
+  state.areas[1]!.preset = "study";
+  state.areas[1]!.projectTypeId = "course";
+  state.projectTypes = [{ id: "course", name: "Kurs", description: "Własny plan nauki", preset: "study",
+    defaultView: "knowledge", sectionOrder: ["knowledge", "goals", "actions", "overview"], primary: "decision", archived: false }];
+  state.actions = [];
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderWorkspace("/projects?category=work&template=study");
+  const filter = await screen.findByRole("button", { name: "Filtry projektów (2)" });
+  expect(screen.getAllByRole("button", { name: "Dodaj Materiał w projekcie Projekt one" })).toHaveLength(1);
+  await user.click(filter);
+  await user.selectOptions(screen.getByLabelText("Filtruj po szablonie"), "course");
+  await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
+  expect(screen.getByText("Brak projektów pasujących do tego widoku.")).toBeVisible();
+  await user.click(filter);
+  await user.selectOptions(screen.getByLabelText("Filtruj po kategorii"), "learning");
+  await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
+  expect(screen.queryByRole("heading", { name: "Projekt one" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Dodaj Decyzję w projekcie Projekt two" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Dodaj nowy Projekt" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Nowy Projekt" }));
+  expect(dialog.getByLabelText("Szablon projektu")).toHaveValue("course");
+  expect(dialog.getByText("Własny plan nauki")).toBeVisible();
+});
+
+it("zachowuje skrót archiwalnego szablonu tylko w aktywnym projekcie i nie przypisuje go ponownie", async () => {
+  const state = JSON.parse(localStorage.getItem("command-center-state-v1")!) as AppState;
+  state.projectTypes = [{ id: "shelf", name: "Półka", description: "", preset: "reading", archived: true,
+    defaultView: "knowledge", sectionOrder: ["knowledge", "goals", "overview", "actions"], primary: "book" }];
+  state.areas = state.areas.map(area => ({ ...area, preset: "reading", projectTypeId: "shelf" }));
+  state.areas[0]!.visibility = "archived";
+  state.actions = [];
+  localStorage.setItem("command-center-state-v1", JSON.stringify(state));
+  const user = userEvent.setup();
+  renderWorkspace("/projects?template=shelf");
+  await user.click(await screen.findByRole("button", { name: "Dodaj książkę w projekcie Projekt two" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Dodaj do Biblioteki" }));
+  expect(dialog.getByRole("button", { name: "Dodaj książkę" })).toBeVisible();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.click(screen.getByRole("button", { name: "Archiwum" }));
+  expect(screen.getByRole("heading", { name: "Projekt one" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Dodaj książkę/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Dodaj nowy Projekt" }));
+  const form = within(await screen.findByRole("dialog", { name: "Nowy Projekt" }));
+  expect(form.getByLabelText("Szablon projektu")).toHaveValue("standard");
+});
+
+it("odrzuca zmiany filtrów po Escape i czyści je bez opuszczania archiwum", async () => {
+  seedProjectCategories();
+  const user = userEvent.setup();
+  renderWorkspace("/projects?view=archived&category=learning&template=study");
+  const trigger = await screen.findByRole("button", { name: "Filtry projektów (2)" });
+  await user.click(trigger);
+  await user.click(screen.getByRole("button", { name: "Wyczyść" }));
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Usuń filtr kategorii: Nauka" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Usuń filtr szablonu: Nauka" }));
+  expect(trigger).toHaveFocus();
+  expect(screen.getByTestId("address")).toHaveTextContent("/projects?view=archived&category=learning");
+  await user.click(trigger);
+  expect(screen.getByLabelText("Filtruj po szablonie")).toHaveValue("");
+  expect(screen.getByLabelText("Filtruj po kategorii")).toHaveValue("learning");
+  await user.click(screen.getByRole("button", { name: "Wyczyść" }));
+  await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
+  expect(screen.getByTestId("address")).toHaveTextContent(/^\/projects\?view=archived$/);
+  expect(trigger).toHaveAttribute("data-filtered", "false");
 });

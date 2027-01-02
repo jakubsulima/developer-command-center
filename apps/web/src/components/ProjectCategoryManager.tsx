@@ -1,3 +1,4 @@
+import { ProjectTemplateSelect } from "./ProjectTemplateSelect";
 import { t } from "../i18n/language";
 import { useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -30,7 +31,8 @@ export function ProjectCategoryManager({ onClose }: { onClose: () => void }) {
       <label className="field-label" htmlFor="category-name">{form.id ? t("Zmień nazwę kategorii") : t("Nowa kategoria")}</label>
       <input id="category-name" required maxLength={100} value={form.name} placeholder={t("Np. Pomysły na produkty")} onChange={(event) => setForm({ ...form, name: event.target.value })} />
       <label className="field-label" htmlFor="category-default-preset">{t("Proponowany szablon projektu")}{" "}<span className="optional-label">{t("opcjonalnie")}</span></label>
-      <select id="category-default-preset" value={form.defaultPreset ?? ""} onChange={(event) => setForm({ ...form, defaultPreset: event.target.value ? event.target.value as ProjectPreset : undefined })}><option value="">{t("Bez propozycji")}</option>{Object.values(projectPresets).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</select>
+      <ProjectTemplateSelect mode="category" id="category-default-preset" value={form.defaultPreset ?? ""}
+        onChange={event => setForm({ ...form, defaultPreset: event.target.value ? event.target.value as ProjectPreset : undefined })} />
       <div className="category-color-options" role="group" aria-label={t("Kolor kategorii")}>{categoryColors.map((color, i) => <button key={color} type="button" aria-label={t("Kolor {0}", i + 1)} aria-pressed={form.color === color} style={{ backgroundColor: color }} onClick={() => setForm({ ...form, color })} />)}</div>
       {error ? <p role="alert" className="auth-message error">{error}</p> : null}
     </fieldset></form></CreationBody>

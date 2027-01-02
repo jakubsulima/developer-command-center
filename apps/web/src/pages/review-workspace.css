@@ -203,7 +203,7 @@
 .weekly-overview-priorities,
 .weekly-overview-history ul { display: grid; gap: 8px; margin: 0; padding-inline-start: 24px; }
 .weekly-overview-history { display: grid; justify-items: start; gap: 8px; padding: 16px; }
-.weekly-overview-history.is-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
+.weekly-overview-layout > .weekly-overview-history.is-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
 .weekly-overview-history a { color: var(--ring); }
 .weekly-history-return { grid-column: 1 / -1; }
 
@@ -216,13 +216,21 @@
   .weekly-overview-metric:hover { border-color: var(--selection-border); }
 }
 @container weekly-overview (min-width: 720px) {
-  .weekly-overview-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 36%); }
+  .weekly-overview-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 36%);
+  }
+  .weekly-overview-layout:has(.weekly-overview-history) { grid-template-rows: auto 1fr; }
+  .weekly-overview-layout:has(.weekly-overview-history) .weekly-overview-side { grid-area: 1 / 2 / 3 / 3; }
   .weekly-overview-layout > .panel, .weekly-overview-side > .panel { padding: var(--space-5); }
   .weekly-overview-heading { grid-template-areas: "heading status" "dates status"; row-gap: var(--space-2); }
   .weekly-overview-heading h2 { font-size: 20px; }
   .weekly-overview-heading .weekly-overview-jump { display: none; }
   .weekly-overview-metric { padding: var(--space-4); }
   .weekly-metric-chevron { inset-block-start: var(--space-4); inset-inline-end: var(--space-4); }
+}
+
+@container weekly-overview (min-width: 896px) {
+  .weekly-overview-layout, .weekly-overview-side { gap: 24px; }
 }
 
 .weekly-groups .button.weekly-overview-row {

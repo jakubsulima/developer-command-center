@@ -1,4 +1,4 @@
-import type { GoalAction } from "../domain/types";
+import type { GoalAction, ProjectPrimary } from "../domain/types";
 
 export type AppQuickAddRequest = import("./QuickAdd").QuickAddRequest;
 
@@ -20,4 +20,13 @@ export function requestActionMaterial(action: GoalAction) {
     mode: "library", libraryKind: "resource", actionId: action.id,
     areaId: action.areaId, goalId: action.goalId, draftKey: `action-${action.id}-knowledge`
   });
+}
+
+export function projectQuickAdd(areaId: string, primary: ProjectPrimary): AppQuickAddRequest {
+  if (primary === "action") return { mode: "action", areaId, pinnedToToday: false, draftKey: `project-${areaId}-actions` };
+  if (primary === "goal") return { mode: "goal", areaId, draftKey: `project-${areaId}-goals` };
+  return {
+    mode: "library", areaId, draftKey: `project-${areaId}-knowledge`,
+    libraryKind: primary === "book" ? "resource" : primary, isBook: primary === "book"
+  };
 }

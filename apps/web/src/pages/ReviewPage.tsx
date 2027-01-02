@@ -542,19 +542,19 @@ export function ReviewPage() {
                 <Link className="button button-secondary" to={tabHref("plan", "next")} aria-label={t("Edytuj plan na {0}", nextWeekLabel)}><CalendarDays aria-hidden="true" />{t("Edytuj plan")}</Link>
               </Panel>}
               </div>
+              {desktop && <Panel className={`weekly-overview-section weekly-overview-history${reviewHistory.length ? "" : " is-empty"}`} aria-labelledby="weekly-overview-history-title">
+                <h3 id="weekly-overview-history-title">{t("Historia tygodni")}</h3>
+                {reviewHistory.length ? <ul>
+                  {reviewHistory.slice(0, 3).map((review) => <li key={review.id}>
+                    <Link state={location.state} to={tabHref("history", undefined, review.id)}>
+                      {review.periodStart && review.periodEndExclusive ? t("{0} · rew. {1}", formatWorkspaceDateRange(review.periodStart, review.periodEndExclusive), review.revision ?? 1) : reviewFormatter.format(new Date(review.completedAt))}
+                    </Link>
+                  </li>)}
+                </ul> : !reviewsPage.isError && <p className="muted-copy">{reviewsPage.isPending ? t("Ładowanie historii…") : t("Brak zapisanych podsumowań.")}</p>}
+                {reviewHistory.length > 3 || reviewsPage.hasNextPage ? <Link className="weekly-overview-text-link" to={tabHref("history")}>{t("Pełna historia")}<ChevronRight aria-hidden="true" /></Link> : null}
+                {reviewsPage.isError && <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać historii.")}{" "}<Button variant="ghost" onClick={() => void reviewsPage.refetch()}>{t("Spróbuj ponownie")}</Button></p>}
+              </Panel>}
             </div>
-            {desktop && <Panel className={`weekly-overview-section weekly-overview-history${reviewHistory.length ? "" : " is-empty"}`} aria-labelledby="weekly-overview-history-title">
-              <h3 id="weekly-overview-history-title">{t("Historia tygodni")}</h3>
-              {reviewHistory.length ? <ul>
-                {reviewHistory.slice(0, 3).map((review) => <li key={review.id}>
-                  <Link state={location.state} to={tabHref("history", undefined, review.id)}>
-                    {review.periodStart && review.periodEndExclusive ? t("{0} · rew. {1}", formatWorkspaceDateRange(review.periodStart, review.periodEndExclusive), review.revision ?? 1) : reviewFormatter.format(new Date(review.completedAt))}
-                  </Link>
-                </li>)}
-              </ul> : !reviewsPage.isError && <p className="muted-copy">{reviewsPage.isPending ? t("Ładowanie historii…") : t("Brak zapisanych podsumowań.")}</p>}
-              {reviewHistory.length > 3 || reviewsPage.hasNextPage ? <Link className="weekly-overview-text-link" to={tabHref("history")}>{t("Pełna historia")}<ChevronRight aria-hidden="true" /></Link> : null}
-              {reviewsPage.isError && <p className="inline-mutation-error" role="alert">{t("Nie udało się pobrać historii.")}{" "}<Button variant="ghost" onClick={() => void reviewsPage.refetch()}>{t("Spróbuj ponownie")}</Button></p>}
-            </Panel>}
             <details className="weekly-overview-details weekly-overview-state">
               <summary>{t("Stan przestrzeni na teraz")}<ChevronDown aria-hidden="true" /></summary>
               <div className="review-state-list"><p><strong>{activeGoalCount}</strong><span>{pluralForm(activeGoalCount, t("aktywna grupa"), t("aktywne grupy"), t("aktywnych grup"))}</span></p><p><strong>{blockedCount}</strong><span>{pluralForm(blockedCount, "blokada", "blokady", "blokad")}</span></p><p><strong>{inboxCount}</strong><span>{pluralForm(inboxCount, t("element w Skrzynce"), t("elementy w Skrzynce"), t("elementów w Skrzynce"))}</span></p></div>
