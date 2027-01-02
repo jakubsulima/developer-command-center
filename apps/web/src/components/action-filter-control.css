@@ -20,6 +20,18 @@
 .action-filter-trigger > svg { width: 18px; height: 18px; }
 .action-filter-indicator { display: grid; place-items: center; color: var(--ring); }
 .action-filter-indicator svg { width: 14px; height: 14px; }
+.action-filter-trigger-inline:not(:has(.action-filter-trigger-label)) .action-filter-indicator {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--background);
+  background: var(--ring);
+  font-size: 11px;
+  font-weight: 600;
+}
 .modal.action-filter-dialog {
   display: flex;
   flex-direction: column;

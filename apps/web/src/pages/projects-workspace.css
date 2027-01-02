@@ -6,6 +6,17 @@
   min-width: 0;
 }
 .projects-index-toolbar { margin-bottom: 16px; }
+:is(.project-heading-actions, .projects-index-toolbar) .action-filter-trigger {
+  width: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary-foreground);
+}
+:is(.project-heading-actions, .projects-index-toolbar) .action-filter-trigger:is(:hover, :focus-visible, [aria-expanded="true"], [data-filtered="true"]) {
+  color: var(--ring);
+  background: var(--surface-selected);
+}
 .project-active-filters .button {
   max-width: 100%;
   min-height: 44px;
@@ -186,3 +197,8 @@
   .project-row-signal .project-row-add { height: auto; }
 }
 .project-row-metrics:empty { display: none; }
+
+@media (max-width: 359px) {
+  .app-shell .main-content .project-page-heading:not(.is-search-open),
+  .project-page-heading .page-heading-secondary .project-heading-actions { gap: 0; }
+}

@@ -599,6 +599,8 @@ it("odrzuca zmiany filtrów po Escape i czyści je bez opuszczania archiwum", as
   const user = userEvent.setup();
   renderWorkspace("/projects?view=archived&category=learning&template=study");
   const trigger = await screen.findByRole("button", { name: "Filtry projektów (2)" });
+  expect(trigger.closest(".projects-index-toolbar")).not.toBeNull();
+  expect(trigger.textContent).toBe("2");
   await user.click(trigger);
   await user.click(screen.getByRole("button", { name: "Wyczyść" }));
   await user.keyboard("{Escape}");

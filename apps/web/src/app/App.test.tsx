@@ -209,7 +209,11 @@ describe("goal-centric workspace", () => {
     expect(document.querySelectorAll(".project-index-row")).toHaveLength(2);
     expect(within(screen.getByRole("heading", { name: "Projekt pracy" }).closest(".project-card")!).getByText("Praca")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filtry projektów" }));
+    const filter = screen.getByRole("button", { name: "Filtry projektów" });
+    expect(filter.closest(".project-heading-actions")).not.toBeNull();
+    expect(filter.textContent).toBe("");
+    expect(document.querySelector(".projects-index-toolbar")).toBeNull();
+    await user.click(filter);
     await user.selectOptions(screen.getByLabelText("Filtruj po kategorii"), "category-empty");
     await user.click(screen.getByRole("button", { name: "Pokaż wyniki" }));
     expect(screen.getByText("Brak projektów pasujących do tego widoku.")).toBeInTheDocument();

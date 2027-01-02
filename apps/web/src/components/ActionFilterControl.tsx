@@ -22,7 +22,7 @@ export function ActionFilterControl({ label, ariaLabel, count, dialogTitle = t("
     <button ref={triggerRef} className={`action-filter-trigger${inline ? " action-filter-trigger-inline" : ""}`} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} data-filtered={active} onClick={() => onOpenChange(true)}>
       <Filter aria-hidden="true" />
       {label ? <span className="action-filter-trigger-label">{label}</span> : null}
-      {label && active ? <span className="action-filter-indicator" aria-hidden="true">{count ? <span>{count}</span> : <Check />}</span> : null}
+      {active && (label || count) ? <span className="action-filter-indicator" aria-hidden="true">{count ? <span>{count}</span> : <Check />}</span> : null}
     </button>
     <Modal initialFocusSelector={initialFocusSelector} open={open} onClose={() => onOpenChange(false)} title={dialogTitle} className="action-filter-dialog">
       <div className="action-filter-groups" data-modal-scroll-body>{children}</div>
